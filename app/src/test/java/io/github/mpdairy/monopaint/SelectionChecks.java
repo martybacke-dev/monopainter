@@ -7,6 +7,7 @@ public final class SelectionChecks {
         liftAndMove(); unmovedPlacesNothing(); loopShape(); quarterTurn(); scaleHoldsCorner(); handles();
         deleteSelection(); copyAndPaste(); multiPasteRepeatsTransform(); pasteAcrossPages();
         importAsLayer(); importOntoLayer(); emptyLoop(); importedGrays();
+        contoursRect(); contoursTriangle(); contoursIslands(); contoursTransformed();
         System.out.println("Selection checks passed");
     }
     private static float[] box(float l, float t, float r, float b) { return new float[]{l, t, r, t, r, b, l, b}; }
@@ -259,6 +260,70 @@ public final class SelectionChecks {
             check(DotPattern.exportGray(DotPattern.importGray(exported)) == exported, "An exported gray imports as the tone it came from");
         }
         check(DotPattern.importGray(0) == 0 && DotPattern.importGray(255) == 255, "Black and white import unchanged");
+    }
+    private static boolean pointInPolygon(float[] poly, float x, float y) {
+        int n = poly.length / 2;
+        boolean inside = false;
+        for (int i = 0, j = n - 1; i < n; j = i++) {
+            float xi = poly[2 * i], yi = poly[2 * i + 1];
+            float xj = poly[2 * j], yj = poly[2 * j + 1];
+            if ((yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) inside = !inside;
+        }
+        return inside;
+    }
+    private static void contoursRect() {
+        ToneDocument doc = square();
+        FloatingSelection piece = FloatingSelection.lift(doc, box(10, 10, 70, 60), 4);
+        float[][] loops = SelectionContour.trace(piece.alpha, piece.width, piece.height);
+        check(loops.length == 1, "Opaque rectangle yields one contour loop");
+        check(loops[0].length == 8, "Opaque rectangle simplifies to 4 corners");
+        float[][] page = piece.contoursOnPage();
+        check(page.length == 1 && page[0].length == 8, "Page contour preserves the 4 corners");
+        for (int i = 0; i < 8; i += 2) {
+            check(page[0][i] >= 29.9f && page[0][i] <= 50.1f, "Contour X stays on lifted rectangle bounds");
+            check(page[0][i + 1] >= 19.9f && page[0][i + 1] <= 40.1f, "Contour Y stays on lifted rectangle bounds");
+        }
+    }
+    private static void contoursTriangle() {
+        ToneDocument doc = square();
+        // Lift the top-left triangle (30,20)-(50,20)-(30,40).
+        FloatingSelection piece = FloatingSelection.lift(doc, new float[]{30, 20, 50, 20, 30, 40}, 3);
+        float[][] loops = SelectionContour.trace(piece.alpha, piece.width, piece.height);
+        check(loops.length == 1, "Triangle yields one contour loop");
+        check(pointInPolygon(loops[0], 3f, 3f), "Filled top-left corner lies inside contour");
+        check(!pointInPolygon(loops[0], piece.width - 2f, piece.height - 2f), "Empty bottom-right corner lies outside contour");
+    }
+    private static void contoursIslands() {
+        ToneDocument doc = new ToneDocument(120, 100);
+        doc.begin();
+        for (int y = 20; y < 35; y++) for (int x = 15; x < 30; x++) doc.paintTone(x, y, 20);
+        for (int y = 20; y < 35; y++) for (int x = 60; x < 75; x++) doc.paintTone(x, y, 20);
+        doc.finish();
+        FloatingSelection piece = FloatingSelection.lift(doc, box(0, 0, 120, 100), 4);
+        float[][] loops = SelectionContour.trace(piece.alpha, piece.width, piece.height);
+        check(loops.length == 2, "Two separated shapes yield two contour loops");
+    }
+    private static void contoursTransformed() {
+        ToneDocument doc = square();
+        FloatingSelection piece = FloatingSelection.lift(doc, box(10, 10, 70, 60), 4);
+        piece.grab(FloatingSelection.MOVE);
+        piece.drag(FloatingSelection.MOVE, 40, 30, 60, 45);
+        piece.release();
+        float[] corners = piece.corners();
+        float[] c = piece.contoursOnPage()[0];
+        check(c.length == 8, "Moved rectangle keeps 4 corners");
+        check(Math.abs(c[0] - corners[0]) < 1e-3 && Math.abs(c[1] - corners[1]) < 1e-3, "Moved contour aligns with piece");
+        float[] cStart = piece.corners();
+        piece.grab(FloatingSelection.SCALE + 2);
+        piece.drag(FloatingSelection.SCALE + 2, cStart[4], cStart[5], cStart[4] + 20, cStart[5] + 20);
+        piece.release();
+        piece.grab(FloatingSelection.ROTATE);
+        piece.drag(FloatingSelection.ROTATE, piece.centerX, piece.centerY - 20, piece.centerX + 20, piece.centerY);
+        piece.release();
+        float[] afterCorners = piece.corners();
+        float[] afterContour = piece.contoursOnPage()[0];
+        check(Math.abs(afterContour[0] - afterCorners[0]) < 1e-2 && Math.abs(afterContour[1] - afterCorners[1]) < 1e-2,
+                "Scaled and rotated contour stays aligned with piece");
     }
     private static void check(boolean condition, String message) { if (!condition) throw new AssertionError(message); }
 }

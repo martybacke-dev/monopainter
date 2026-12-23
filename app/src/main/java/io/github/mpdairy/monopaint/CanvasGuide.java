@@ -3,6 +3,7 @@ package io.github.mpdairy.monopaint;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.DashPathEffect;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -57,6 +58,8 @@ final class CanvasGuide {
             keep(target, bounds);
         }
         Canvas canvas = new Canvas(target);
+        paint.setAntiAlias(false);
+        paint.setPathEffect(null);
         paint.setStyle(Paint.Style.STROKE);
         for (int pass = 0; pass < 2; pass++) {
             paint.setColor(pass == 0 ? Color.WHITE : Color.BLACK); paint.setStrokeWidth(pass == 0 ? wide : thin);
@@ -69,6 +72,74 @@ final class CanvasGuide {
         // Black dots in a wide white ring with a thin black rim, plain on dark artwork and light.
         if (dots != null) for (int i = 0; i + 1 < dots.length; i += 2) {
             float ring = radius + wide - thin;
+            paint.setColor(Color.BLACK); canvas.drawCircle(dots[i], dots[i+1], ring + thin / 2, paint);
+            paint.setColor(Color.WHITE); canvas.drawCircle(dots[i], dots[i+1], ring, paint);
+            paint.setColor(Color.BLACK); canvas.drawCircle(dots[i], dots[i+1], radius, paint);
+        }
+        for (int i = first; i < tiles.size(); i++) changed.accept(tiles.get(i));
+    }
+    /**
+     * Draws a dashed black polyline over a solid white backing along {@code count} points
+     * ({@code x, y} pairs, presented pixels). Uses a single {@link android.graphics.Path} so
+     * dashes flow smoothly across short polyline segments, with no antialiasing so pixels remain
+     * strictly black/white for {@link Mode#FAST_BINARY}.
+     */
+    void addDashed(Bitmap target, float[] points, int count, boolean closed, float dash, float phase, Consumer<Rect> changed) {
+        if (target == null || count < 2) return;
+        int first = tiles.size();
+        int segments = closed ? count : count - 1;
+        RectF bounds = new RectF();
+        for (int s = 0; s < segments; s++) {
+            int a = 2 * s, b = 2 * ((s + 1) % count);
+            float x0 = points[a], y0 = points[a+1], x1 = points[b], y1 = points[b+1];
+            int pieces = Math.max(1, (int)Math.ceil(Math.hypot(x1 - x0, y1 - y0) / longest));
+            for (int i = 0; i < pieces; i++) {
+                float u = (float)i / pieces, v = (float)(i + 1) / pieces;
+                bounds.set(Math.min(x0 + (x1 - x0) * u, x0 + (x1 - x0) * v), Math.min(y0 + (y1 - y0) * u, y0 + (y1 - y0) * v),
+                        Math.max(x0 + (x1 - x0) * u, x0 + (x1 - x0) * v), Math.max(y0 + (y1 - y0) * u, y0 + (y1 - y0) * v));
+                bounds.inset(-wide - 1, -wide - 1);
+                keep(target, bounds);
+            }
+        }
+        path.reset();
+        path.moveTo(points[0], points[1]);
+        for (int i = 1; i < count; i++) path.lineTo(points[2 * i], points[2 * i + 1]);
+        if (closed) path.close();
+        Canvas canvas = new Canvas(target);
+        paint.setAntiAlias(false);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeCap(Paint.Cap.BUTT);
+        paint.setStrokeJoin(Paint.Join.MITER);
+        paint.setPathEffect(null);
+        paint.setColor(Color.WHITE);
+        paint.setStrokeWidth(wide);
+        canvas.drawPath(path, paint);
+        paint.setColor(Color.BLACK);
+        paint.setStrokeWidth(thin);
+        paint.setPathEffect(new DashPathEffect(new float[]{dash, dash}, phase));
+        canvas.drawPath(path, paint);
+        paint.setPathEffect(null);
+        for (int i = first; i < tiles.size(); i++) changed.accept(tiles.get(i));
+    }
+    /**
+     * Draws handle dots of {@code radius} at {@code dots} ({@code x, y} pairs, presented pixels)
+     * with no antialiasing so pixels remain strictly black/white for {@link Mode#FAST_BINARY}.
+     */
+    void addDots(Bitmap target, float[] dots, float radius, Consumer<Rect> changed) {
+        if (target == null || dots == null || dots.length < 2) return;
+        int first = tiles.size();
+        RectF bounds = new RectF();
+        for (int i = 0; i + 1 < dots.length; i += 2) {
+            bounds.set(dots[i], dots[i+1], dots[i], dots[i+1]);
+            bounds.inset(-radius - wide - 1, -radius - wide - 1);
+            keep(target, bounds);
+        }
+        Canvas canvas = new Canvas(target);
+        paint.setAntiAlias(false);
+        paint.setPathEffect(null);
+        paint.setStyle(Paint.Style.FILL);
+        float ring = radius + wide - thin;
+        for (int i = 0; i + 1 < dots.length; i += 2) {
             paint.setColor(Color.BLACK); canvas.drawCircle(dots[i], dots[i+1], ring + thin / 2, paint);
             paint.setColor(Color.WHITE); canvas.drawCircle(dots[i], dots[i+1], ring, paint);
             paint.setColor(Color.BLACK); canvas.drawCircle(dots[i], dots[i+1], radius, paint);

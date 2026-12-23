@@ -34,6 +34,8 @@ final class FloatingSelection {
      */
     private int knobEdge = -1;
     private boolean knobInside, turning, modified;
+    /** Lazily traced closed contours in piece pixel coordinates. */
+    private float[][] contours;
 
     private FloatingSelection(int pageWidth, int pageHeight, int width, int height, byte[] tones, byte[] alpha,
                               boolean lifted, int x, int y, boolean newLayer) {
@@ -155,6 +157,24 @@ final class FloatingSelection {
         float[][] at = {toPage(0, 0), toPage(width, 0), toPage(width, height), toPage(0, height)};
         for (int i = 0; i < 4; i++) { corners[2*i] = at[i][0]; corners[2*i+1] = at[i][1]; }
         return corners;
+    }
+    /** Closed contour loops hugging the piece's non-transparent pixels, in page coordinates. */
+    float[][] contoursOnPage() {
+        if (contours == null) contours = SelectionContour.trace(alpha, width, height);
+        float[][] mapped = new float[contours.length][];
+        double c = Math.cos(angle) * scale, s = Math.sin(angle) * scale;
+        double halfW = width / 2.0, halfH = height / 2.0;
+        for (int k = 0; k < contours.length; k++) {
+            float[] src = contours[k];
+            float[] dst = new float[src.length];
+            for (int i = 0; i < src.length; i += 2) {
+                double dx = src[i] - halfW, dy = src[i + 1] - halfH;
+                dst[i] = (float)(centerX + c * dx - s * dy);
+                dst[i + 1] = (float)(centerY + s * dx + c * dy);
+            }
+            mapped[k] = dst;
+        }
+        return mapped;
     }
     /**
      * The page-to-piece transform, {a, b, c, d, e, f}: page pixel (x, y)'s center shows piece

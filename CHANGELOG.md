@@ -53,6 +53,11 @@ with each change; when cutting a release, turn that section into
   lanes), dry-media **Grain** (clumped charcoal/chalk texture), and airbrush
   **Scatter** and **Spacing** (for grain shaders, stipple, spray, and
   splatter).
+- **Pixel-hugging marching-ants Lasso selection**: Drawing a Lasso loop now
+  shows a crisp dashed line, and lifting a selection wraps its outline tightly
+  around the actual artwork (including multiple separated pieces) instead of a
+  box. On fast e-ink devices, the dashed outline gently marches for a few
+  seconds and then pauses automatically to save battery and prevent ghosting.
 - **Automatic paint-mode switching (Settings toggle)**: Selecting a brush now
   automatically switches to its natural paint mode (opaque, transparent glaze,
   watercolor, or smooth edges). You can turn this off in **Settings →

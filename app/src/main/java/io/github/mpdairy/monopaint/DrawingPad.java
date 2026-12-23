@@ -108,9 +108,11 @@ final class DrawingPad extends View {
     private boolean washing;
 
     // The lasso and floating selections
+    private static final long MARCH_INTERVAL_MS = 700, MARCH_DURATION_MS = 6000;
     /** The lasso's loop so far, page x, y pairs, of which {@link #lassoShown} points are drawn; empty between loops. */
     private float[] lasso = new float[512];
     private int lassoCount, lassoShown;
+    private float lassoDashOffset;
     /** A piece floating over the page until it is placed, or null; see {@link #placeSelection}. */
     private FloatingSelection selection;
     private SelectionPreview selectionPreview;
@@ -119,6 +121,10 @@ final class DrawingPad extends View {
     /** The part of {@link #selection} the pen is dragging, or {@link FloatingSelection#NONE}. */
     private int selectionHandle = FloatingSelection.NONE;
     private float grabX, grabY, dragX, dragY;
+    private int marchStep;
+    private long marchStartedAt;
+    private boolean marching;
+    private final Runnable marchTick = this::advanceSelectionMarch;
 
     // Moving previews: a shape, the gradient guide, the lasso or a selection, drawn once per display frame
     private boolean previewFrameScheduled;
@@ -417,7 +423,7 @@ final class DrawingPad extends View {
     /** Draws the guide the current gesture shows, if any, in place of whatever was shown. */
     private void drawGuide() {
         if (showsGradientGuide()) drawGradientGuide();
-        else if (lassoCount > 0) { eraseGuide(); lassoShown = 0; drawLasso(); }
+        else if (lassoCount > 0) { eraseGuide(); lassoShown = 0; lassoDashOffset = 0f; drawLasso(); }
         else if (selection != null) drawSelectionFrame();
         else if (floatingShape != null) drawShapeFrame();
         else eraseGuide();
@@ -445,6 +451,7 @@ final class DrawingPad extends View {
                     : Session.forView(this, viewportBitmap.bitmap, new Matrix(), Mode.GRAY);
             connectedAt = SystemClock.uptimeMillis();
             refreshFastInk();
+            if (selection != null && selectionHandle == FloatingSelection.NONE) startSelectionMarch();
         } catch (RuntimeException | LinkageError error) {
             Log.w(ProbeActivity.TAG, "Using Android drawing presentation", error);
             displayFailed();
@@ -460,6 +467,7 @@ final class DrawingPad extends View {
     }
     void disconnectDisplay() {
         cancelWetCallback();
+        removeCallbacks(marchTick); marching = false;
         removeCallbacks(retry);
         removeCallbacks(reconnect);
         if (previewDirect != null) { previewDirect.close(); previewDirect = null; previewArea.setEmpty(); }
@@ -952,7 +960,7 @@ final class DrawingPad extends View {
         dryWet();
         pointer = event.getPointerId(index);
         getParent().requestDisallowInterceptTouchEvent(true);
-        lassoCount = lassoShown = 0; addLassoPoint();
+        lassoCount = lassoShown = 0; lassoDashOffset = 0f; addLassoPoint();
         beginFastPreview();
     }
     /** Adds {@link #samplePoint} to the loop, skipping points too close to the last to show. */
@@ -962,15 +970,22 @@ final class DrawingPad extends View {
         if (2 * lassoCount + 2 > lasso.length) lasso = java.util.Arrays.copyOf(lasso, 2 * lasso.length);
         lasso[2*lassoCount] = x; lasso[2*lassoCount+1] = y; lassoCount++;
     }
-    /** Draws the loop's points not yet shown, joined to those that are. */
+    /** Draws the loop's points not yet shown, joined to those that are, as frozen marching ants. */
     private void drawLasso() {
         int from = Math.max(0, lassoShown - 1), count = lassoCount - from;
         if (count < 2 || presented() == null) return;
         float[] points = presentedPoints(java.util.Arrays.copyOfRange(lasso, 2 * from, 2 * lassoCount), count);
-        guide.add(presented(), points, count, false, null, 0, this::queueView);
+        float dash = dp(6);
+        guide.addDashed(presented(), points, count, false, dash, lassoDashOffset, this::queueView);
+        float length = 0f;
+        for (int i = 1; i < count; i++) {
+            length += (float)Math.hypot(points[2 * i] - points[2 * i - 2], points[2 * i + 1] - points[2 * i - 1]);
+        }
+        lassoDashOffset = (lassoDashOffset + length) % (2f * dash);
         lassoShown = lassoCount;
     }
     private void grabSelection(MotionEvent event, int index, int handle) {
+        stopSelectionMarch(false);
         pointer = event.getPointerId(index);
         getParent().requestDisallowInterceptTouchEvent(true);
         selectionHandle = handle; grabX = dragX = samplePoint[0]; grabY = dragY = samplePoint[1];
@@ -1010,12 +1025,15 @@ final class DrawingPad extends View {
         selection.release(); selectionHandle = FloatingSelection.NONE; endPenPreview();
         // A knob that would have left the screen during a turn moves inside now.
         eraseGuide(); drawSelectionFrame(); flush(true);
+        startSelectionMarch();
     }
     /** Floats {@code piece} over the page, placing any piece already floating first. */
     void floatSelection(FloatingSelection piece) {
         finishStroke(); dryWet();
         selection = piece; selectionPreview = new SelectionPreview(document, piece);
+        marchStep = 0;
         showSelection(); flush(true);
+        startSelectionMarch();
     }
     /** Redraws the piece where it lies now, with its frame. */
     private void showSelection() {
@@ -1024,17 +1042,22 @@ final class DrawingPad extends View {
         if (!dirty.isEmpty()) queue(dirty);
         drawSelectionFrame();
     }
-    /** Outlines the piece, with corner dots, rotate, trashcan, copy, and (when copied) paste badges. */
+    /** Outlines the piece's pixels with dashed marching ants, corner dots, and action badges. */
     private void drawSelectionFrame() {
         if (selection == null || presented() == null) return;
+        float dash = dp(6);
+        float phase = ((4 - (marchStep & 3)) & 3) * (dash * 0.5f);
+        for (float[] loop : selection.contoursOnPage()) {
+            float[] pts = presentedPoints(loop, loop.length / 2);
+            guide.addDashed(presented(), pts, loop.length / 2, true, dash, phase, this::queueView);
+        }
         float[] corners = presentedPoints(selection.corners(), 4), knob = selectionKnob();
         float[] trash = selectionTrash(knob);
         float[] copy = selectionCopy(knob, trash);
         float[] paste = selectionPaste(knob, trash, copy);
-        guide.add(presented(), corners, 4, true, corners, dp(5), this::queueView);
-        float[] stem = presentedPoints(new float[]{knob[2], knob[3], knob[0], knob[1]}, 2);
-        guide.add(presented(), stem, 2, false, null, 0, this::queueView);
-        guide.addBadge(presented(), stem[2], stem[3], dp(13), CanvasGuide.BADGE_ROTATE, this::queueView);
+        guide.addDots(presented(), corners, dp(5), this::queueView);
+        float[] knobPt = presentedPoints(new float[]{knob[0], knob[1]}, 1);
+        guide.addBadge(presented(), knobPt[0], knobPt[1], dp(13), CanvasGuide.BADGE_ROTATE, this::queueView);
         if (trash != null) {
             float[] trashPt = presentedPoints(trash, 1);
             guide.addBadge(presented(), trashPt[0], trashPt[1], dp(13), CanvasGuide.BADGE_TRASH, this::queueView);
@@ -1048,12 +1071,49 @@ final class DrawingPad extends View {
             guide.addBadge(presented(), pastePt[0], pastePt[1], dp(13), CanvasGuide.BADGE_PASTE, this::queueView);
         }
     }
+    private boolean canMarch() {
+        return selection != null && selectionHandle == FloatingSelection.NONE
+                && direct != null && FastEink.supportsFastBinary()
+                && app.resumed && hasWindowFocus() && !app.canvasCovered()
+                && !app.loading && !navigating && pointer == -1 && pickPointer == -1;
+    }
+    private void startSelectionMarch() {
+        stopSelectionMarch(false);
+        if (!canMarch()) return;
+        marchStartedAt = SystemClock.uptimeMillis();
+        postDelayed(marchTick, MARCH_INTERVAL_MS);
+    }
+    private void stopSelectionMarch(boolean endPreview) {
+        removeCallbacks(marchTick);
+        if (marching) {
+            marching = false;
+            if (endPreview) endFastPreview();
+        }
+    }
+    private void advanceSelectionMarch() {
+        if (!canMarch() || SystemClock.uptimeMillis() - marchStartedAt >= MARCH_DURATION_MS) {
+            stopSelectionMarch(true);
+            return;
+        }
+        if (previewDirect == null) {
+            beginFastPreview();
+            if (previewDirect == null) return;
+            marching = true;
+        }
+        marchStep = (marchStep + 1) & 3;
+        eraseGuide(); drawSelectionFrame(); flush(true);
+        postDelayed(marchTick, MARCH_INTERVAL_MS);
+    }
     /** Copies the currently floating selection to the clipboard. */
     void copySelection() {
         if (selection == null || document == null) return;
         boolean hadClipboard = clipboard != null;
         clipboard = SelectionClipboard.copy(selection, document);
-        if (!hadClipboard) { eraseGuide(); drawSelectionFrame(); flush(true); }
+        if (!hadClipboard) {
+            stopSelectionMarch(true);
+            eraseGuide(); drawSelectionFrame(); flush(true);
+            startSelectionMarch();
+        }
         app.message("Copied.");
     }
     /** Pastes the copied selection as a new floating selection with full transform controls. */
@@ -1105,6 +1165,7 @@ final class DrawingPad extends View {
     }
     /** Forgets the floating piece and its frame; returns the page pixels its preview covered. */
     private Rect endSelection() {
+        stopSelectionMarch(true);
         eraseGuide();
         Rect area = selectionPreview.area();
         selection = null; selectionPreview = null;
@@ -1322,6 +1383,7 @@ final class DrawingPad extends View {
             navStartTime = event.getEventTime(); navStartSpan = fingerSpan; navStartAngle = fingerAngle; navMaxRotDelta = 0;
             navStartScale = viewport.scale(); navStartX = viewport.x; navStartY = viewport.y;
             navStartViewportAngle = viewport.angle; navWasQuickFitted = viewport.isQuickFitted();
+            stopSelectionMarch(true);
             disconnectDisplay(); navigating = true;
             updateViewport(); connectDisplay();
             getParent().requestDisallowInterceptTouchEvent(true); return true;

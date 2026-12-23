@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 test_classes=$(mktemp -d)
 trap 'rm -rf "$test_classes"' EXIT
 javac -d "$test_classes" \
-  app/src/main/java/io/github/mpdairy/monopaint/{GrayPalette,DotPattern,PaperTexture,ToneDocument,DocumentCodec,PageStore,PagePresets,DrawingBook,BookCodec,DrawingFiles,RecoveryCodec,ToolSettings,ToolLibrary,NotePenProfile,BrushCatalog,BrushSlots,BrushSystemCodec,BrushDirection,BristleTexture,WetWatercolor,WetWorkBudget,FloodFill,ToneDabs,DrawingStroke,ToolStroke,ShapeStroke,ShapeGeometry,FloatingShape,DirtyRegions,PaintLoad,BrushInk,WatercolorWash,FloatingSelection,SelectionClipboard}.java \
+  app/src/main/java/io/github/mpdairy/monopaint/{GrayPalette,DotPattern,PaperTexture,ToneDocument,DocumentCodec,PageStore,PagePresets,DrawingBook,BookCodec,DrawingFiles,RecoveryCodec,ToolSettings,ToolLibrary,NotePenProfile,BrushCatalog,BrushSlots,BrushSystemCodec,BrushDirection,BristleTexture,WetWatercolor,WetWorkBudget,FloodFill,ToneDabs,DrawingStroke,ToolStroke,ShapeStroke,ShapeGeometry,FloatingShape,DirtyRegions,PaintLoad,BrushInk,WatercolorWash,SelectionContour,FloatingSelection,SelectionClipboard}.java \
   app/src/test/java/io/github/mpdairy/monopaint/{LayerChecks,MaskChecks,DocumentChecks,PaperTextureChecks,ToolChecks,BrushSystemChecks,BookChecks,DrawingFilesChecks,BristleChecks,WetWatercolorChecks,FlatWashChecks,CanvasPaintChecks,GradientFillChecks,AirbrushChecks,EraseChecks,ShapeChecks,FloatingShapeChecks,PaintLoadChecks,CanvasSizeChecks,SelectionChecks}.java
 javac -d "$test_classes" app/src/main/java/io/github/mpdairy/monopaint/RotationSuggestion.java app/src/test/java/io/github/mpdairy/monopaint/RotationSuggestionChecks.java
 java -cp "$test_classes" io.github.mpdairy.monopaint.RotationSuggestionChecks

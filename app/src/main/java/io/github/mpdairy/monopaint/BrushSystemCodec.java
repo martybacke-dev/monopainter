@@ -14,6 +14,7 @@ import java.util.List;
  */
 final class BrushSystemCodec {
     private static final int MAGIC_V1 = 0x4d504201;
+    private static final int MAGIC_V2 = 0x4d504202;
     private static final int MAX_BYTES = 200_000;
 
     private BrushSystemCodec() { }
@@ -21,7 +22,7 @@ final class BrushSystemCodec {
     static byte[] encode(BrushCatalog catalog, BrushSlots slots) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
-        out.writeInt(MAGIC_V1);
+        out.writeInt(MAGIC_V2);
         out.writeInt(ToolLibrary.FORMAT);
 
         List<BrushCatalog.BrushEntry> all = catalog.entries();
@@ -47,6 +48,8 @@ final class BrushSystemCodec {
             out.writeBoolean(entry.favorite);
             ToolLibrary.writeSettings(out, entry.defaultSettings);
             ToolLibrary.writeSettings(out, entry.settings);
+            out.writeByte(entry.iconKind.ordinal());
+            out.writeBoolean(entry.monoline);
         }
 
         out.writeInt(slots.visibleCount());
@@ -72,7 +75,7 @@ final class BrushSystemCodec {
         try {
             DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes));
             int magic = in.readInt();
-            if (magic != MAGIC_V1) throw new IOException("Unknown brush system format");
+            if (magic != MAGIC_V1 && magic != MAGIC_V2) throw new IOException("Unknown brush system format");
             int settingsVersion = in.readInt();
             if (settingsVersion < 0x54535031 || settingsVersion > ToolLibrary.FORMAT) {
                 throw new IOException("Unknown tool settings version in brush system");
@@ -103,7 +106,16 @@ final class BrushSystemCodec {
                 boolean favorite = in.readBoolean();
                 ToolSettings defaults = ToolLibrary.readSettings(in, settingsVersion);
                 ToolSettings current = ToolLibrary.readSettings(in, settingsVersion);
-                catalog.addCustom(id, name, category, favorite, defaults, current);
+                BrushCatalog.IconKind iconKind = BrushCatalog.IconKind.DEFAULT;
+                boolean monoline = false;
+                if (magic >= MAGIC_V2) {
+                    int ord = in.readUnsignedByte();
+                    BrushCatalog.IconKind[] kinds = BrushCatalog.IconKind.values();
+                    if (ord >= kinds.length) throw new IOException("Unknown brush icon kind");
+                    iconKind = kinds[ord];
+                    monoline = in.readBoolean();
+                }
+                catalog.addCustom(id, name, category, favorite, defaults, current, iconKind, monoline);
             }
 
             int visibleCount = in.readInt();

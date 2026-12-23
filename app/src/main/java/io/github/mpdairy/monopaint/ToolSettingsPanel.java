@@ -45,20 +45,21 @@ final class ToolSettingsPanel extends SidePanel {
         resetButton = null;
         ToolSettings current = library().current();
 
-        if (isBrushSlot) {
-            BrushCatalog.BrushEntry entry = app.brushEntryForSlot(slotIndex);
-            panel.addView(brushHeader(entry));
+        BrushCatalog.BrushEntry activeEntry = isBrushSlot ? app.brushEntryForSlot(slotIndex) : null;
+        if (activeEntry != null) {
+            panel.addView(brushHeader(activeEntry));
             previewView = new ImageView(app);
             previewView.setImageBitmap(BrushPreview.render(current));
             previewView.setScaleType(ImageView.ScaleType.FIT_CENTER);
             previewView.setBackground(Ui.outline(1, 0xffcccccc, app.dp(4)));
-            previewView.setContentDescription(entry.name + " stroke sample");
+            previewView.setContentDescription(activeEntry.name + " stroke sample");
             LinearLayout.LayoutParams prevParams = new LinearLayout.LayoutParams(-1, app.dp(48));
             prevParams.setMargins(0, app.dp(4), 0, app.dp(8));
             panel.addView(previewView, prevParams);
         }
 
-        LinearLayout variants = ToolControls.variants(app, current, shapeChosen(),
+        boolean hideHeadVariants = activeEntry != null && BrushCatalog.CATEGORY_SUPERNOTE_NOTE.equals(activeEntry.category);
+        LinearLayout variants = hideHeadVariants ? null : ToolControls.variants(app, current, shapeChosen(),
                 head -> {
                     if (isBrushSlot) {
                         app.editActiveBrush(current.head(head).automaticHead());
@@ -104,7 +105,8 @@ final class ToolSettingsPanel extends SidePanel {
                 }
             });
             form.resized = this::position;
-            ToolControls.add(form, current, SettingsForm.textSize(app.prefs.largeSettingsText()));
+            ToolControls.add(form, current, SettingsForm.textSize(app.prefs.largeSettingsText()),
+                    activeEntry != null && activeEntry.monoline);
         }
 
         boolean controls = form != null && form.content.getChildCount() > 0;

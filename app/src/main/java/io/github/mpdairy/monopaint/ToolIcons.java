@@ -24,6 +24,20 @@ final class ToolIcons {
         }
     }
 
+    /** The icon for a brush catalog entry, using its dedicated icon when assigned. */
+    static int of(BrushCatalog.BrushEntry entry) {
+        if (entry != null) {
+            switch (entry.iconKind) {
+                case NEEDLE_PEN: return R.drawable.ic_needle_pen;
+                case INK_PEN: return R.drawable.ic_ink_pen;
+                case CALLIGRAPHY_PEN: return R.drawable.ic_calligraphy_pen;
+                case MARKER: return R.drawable.ic_marker;
+                default: break;
+            }
+        }
+        return of(entry.settings);
+    }
+
     /** The icon for these exact settings: brush head, shape or fill type. */
     static int of(ToolSettings settings) {
         settings = settings.asBrush();

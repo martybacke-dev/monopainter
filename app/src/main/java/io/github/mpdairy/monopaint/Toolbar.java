@@ -180,7 +180,7 @@ final class Toolbar {
             final int slotIndex = i;
             String key = "slot:" + i;
             BrushCatalog.BrushEntry entry = app.brushEntryForSlot(i);
-            ToolButton button = railButton(entry.name, ToolIcons.of(entry.settings), () -> {
+            ToolButton button = railButton(entry.name, ToolIcons.of(entry), () -> {
                 if (!selectedKey().equals(key)) app.selectBrushSlot(slotIndex);
                 else app.showToolSettings();
             });
@@ -265,7 +265,7 @@ final class Toolbar {
     }
 
     private void presentSlot(ToolButton button, int slotIndex, BrushCatalog.BrushEntry entry) {
-        button.iconOnly(ToolIcons.of(entry.settings));
+        button.iconOnly(ToolIcons.of(entry));
         String details = entry.summary();
         String baseTip = app.tooltips == null ? null : app.tooltips.catalog.text("toolbar.brush_slot");
         String header = "Slot " + (slotIndex + 1) + ": " + entry.name + " (" + details + ")";

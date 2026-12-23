@@ -66,7 +66,7 @@ final class BrushSlotPopover extends SidePanel {
             });
 
             ImageView icon = new ImageView(app);
-            icon.setImageResource(ToolIcons.of(entry.settings));
+            icon.setImageResource(ToolIcons.of(entry));
             row.addView(icon, new LinearLayout.LayoutParams(app.dp(28), app.dp(28)));
 
             LinearLayout textCol = new LinearLayout(app);

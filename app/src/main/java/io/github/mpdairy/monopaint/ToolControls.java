@@ -17,8 +17,13 @@ final class ToolControls {
 
     /** Adds the controls for the current tool. {@code textSize} sizes preview captions. */
     static void add(SettingsForm form, ToolSettings current, float textSize) {
+        add(form, current, textSize, false);
+    }
+
+    /** Adds the controls for the current tool, optionally locking brushes to a single monoline width slider. */
+    static void add(SettingsForm form, ToolSettings current, float textSize, boolean monoline) {
         switch (current.tool) {
-            case BRUSH: case WATERCOLOR: case WET_WATERCOLOR: case FLAT_WASH: brush(form, current, textSize); break;
+            case BRUSH: case WATERCOLOR: case WET_WATERCOLOR: case FLAT_WASH: brush(form, current, textSize, monoline); break;
             case PENCIL: pencil(form, textSize); break;
             case ERASER: eraser(form, textSize); break;
             case SOFTEN: soften(form, textSize); break;
@@ -30,19 +35,30 @@ final class ToolControls {
         }
     }
 
-    private static void brush(SettingsForm form, ToolSettings current, float textSize) {
+    private static void brush(SettingsForm form, ToolSettings current, float textSize, boolean monoline) {
         ToolSettings.Head head = current.head;
-        form.hint(head == ToolSettings.Head.ROUND ? "Even in every direction"
+        form.hint(monoline
+                ? (head == ToolSettings.Head.FLAT ? "Constant-width flat edge" : "Constant-width line · no pressure variation")
+                : head == ToolSettings.Head.ROUND ? "Even in every direction"
                 : head == ToolSettings.Head.FLAT ? "Fine, straight edge · follows tilt" : "Full, rounded edge · follows tilt");
         form.footprint(112, textSize);
-        sizes(form, head == ToolSettings.Head.ROUND ? "diameter" : "width", ToolSettings.sizeLimit(head));
+        if (monoline) {
+            tagSlider(form.slider("Width",
+                    s -> String.format(java.util.Locale.US, "Width\n%d px (%.1f mm)", s.maximum, s.maximum / 11.811f),
+                    s -> 2, s -> ToolSettings.sizeLimit(head), s -> s.maximum,
+                    (s, v) -> s.size(v).minimum(v)), "tool_setting.max_size");
+        } else {
+            sizes(form, head == ToolSettings.Head.ROUND ? "diameter" : "width", ToolSettings.sizeLimit(head));
+        }
         if (head == ToolSettings.Head.FLAT) {
             SeekBar height = form.slider("Brush height", s -> "Height\n" + (s.headThickness == 0 ? "1 px" : s.headThickness + "% width"),
                     s -> 0, s -> ToolSettings.MAX_FLAT_HEIGHT, s -> s.headThickness, ToolSettings::headThickness);
             tagSlider(height, "tool_setting.brush_height");
-            form.hint("1 px minimum; up to 20% of the pressure-sized width.");
+            form.hint("1 px minimum; up to 20% of the " + (monoline ? "width." : "pressure-sized width."));
         }
-        tagSlider(form.percent("Pressure response", "Pressure", s -> s.pressureResponse, ToolSettings::pressureResponse), "tool_setting.pressure_response");
+        if (!monoline) {
+            tagSlider(form.percent("Pressure response", "Pressure", s -> s.pressureResponse, ToolSettings::pressureResponse), "tool_setting.pressure_response");
+        }
         Tooltips.set(form.check("Oil paint mode when opaque", ToolSettings::limitsPaint, ToolSettings::oilPaint), "tool_setting.oil_paint");
         SeekBar loadSpeed = form.percent("Loading speed", s -> s.loadingSpeed, ToolSettings::loadingSpeed);
         tagSlider(loadSpeed, "tool_setting.loading_speed");

@@ -14,8 +14,13 @@ import java.util.UUID;
  */
 final class BrushCatalog {
     static final String CATEGORY_LEGACY = "Legacy";
+    static final String CATEGORY_SUPERNOTE_NOTE = "Supernote Note";
     static final String CATEGORY_CUSTOM = "Custom";
     static final int MAX_CUSTOM_BRUSHES = 200;
+
+    enum IconKind {
+        DEFAULT, NEEDLE_PEN, INK_PEN, CALLIGRAPHY_PEN, MARKER
+    }
 
     static final String ID_ROUND_BRUSH = "builtin:round_brush";
     static final String ID_FLAT_BRUSH = "builtin:flat_brush";
@@ -25,6 +30,11 @@ final class BrushCatalog {
     static final String ID_WET_BRUSH_PEN = "builtin:wet_brush_pen";
     static final String ID_PENCIL = "builtin:pencil";
     static final String ID_AIRBRUSH = "builtin:airbrush";
+
+    static final String ID_NOTE_NEEDLE_PEN = "builtin:note_needle_pen";
+    static final String ID_NOTE_INK_PEN = "builtin:note_ink_pen";
+    static final String ID_NOTE_CALLIGRAPHY_PEN = "builtin:note_calligraphy_pen";
+    static final String ID_NOTE_MARKER = "builtin:note_marker";
 
     private final LinkedHashMap<String, BrushEntry> entries = new LinkedHashMap<>();
 
@@ -45,10 +55,28 @@ final class BrushCatalog {
                 ToolSettings.defaults(ToolSettings.Tool.PENCIL));
         addBuiltin(ID_AIRBRUSH, "Soft Airbrush", CATEGORY_LEGACY,
                 ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH));
+
+        addBuiltin(ID_NOTE_NEEDLE_PEN, "Needle-point Pen", CATEGORY_SUPERNOTE_NOTE,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND).size(6).minimum(6),
+                IconKind.NEEDLE_PEN, true);
+        addBuiltin(ID_NOTE_INK_PEN, "Ink Pen", CATEGORY_SUPERNOTE_NOTE,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND).size(14).minimum(2).pressureResponse(35),
+                IconKind.INK_PEN, false);
+        addBuiltin(ID_NOTE_CALLIGRAPHY_PEN, "Calligraphy Pen", CATEGORY_SUPERNOTE_NOTE,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT).size(28).minimum(10).headThickness(15).pressureResponse(40),
+                IconKind.CALLIGRAPHY_PEN, false);
+        addBuiltin(ID_NOTE_MARKER, "Marker", CATEGORY_SUPERNOTE_NOTE,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT).size(44).minimum(44).headThickness(20),
+                IconKind.MARKER, true);
     }
 
     private void addBuiltin(String id, String name, String category, ToolSettings defaults) {
-        entries.put(id, new BrushEntry(id, name, category, true, false, defaults, defaults));
+        addBuiltin(id, name, category, defaults, IconKind.DEFAULT, false);
+    }
+
+    private void addBuiltin(String id, String name, String category, ToolSettings defaults,
+                            IconKind iconKind, boolean monoline) {
+        entries.put(id, new BrushEntry(id, name, category, true, false, defaults, defaults, iconKind, monoline));
     }
 
     static boolean isBrushTool(ToolSettings.Tool tool) {
@@ -117,11 +145,16 @@ final class BrushCatalog {
     BrushEntry copy(String sourceId, String newName) {
         BrushEntry source = require(sourceId);
         return addCustom(UUID.randomUUID().toString(), validName(newName), CATEGORY_CUSTOM, true,
-                source.settings, source.settings);
+                source.settings, source.settings, source.iconKind, source.monoline);
     }
 
     BrushEntry addCustom(String id, String name, String category, boolean favorite,
                          ToolSettings defaults, ToolSettings current) {
+        return addCustom(id, name, category, favorite, defaults, current, IconKind.DEFAULT, false);
+    }
+
+    BrushEntry addCustom(String id, String name, String category, boolean favorite,
+                         ToolSettings defaults, ToolSettings current, IconKind iconKind, boolean monoline) {
         if (customCount() >= MAX_CUSTOM_BRUSHES) {
             throw new IllegalStateException("The brush library is full (" + MAX_CUSTOM_BRUSHES + " custom brushes)");
         }
@@ -131,7 +164,8 @@ final class BrushCatalog {
         }
         BrushEntry entry = new BrushEntry(id, validName(name),
                 category == null || category.trim().isEmpty() ? CATEGORY_CUSTOM : category.trim(),
-                false, favorite, defaults.automaticHead(), current.automaticHead());
+                false, favorite, defaults.automaticHead(), current.automaticHead(),
+                iconKind == null ? IconKind.DEFAULT : iconKind, monoline);
         entries.put(id, entry);
         return entry;
     }
@@ -178,9 +212,16 @@ final class BrushCatalog {
         boolean favorite;
         final ToolSettings defaultSettings;
         ToolSettings settings;
+        final IconKind iconKind;
+        final boolean monoline;
 
         BrushEntry(String id, String name, String category, boolean builtin, boolean favorite,
                    ToolSettings defaultSettings, ToolSettings settings) {
+            this(id, name, category, builtin, favorite, defaultSettings, settings, IconKind.DEFAULT, false);
+        }
+
+        BrushEntry(String id, String name, String category, boolean builtin, boolean favorite,
+                   ToolSettings defaultSettings, ToolSettings settings, IconKind iconKind, boolean monoline) {
             this.id = id;
             this.name = name;
             this.category = category;
@@ -188,6 +229,8 @@ final class BrushCatalog {
             this.favorite = favorite;
             this.defaultSettings = defaultSettings;
             this.settings = settings;
+            this.iconKind = iconKind == null ? IconKind.DEFAULT : iconKind;
+            this.monoline = monoline;
         }
 
         boolean isModified() {
@@ -197,6 +240,12 @@ final class BrushCatalog {
         String summary() {
             ToolSettings s = settings;
             StringBuilder out = new StringBuilder();
+            if (monoline || s.minimum == s.maximum) {
+                out.append(String.format(java.util.Locale.US, "%d px (%.1f mm) · Constant", s.maximum, s.maximum / 11.811f));
+                if (s.isBrush() && s.head == ToolSettings.Head.FLAT) out.append(" · Flat");
+                if (s.isBrush() && s.limitsPaint()) out.append(" · Oil");
+                return out.toString();
+            }
             out.append(s.minimum).append("–").append(s.maximum).append(" px");
             if (s.isBrush()) {
                 out.append(" · ").append(s.head.label);

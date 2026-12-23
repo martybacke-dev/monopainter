@@ -17,10 +17,35 @@ public final class BrushSystemChecks {
 
     private static void testCatalogDefaultsAndFavorites() {
         BrushCatalog catalog = new BrushCatalog();
-        check(catalog.entries().size() == 8, "Should seed 8 built-in Legacy brushes");
-        check(catalog.categories().size() == 1 && catalog.categories().get(0).equals(BrushCatalog.CATEGORY_LEGACY),
-                "All built-ins should start in Legacy category");
+        check(catalog.entries().size() == 12, "Should seed 12 built-in brushes (8 Legacy + 4 Supernote Note)");
+        check(catalog.categories().size() == 2
+                        && catalog.categories().get(0).equals(BrushCatalog.CATEGORY_LEGACY)
+                        && catalog.categories().get(1).equals(BrushCatalog.CATEGORY_SUPERNOTE_NOTE),
+                "Built-ins should be in Legacy and Supernote Note categories");
+        check(catalog.inCategory(BrushCatalog.CATEGORY_LEGACY).size() == 8, "Legacy category should have 8 brushes");
+        check(catalog.inCategory(BrushCatalog.CATEGORY_SUPERNOTE_NOTE).size() == 4, "Supernote Note category should have 4 brushes");
         check(catalog.favorites().isEmpty(), "No favorites initially");
+
+        BrushCatalog.BrushEntry needle = catalog.require(BrushCatalog.ID_NOTE_NEEDLE_PEN);
+        check(needle.monoline && needle.iconKind == BrushCatalog.IconKind.NEEDLE_PEN
+                        && needle.settings.minimum == needle.settings.maximum,
+                "Needle-point Pen should be monoline constant width");
+        BrushCatalog.BrushEntry marker = catalog.require(BrushCatalog.ID_NOTE_MARKER);
+        check(marker.monoline && marker.iconKind == BrushCatalog.IconKind.MARKER
+                        && marker.settings.minimum == marker.settings.maximum
+                        && marker.settings.head == ToolSettings.Head.FLAT,
+                "Marker should be monoline flat chisel");
+        BrushCatalog.BrushEntry ink = catalog.require(BrushCatalog.ID_NOTE_INK_PEN);
+        check(!ink.monoline && ink.iconKind == BrushCatalog.IconKind.INK_PEN,
+                "Ink Pen should be pressure-sensitive");
+        BrushCatalog.BrushEntry callig = catalog.require(BrushCatalog.ID_NOTE_CALLIGRAPHY_PEN);
+        check(!callig.monoline && callig.iconKind == BrushCatalog.IconKind.CALLIGRAPHY_PEN
+                        && callig.settings.head == ToolSettings.Head.FLAT,
+                "Calligraphy Pen should be pressure-sensitive broad nib");
+        BrushCatalog.BrushEntry markerCopy = catalog.copy(marker.id, "Thin Marker");
+        check(markerCopy.monoline && markerCopy.iconKind == BrushCatalog.IconKind.MARKER,
+                "Copy should preserve monoline and iconKind");
+        catalog.delete(markerCopy.id);
 
         catalog.setFavorite(BrushCatalog.ID_PENCIL, true);
         catalog.setFavorite(BrushCatalog.ID_AIRBRUSH, true);
@@ -130,6 +155,7 @@ public final class BrushSystemChecks {
         catalog.setFavorite(BrushCatalog.ID_FILBERT_BRUSH, true);
         catalog.edit(BrushCatalog.ID_ROUND_BRUSH, catalog.require(BrushCatalog.ID_ROUND_BRUSH).settings.size(19));
         BrushCatalog.BrushEntry custom = catalog.copy(BrushCatalog.ID_PENCIL, "2H Sketch");
+        BrushCatalog.BrushEntry markerCopy = catalog.copy(BrushCatalog.ID_NOTE_MARKER, "Highlight Marker");
 
         BrushSlots slots = new BrushSlots(6);
         slots.setActiveBrush(0, custom.id);
@@ -141,6 +167,9 @@ public final class BrushSystemChecks {
         check(decoded.catalog.require(BrushCatalog.ID_FILBERT_BRUSH).favorite, "Favorite preserved");
         check(decoded.catalog.require(BrushCatalog.ID_ROUND_BRUSH).settings.maximum == 19, "Built-in tweak preserved");
         check(decoded.catalog.byId(custom.id) != null, "Custom brush preserved");
+        BrushCatalog.BrushEntry decodedMarker = decoded.catalog.require(markerCopy.id);
+        check(decodedMarker.monoline && decodedMarker.iconKind == BrushCatalog.IconKind.MARKER,
+                "Codec v2 should preserve iconKind and monoline on custom brushes");
         check(decoded.slots.visibleCount() == 6, "Slot count preserved");
         check(decoded.slots.activeSlot() == 3, "Active slot preserved");
         check(decoded.slots.slot(0).brushIds().size() == 2, "Sub-brushes preserved");

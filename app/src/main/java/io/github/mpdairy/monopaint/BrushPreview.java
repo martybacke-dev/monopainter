@@ -52,11 +52,13 @@ final class BrushPreview {
 
         // Seed a light gray swatch under dry brush pen so its pulling action is visible.
         if (isWater && !settings.tool.flowing) {
+            doc.begin();
             for (int y = 8; y < HEIGHT - 8; y++) {
                 for (int x = 14; x < 72; x++) {
                     doc.setTone(x, y, 72);
                 }
             }
+            doc.finish();
         }
 
         DrawingStroke stroke = ToolStrokes.create(doc, settings, 0, wet, false, false, false, ink);

@@ -83,6 +83,7 @@ final class AppSettingsDialog {
             content.addView(simulate);
         }
         label("Toolbar");
+        content.addView(brushSlotStepper());
         LinearLayout toolsList = new LinearLayout(app); toolsList.setOrientation(LinearLayout.VERTICAL);
         content.addView(toolsList); renderToolbarSettings(toolsList);
         content.addView(SettingsForm.hintText(app,
@@ -152,8 +153,65 @@ final class AppSettingsDialog {
         }
         SettingsForm.style(list, prefs.largeSettingsText());
     }
+    private LinearLayout brushSlotStepper() {
+        LinearLayout row = new LinearLayout(app);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(4), 0, dp(6));
+        int defaultCount = app.layoutDevice().defaultBrushSlots;
+        TextView title = new TextView(app);
+        title.setText("Brush slots (default " + defaultCount + ")");
+        title.setTextColor(Color.BLACK);
+        title.setTextSize(15);
+        row.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+
+        TextView value = new TextView(app);
+        value.setText(String.valueOf(app.brushSlots.visibleCount()));
+        value.setTextColor(Color.BLACK);
+        value.setTextSize(16);
+        value.setGravity(Gravity.CENTER);
+        value.setPadding(dp(8), 0, dp(8), 0);
+
+        Button minus = new Button(app);
+        minus.setText("−");
+        minus.setTextColor(Color.BLACK);
+        minus.setBackground(Ui.outline(1, Color.BLACK, dp(4)));
+        minus.setStateListAnimator(null);
+        minus.setContentDescription("Decrease brush slots");
+        Tooltips.set(minus, "settings.brush_slots");
+
+        Button plus = new Button(app);
+        plus.setText("+");
+        plus.setTextColor(Color.BLACK);
+        plus.setBackground(Ui.outline(1, Color.BLACK, dp(4)));
+        plus.setStateListAnimator(null);
+        plus.setContentDescription("Increase brush slots");
+        Tooltips.set(plus, "settings.brush_slots");
+
+        Runnable updateButtons = () -> {
+            int count = app.brushSlots.visibleCount();
+            value.setText(String.valueOf(count));
+            Ui.setDimmed(minus, count > BrushSlots.MIN_SLOTS, .25f);
+            Ui.setDimmed(plus, count < BrushSlots.MAX_SLOTS, .25f);
+        };
+        minus.setOnClickListener(v -> {
+            app.setBrushSlotCount(app.brushSlots.visibleCount() - 1);
+            updateButtons.run();
+        });
+        plus.setOnClickListener(v -> {
+            app.setBrushSlotCount(app.brushSlots.visibleCount() + 1);
+            updateButtons.run();
+        });
+        updateButtons.run();
+
+        row.addView(minus, new LinearLayout.LayoutParams(dp(44), dp(40)));
+        row.addView(value, new LinearLayout.LayoutParams(dp(36), -2));
+        row.addView(plus, new LinearLayout.LayoutParams(dp(44), dp(40)));
+        Tooltips.set(row, "settings.brush_slots");
+        return row;
+    }
     private String entryName(String key) {
         switch (key) {
+            case Toolbar.BRUSHES: return "Brush slots";
             case Toolbar.LAYERS: return "Layers";
             case Toolbar.ZOOM: return "Zoom";
             case Toolbar.PALETTE: return "Palette";
@@ -162,6 +220,7 @@ final class AppSettingsDialog {
     }
     private int entryIcon(String key) {
         switch (key) {
+            case Toolbar.BRUSHES: return R.drawable.ic_brush;
             case Toolbar.LAYERS: return R.drawable.ic_layers;
             case Toolbar.ZOOM: return R.drawable.ic_zoom;
             case Toolbar.PALETTE: return R.drawable.ic_palette;

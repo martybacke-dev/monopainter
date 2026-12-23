@@ -36,6 +36,10 @@ final class ToolButton extends Button {
     String caption;
     Overlay overlay;
     Drawable settingsArrow;
+    /** Optional second hit zone on the chevron edge (right in portrait, bottom in landscape). */
+    Runnable arrowAction;
+    boolean arrowBottom;
+    private boolean touchInArrow;
     private Drawable centerIcon;
     /** Drawn instead of the icon while unmarked, so the icon itself shows the selection, with no dot; or null. */
     private Drawable unmarkedIcon;
@@ -56,10 +60,37 @@ final class ToolButton extends Button {
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
+        if (arrowAction != null) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                touchInArrow = inArrowZone(event.getX(), event.getY());
+                if (touchInArrow) {
+                    press.onTouch(event, isEnabled() && !host.busy());
+                    return true;
+                }
+            } else if (touchInArrow) {
+                press.onTouch(event, isEnabled() && !host.busy());
+                if (action == MotionEvent.ACTION_UP) {
+                    touchInArrow = false;
+                    press.releaseLater();
+                    if (isEnabled() && !host.busy() && inArrowZone(event.getX(), event.getY())) {
+                        playSoundEffect(android.view.SoundEffectConstants.CLICK);
+                        arrowAction.run();
+                    }
+                } else if (action == MotionEvent.ACTION_CANCEL) {
+                    touchInArrow = false;
+                }
+                return true;
+            }
+        }
         press.onTouch(event, isEnabled() && !host.busy());
         boolean handled = super.onTouchEvent(event);
         if (event.getActionMasked() == MotionEvent.ACTION_UP) press.releaseLater();
         return handled;
+    }
+    private boolean inArrowZone(float x, float y) {
+        if (arrowBottom) return y >= getHeight() - dp(20);
+        return x >= getWidth() - dp(20);
     }
     @Override public boolean performClick() {
         if (press.feedback != null && (!isEnabled() || host.busy())) return false;
@@ -114,7 +145,9 @@ final class ToolButton extends Button {
     }
     private void drawOverlays(Canvas canvas) {
         if (centerIcon != null) {
-            int half = dp(iconHalf), x = getWidth()/2+dp(iconOffset), y = getHeight()/2-(caption != null ? dp(9) : 0);
+            int half = dp(iconHalf);
+            int x = getWidth()/2 + (arrowBottom ? 0 : dp(iconOffset));
+            int y = getHeight()/2 - (caption != null ? dp(9) : arrowBottom ? dp(6) : 0);
             canvas.save();
             if (headerIcon) canvas.rotate(-host.toolbarTurn(), x, y);
             Drawable icon = marked || unmarkedIcon == null ? centerIcon : unmarkedIcon;
@@ -130,8 +163,29 @@ final class ToolButton extends Button {
         if (overlay != null) overlay.draw(canvas, this);
         if (presetId != null) drawPresetDots(canvas);
         if (settingsArrow != null) {
-            int x = getWidth()-dp(10), y = getHeight()/2;
-            settingsArrow.setBounds(x-dp(8), y-dp(10), x+dp(8), y+dp(10)); settingsArrow.draw(canvas);
+            if (arrowAction != null) {
+                markerPaint.setColor(0xffcccccc);
+                markerPaint.setStrokeWidth(Math.max(1, dp(1)));
+                if (arrowBottom) {
+                    float ly = getHeight() - dp(18);
+                    canvas.drawLine(dp(4), ly, getWidth() - dp(4), ly, markerPaint);
+                } else {
+                    float lx = getWidth() - dp(18);
+                    canvas.drawLine(lx, dp(4), lx, getHeight() - dp(4), markerPaint);
+                }
+            }
+            if (arrowBottom) {
+                int x = getWidth()/2, y = getHeight()-dp(9);
+                canvas.save();
+                canvas.rotate(90, x, y);
+                settingsArrow.setBounds(x-dp(7), y-dp(9), x+dp(7), y+dp(9));
+                settingsArrow.draw(canvas);
+                canvas.restore();
+            } else {
+                int x = getWidth()-dp(9), y = getHeight()/2;
+                settingsArrow.setBounds(x-dp(7), y-dp(9), x+dp(7), y+dp(9));
+                settingsArrow.draw(canvas);
+            }
         }
         if (press.pressed || (selectionOutline && marked)) press.drawBox(canvas);
         if (selectionOutline || unmarkedIcon != null || !marked || (!alwaysDot && !host.selectionFeedback().enabled)) return;

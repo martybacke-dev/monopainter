@@ -4,7 +4,27 @@ User-facing changes since the last release. Add an entry under **Unreleased**
 with each change; when cutting a release, turn that section into
 `dist/RELEASE_NOTES.md` and retitle it with the new version.
 
-## 0.6.2 (Unreleased)
+## 0.7 (Unreleased)
+
+- **Slot-based brush system**: Replaced the four fixed brush tool buttons and
+  the "Add to Toolbar" favorites strip with configurable brush slots (4 by
+  default on Nomad, 6 on Manta, adjustable from 2 to 8 in **Settings →
+  Toolbar**). Each slot has two tap zones: tap the main icon to activate the
+  brush (or tap again to open **Brush Attributes**), and tap the edge arrow to
+  open that slot's quick-access sub-brush list.
+- **Brush Library with Favorites and stroke previews**: Browse all available
+  brushes in a scrollable dialog with **Favorites (`★`)** pinned at the top and
+  live calibrated dithered stroke previews. All existing MonoPaint brushes are
+  preserved in the **Legacy** category with their existing controls intact.
+- **Shared brush definitions with Copy & Reset**: Editing a brush updates it
+  wherever it is used; built-in brushes can always be reset to their defaults,
+  and **Copy** forks a new custom brush in the **Custom** category. Existing
+  custom brush favorites are migrated automatically on first launch.
+- **Live brush tooltips and previews**: Hover/hold tooltips on each brush slot
+  now display the active brush's name and current settings, and **Brush
+  Attributes** includes a live sample stroke preview.
+
+## 0.6.2
 
 - **Lasso copy and multi-paste**: A floating Lasso selection now includes Copy
   and Paste handles alongside Rotate and Delete. Tap Copy, then Paste to place

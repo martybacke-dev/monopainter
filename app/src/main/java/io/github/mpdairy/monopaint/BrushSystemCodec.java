@@ -1,0 +1,147 @@
+package io.github.mpdairy.monopaint;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Pure-Java binary codec for {@link BrushCatalog} and {@link BrushSlots}.
+ * Reuses {@link ToolLibrary#writeSettings} / {@link ToolLibrary#readSettings}.
+ */
+final class BrushSystemCodec {
+    private static final int MAGIC_V1 = 0x4d504201;
+    private static final int MAX_BYTES = 200_000;
+
+    private BrushSystemCodec() { }
+
+    static byte[] encode(BrushCatalog catalog, BrushSlots slots) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        DataOutputStream out = new DataOutputStream(bytes);
+        out.writeInt(MAGIC_V1);
+        out.writeInt(ToolLibrary.FORMAT);
+
+        List<BrushCatalog.BrushEntry> all = catalog.entries();
+        List<BrushCatalog.BrushEntry> builtins = new ArrayList<>();
+        List<BrushCatalog.BrushEntry> customs = new ArrayList<>();
+        for (BrushCatalog.BrushEntry entry : all) {
+            if (entry.builtin) builtins.add(entry);
+            else customs.add(entry);
+        }
+
+        out.writeInt(builtins.size());
+        for (BrushCatalog.BrushEntry entry : builtins) {
+            out.writeUTF(entry.id);
+            out.writeBoolean(entry.favorite);
+            ToolLibrary.writeSettings(out, entry.settings);
+        }
+
+        out.writeInt(customs.size());
+        for (BrushCatalog.BrushEntry entry : customs) {
+            out.writeUTF(entry.id);
+            out.writeUTF(entry.name);
+            out.writeUTF(entry.category);
+            out.writeBoolean(entry.favorite);
+            ToolLibrary.writeSettings(out, entry.defaultSettings);
+            ToolLibrary.writeSettings(out, entry.settings);
+        }
+
+        out.writeInt(slots.visibleCount());
+        out.writeInt(slots.activeSlot());
+        out.writeInt(slots.lastActiveSlot());
+        out.writeInt(BrushSlots.MAX_SLOTS);
+        for (int i = 0; i < BrushSlots.MAX_SLOTS; i++) {
+            BrushSlots.Slot slot = slots.slot(i);
+            List<String> ids = slot.brushIds();
+            out.writeInt(slot.activeIndex);
+            out.writeInt(ids.size());
+            for (String id : ids) out.writeUTF(id);
+        }
+
+        out.flush();
+        return bytes.toByteArray();
+    }
+
+    static Decoded decode(byte[] bytes) throws IOException {
+        if (bytes == null || bytes.length == 0 || bytes.length > MAX_BYTES) {
+            throw new IOException("Invalid brush system size");
+        }
+        try {
+            DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes));
+            int magic = in.readInt();
+            if (magic != MAGIC_V1) throw new IOException("Unknown brush system format");
+            int settingsVersion = in.readInt();
+            if (settingsVersion < 0x54535031 || settingsVersion > ToolLibrary.FORMAT) {
+                throw new IOException("Unknown tool settings version in brush system");
+            }
+
+            BrushCatalog catalog = new BrushCatalog();
+            int builtinCount = in.readInt();
+            if (builtinCount < 0 || builtinCount > 100) throw new IOException("Invalid built-in brush count");
+            for (int i = 0; i < builtinCount; i++) {
+                String id = in.readUTF();
+                boolean favorite = in.readBoolean();
+                ToolSettings settings = ToolLibrary.readSettings(in, settingsVersion);
+                BrushCatalog.BrushEntry existing = catalog.byId(id);
+                if (existing != null && existing.builtin) {
+                    existing.favorite = favorite;
+                    if (BrushCatalog.isBrushTool(settings.tool)) existing.settings = settings.automaticHead();
+                }
+            }
+
+            int customCount = in.readInt();
+            if (customCount < 0 || customCount > BrushCatalog.MAX_CUSTOM_BRUSHES) {
+                throw new IOException("Invalid custom brush count");
+            }
+            for (int i = 0; i < customCount; i++) {
+                String id = in.readUTF();
+                String name = in.readUTF();
+                String category = in.readUTF();
+                boolean favorite = in.readBoolean();
+                ToolSettings defaults = ToolLibrary.readSettings(in, settingsVersion);
+                ToolSettings current = ToolLibrary.readSettings(in, settingsVersion);
+                catalog.addCustom(id, name, category, favorite, defaults, current);
+            }
+
+            int visibleCount = in.readInt();
+            int activeSlot = in.readInt();
+            int lastActiveSlot = in.readInt();
+            int storedSlotCount = in.readInt();
+            if (storedSlotCount < 1 || storedSlotCount > BrushSlots.MAX_SLOTS) {
+                throw new IOException("Invalid brush slot count");
+            }
+
+            BrushSlots slots = new BrushSlots(visibleCount);
+            for (int i = 0; i < storedSlotCount; i++) {
+                int activeIndex = in.readInt();
+                int subCount = in.readInt();
+                if (subCount < 1 || subCount > BrushSlots.MAX_SUB_BRUSHES) {
+                    throw new IOException("Invalid sub-brush count");
+                }
+                List<String> ids = new ArrayList<>(subCount);
+                for (int j = 0; j < subCount; j++) ids.add(in.readUTF());
+                slots.restoreSlotState(i, activeIndex, ids);
+            }
+            slots.sanitizeAgainst(catalog);
+            slots.restoreActiveState(activeSlot, lastActiveSlot);
+
+            if (in.read() != -1) throw new IOException("Extra brush system data");
+            return new Decoded(catalog, slots);
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Invalid brush system data", invalid);
+        }
+    }
+
+    static final class Decoded {
+        final BrushCatalog catalog;
+        final BrushSlots slots;
+
+        Decoded(BrushCatalog catalog, BrushSlots slots) {
+            this.catalog = catalog;
+            this.slots = slots;
+        }
+    }
+}

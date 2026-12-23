@@ -98,12 +98,21 @@ final class PaintPreferences {
     void setWetBrushPen(boolean value) { setFlag("wet_brush_pen", value); }
     void setShapeChosen() { setFlag("shape_chosen", true); }
 
-    /** Toolbar entries are tool names plus {@code LAYERS}, {@code ZOOM} and {@code PALETTE}. */
+    /** Toolbar entries are {@code BRUSHES}, utility tool names plus {@code LAYERS}, {@code ZOOM} and {@code PALETTE}. */
     boolean toolbarItemVisible(String key) { return flag("tool_visible_" + key, true); }
     void setToolbarItemVisible(String key, boolean visible) { setFlag("tool_visible_" + key, visible); }
     /** Saved toolbar order, possibly missing newer entries or containing removed ones. */
     String[] toolbarOrder() { return store.getString("toolbar_order", "").split(","); }
     void setToolbarOrder(List<String> keys) { store.edit().putString("toolbar_order", String.join(",", keys)).apply(); }
+
+    /** Number of brush slots shown on the toolbar, clamped to {@link BrushSlots#MIN_SLOTS}–{@link BrushSlots#MAX_SLOTS}. */
+    boolean hasBrushSlotCountOverride() { return store.contains("brush_slot_count"); }
+    int brushSlotCount(int fallback) {
+        return BrushSlots.clampSlotCount(store.getInt("brush_slot_count", fallback));
+    }
+    void setBrushSlotCount(int count) {
+        store.edit().putInt("brush_slot_count", BrushSlots.clampSlotCount(count)).apply();
+    }
 
     static final int MAX_PALETTE_SHADES = 16;
     /** Saved palette shades; never empty unless the user deleted every shade. */
@@ -162,5 +171,56 @@ final class PaintPreferences {
                 .putBoolean("erase_mode", state.eraseMode).putBoolean("masking_fluid", state.maskingFluid).putFloat("brush_ink", state.brushInk.fullness())
                 .putFloat("brush_load_ink", state.brushLoad.fullness()).putFloat("brush_load_tint", state.brushLoad.tint()).putInt("canvas_wetness", state.wetness)
                 .putString("tools", java.util.Base64.getEncoder().encodeToString(library.encode())).apply();
+    }
+
+    /** Loads the brush catalog and slot layout, migrating legacy brush favorites on first run. */
+    BrushSystemCodec.Decoded loadBrushSystem(ToolLibrary legacy, int defaultSlots, Runnable unreadable) {
+        String saved = store.getString("brush_system_v1", null);
+        if (saved == null) {
+            BrushCatalog catalog = new BrushCatalog();
+            catalog.migrateLegacyPresets(legacy);
+            BrushSlots slots = new BrushSlots(brushSlotCount(defaultSlots));
+            // Seed the built-in Legacy entries with the user's previous brush adjustments when present.
+            if (legacy != null) {
+                ToolSettings brushRound = legacy.builtin(ToolSettings.Tool.BRUSH);
+                if (BrushCatalog.isBrushTool(brushRound.tool) && brushRound.head == ToolSettings.Head.ROUND) {
+                    catalog.edit(BrushCatalog.ID_ROUND_BRUSH, brushRound);
+                }
+                ToolSettings dryPen = legacy.builtin(ToolSettings.Tool.BRUSH_PEN);
+                if (BrushCatalog.isBrushTool(dryPen.tool)) catalog.edit(BrushCatalog.ID_DRY_BRUSH_PEN, dryPen);
+                ToolSettings wetPen = legacy.builtin(ToolSettings.Tool.WET_BRUSH_PEN);
+                if (BrushCatalog.isBrushTool(wetPen.tool)) catalog.edit(BrushCatalog.ID_WET_BRUSH_PEN, wetPen);
+                ToolSettings pencil = legacy.builtin(ToolSettings.Tool.PENCIL);
+                if (BrushCatalog.isBrushTool(pencil.tool)) catalog.edit(BrushCatalog.ID_PENCIL, pencil);
+                ToolSettings airbrush = legacy.builtin(ToolSettings.Tool.AIRBRUSH);
+                if (BrushCatalog.isBrushTool(airbrush.tool)) catalog.edit(BrushCatalog.ID_AIRBRUSH, airbrush);
+                if (BrushCatalog.isBrushTool(legacy.current().tool)) {
+                    ToolSettings.Tool t = legacy.current().tool;
+                    if (t == ToolSettings.Tool.BRUSH_PEN || t == ToolSettings.Tool.WET_BRUSH_PEN) slots.selectSlot(1);
+                    else if (t == ToolSettings.Tool.PENCIL) slots.selectSlot(2);
+                    else if (t == ToolSettings.Tool.AIRBRUSH) slots.selectSlot(3);
+                    else slots.selectSlot(0);
+                } else {
+                    slots.clearActiveSlot();
+                }
+            }
+            return new BrushSystemCodec.Decoded(catalog, slots);
+        }
+        try {
+            BrushSystemCodec.Decoded decoded = BrushSystemCodec.decode(java.util.Base64.getDecoder().decode(saved));
+            decoded.slots.setVisibleCount(brushSlotCount(decoded.slots.visibleCount()));
+            return decoded;
+        } catch (Exception error) {
+            store.edit().putString("brush_system_unreadable_backup", saved).apply();
+            unreadable.run();
+            BrushCatalog catalog = new BrushCatalog();
+            BrushSlots slots = new BrushSlots(brushSlotCount(defaultSlots));
+            return new BrushSystemCodec.Decoded(catalog, slots);
+        }
+    }
+
+    void saveBrushSystem(BrushCatalog catalog, BrushSlots slots) throws java.io.IOException {
+        store.edit().putString("brush_system_v1",
+                java.util.Base64.getEncoder().encodeToString(BrushSystemCodec.encode(catalog, slots))).apply();
     }
 }

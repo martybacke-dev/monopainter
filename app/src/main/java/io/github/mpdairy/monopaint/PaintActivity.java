@@ -59,6 +59,8 @@ public final class PaintActivity extends Activity implements ControlHost {
     /** The tablet itself; {@link #layoutDevice} is the one the controls are laid out for. */
     Device device;
     ToolLibrary library;
+    BrushCatalog brushCatalog;
+    BrushSlots brushSlots;
     final PaintState paint = new PaintState();
     boolean navigationLocked = true;
     /** The eyedropper is active; {@link #pickedShade} once it has sampled the canvas. */
@@ -136,7 +138,11 @@ public final class PaintActivity extends Activity implements ControlHost {
         navigationLocked = prefs.navigationLocked();
         prefs.loadPaint(paint);
         library = prefs.toolLibrary(() -> message("Could not load presets. A recovery copy has been kept."));
-        if (library.activeId().isEmpty() && library.current().isBrush()) library.edit(library.current().asBrush());
+        BrushSystemCodec.Decoded brushSystem = prefs.loadBrushSystem(library, layoutDevice().defaultBrushSlots,
+                () -> message("Could not load brush slots. A recovery copy has been kept."));
+        brushCatalog = brushSystem.catalog;
+        brushSlots = brushSystem.slots;
+        if (brushSlots.activeSlot() >= 0) syncActiveBrushToLibrary();
         paint.eraseMode &= library.current().supportsEraseMode();
         // Start in private storage; loadDrawing() moves the library to shared storage when allowed.
         store = new DocumentStore(DrawingStorage.appPrivate(this), DrawingStorage.recovery(this));
@@ -716,7 +722,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         if (tooltips != null) tooltips.dismiss();
         pad.suspend();
         dismiss(toolPicker);
-        toolbar.presetDrag.reset(); rotationPrompt.hide();
+        rotationPrompt.hide();
         appRotation = (4-quarter)%4;
         landscape = appRotation == Surface.ROTATION_90 || appRotation == Surface.ROTATION_270;
         orientationFrame.setTurn(appTurn());
@@ -744,7 +750,11 @@ public final class PaintActivity extends Activity implements ControlHost {
         pad.suspend(); pad.viewport.reset();
         prefs.setSimulateSmallerPanel(enabled);
         previewFrame.setSimulated(enabled ? device.simulates : null);
+        if (!prefs.hasBrushSlotCountOverride()) {
+            brushSlots.setVisibleCount(layoutDevice().defaultBrushSlots);
+        }
         applyToolboxSide();
+        toolbar.rebuildTools();
         saveToolState(); recovery();
     }
 
@@ -824,6 +834,99 @@ public final class PaintActivity extends Activity implements ControlHost {
         View anchor = toolbar.selectionButtons.get(toolbar.selectedKey());
         ToolSettingsPanel panel = new ToolSettingsPanel(this, anchor == null ? toolbar.toolRail : anchor);
         panel.show(); return panel.popup;
+    }
+
+    // Brush slots & catalog
+
+    BrushCatalog.BrushEntry brushEntryForSlot(int slotIndex) {
+        String id = brushSlots.activeBrushId(slotIndex);
+        BrushCatalog.BrushEntry entry = brushCatalog.byId(id);
+        if (entry != null) return entry;
+        brushSlots.sanitizeAgainst(brushCatalog);
+        return brushCatalog.require(brushSlots.activeBrushId(slotIndex));
+    }
+    void syncActiveBrushToLibrary() {
+        int active = brushSlots.activeSlot();
+        if (active < 0) return;
+        BrushCatalog.BrushEntry entry = brushEntryForSlot(active);
+        library.edit(entry.settings);
+    }
+    void selectBrushSlot(int slotIndex) {
+        if (busy()) return;
+        pad.finishStroke();
+        brushSlots.selectSlot(slotIndex);
+        syncActiveBrushToLibrary();
+        toolbar.refreshToolSelection();
+        saveToolState();
+    }
+    void selectSlotSubBrush(int slotIndex, int entryIndex) {
+        if (busy()) return;
+        pad.finishStroke();
+        brushSlots.selectSubBrush(slotIndex, entryIndex);
+        syncActiveBrushToLibrary();
+        toolbar.refreshToolSelection();
+        saveToolState();
+    }
+    void selectUtilityTool(ToolSettings.Tool tool) {
+        if (busy()) return;
+        pad.finishStroke();
+        brushSlots.clearActiveSlot();
+        library.select(tool);
+        toolbar.refreshToolSelection();
+        saveToolState();
+    }
+    void editActiveBrush(ToolSettings changed) {
+        int active = brushSlots.activeSlot();
+        if (active < 0) {
+            library.edit(changed);
+        } else {
+            BrushCatalog.BrushEntry entry = brushEntryForSlot(active);
+            brushCatalog.edit(entry.id, changed);
+            library.edit(entry.settings);
+        }
+        saveToolState();
+        toolbar.refreshToolSelection();
+    }
+    void assignBrushToSlot(int slotIndex, String brushId, boolean addSubBrush) {
+        if (busy()) return;
+        pad.finishStroke();
+        try {
+            if (addSubBrush) brushSlots.addSubBrush(slotIndex, brushId);
+            else brushSlots.setActiveBrush(slotIndex, brushId);
+        } catch (IllegalStateException error) {
+            message(error.getMessage());
+            return;
+        }
+        brushSlots.selectSlot(slotIndex);
+        syncActiveBrushToLibrary();
+        toolbar.refreshToolSelection();
+        saveToolState();
+    }
+    void deleteCustomBrush(String brushId) {
+        brushCatalog.delete(brushId);
+        brushSlots.onBrushDeleted(brushId, BrushCatalog.ID_ROUND_BRUSH);
+        brushSlots.sanitizeAgainst(brushCatalog);
+        if (brushSlots.activeSlot() >= 0) syncActiveBrushToLibrary();
+        toolbar.refreshToolSelection();
+        saveToolState();
+    }
+    void setBrushSlotCount(int count) {
+        int clamped = BrushSlots.clampSlotCount(count);
+        prefs.setBrushSlotCount(clamped);
+        brushSlots.setVisibleCount(clamped);
+        if (brushSlots.activeSlot() >= 0) syncActiveBrushToLibrary();
+        toolbar.rebuildTools();
+        saveToolState();
+    }
+    PopupWindow showBrushSlotPopover(int slotIndex, View anchor) {
+        closePagePanel(); dismiss(toolPicker); closePaletteEditor();
+        BrushSlotPopover popover = new BrushSlotPopover(this, anchor == null ? toolbar.toolRail : anchor, slotIndex);
+        popover.show();
+        return popover.popup;
+    }
+    void showBrushSelectionDialog(int slotIndex, boolean addSubBrush) {
+        closePagePanel(); dismiss(toolPicker); closePaletteEditor();
+        BrushSelectionDialog.show(this, slotIndex, addSubBrush);
     }
     /** Opens Lasso paste action beside the Lasso toolbar button when something is copied. */
     void showLassoActions() {
@@ -970,7 +1073,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         ToolSettings current = library.current();
         if (busy()) return;
         if (!current.limitsPaint()) return;
-        library.edit(current.loadedBy(travel)); saveToolState(); toolbar.refreshToolSelection();
+        editActiveBrush(current.loadedBy(travel));
     }
     /** The pen or key left the shade strip: commit or cancel what it previewed. */
     void endShadeGesture(boolean committed) {
@@ -1081,12 +1184,15 @@ public final class PaintActivity extends Activity implements ControlHost {
         });
         prefs.setNavigationLocked(navigationLocked);
     }
-    /** Saves the current color, modes and tools. */
+    /** Saves the current color, modes, tools, brush catalog, and slot layout. */
     void saveToolState() {
         // The Nomad's side refresh can reuse Android's last surface without an
         // app redraw. Commit the final marker once rapid color taps have settled.
         shadePicker.finishUpdate();
-        try { prefs.savePaint(paint, library); }
+        try {
+            prefs.savePaint(paint, library);
+            if (brushCatalog != null && brushSlots != null) prefs.saveBrushSystem(brushCatalog, brushSlots);
+        }
         catch (java.io.IOException error) { message("Could not save tool settings: " + error.getMessage()); }
     }
 
@@ -1358,7 +1464,6 @@ public final class PaintActivity extends Activity implements ControlHost {
         resumed = false;
         rotationPrompt.disable();
         rotationPrompt.hide();
-        toolbar.presetDrag.reset();
         if (pad != null) pad.suspend();
         if (!loading && book != null) { saveToolState(); recovery(); autosaveNow(); }
         super.onPause();

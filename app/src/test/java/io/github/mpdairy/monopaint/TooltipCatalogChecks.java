@@ -39,6 +39,10 @@ public final class TooltipCatalogChecks {
         "tool_setting.tolerance", "tool_setting.shape_outline", "tool_setting.shape_filled",
         "tool_setting.outline_width", "tool_setting.add_to_toolbar",
         "tool_setting.delete_preset", "tool_setting.close",
+        "toolbar.brush_slot", "brush_slot.add", "brush_slot.browse", "brush_slot.remove",
+        "brush_dialog.favorite", "brush_dialog.delete",
+        "tool_setting.brush_favorite", "tool_setting.copy_brush", "tool_setting.reset_brush",
+        "settings.brush_slots",
         // Layers Panel
         "layers.add", "layers.done", "layers.select", "layers.visibility",
         "layers.opacity", "layers.move_up", "layers.move_down",

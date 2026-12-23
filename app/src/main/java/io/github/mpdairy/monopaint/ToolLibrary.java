@@ -95,7 +95,7 @@ final class ToolLibrary {
         return trimmed;
     }
     /** Current preset format. When appending a tool, bump this and extend {@link #toolCount}; when appending a field, bump this and read it from the new version. */
-    private static final int FORMAT = 0x5453504a;
+    static final int FORMAT = 0x5453504a;
     byte[] encode() throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(); DataOutputStream out = new DataOutputStream(bytes);
         out.writeInt(FORMAT);
@@ -149,6 +149,8 @@ final class ToolLibrary {
         return version >= 0x5453504a ? 13 : version >= 0x54535043 ? 12 : version >= 0x54535042 ? 11 : version >= 0x54535040 ? 10 : version >= 0x5453503f ? 9 : version >= 0x5453503b ? 8
                 : version >= 0x5453503a ? 7 : version >= 0x54535037 ? 6 : 5;
     }
+    static void writeSettings(DataOutputStream out, ToolSettings settings) throws IOException { write(out, settings); }
+    static ToolSettings readSettings(DataInputStream in, int version) throws IOException { return read(in, version); }
     private static void write(DataOutputStream out, ToolSettings settings) throws IOException {
         out.writeByte(settings.tool.ordinal()); out.writeInt(settings.maximum); out.writeInt(settings.tip);
         out.writeInt(settings.softness); out.writeBoolean(settings.tilt); out.writeInt(settings.hardness);

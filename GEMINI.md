@@ -34,7 +34,7 @@ MonoPaint is a monochrome painting app for the **Supernote Manta** and **Nomad**
 
 ### Build, Test, and Deployment
 - **Toolchain**: JDK 21, AGP `8.7.3`, `compileSdk 34`, `minSdk 27`, `targetSdk 34`, NDK `27.0.12077973`, CMake `3.22.1`, `arm64-v8a`. Ensure the `fasteink` submodule is initialized (`git submodule update --init`).
-- **Application Identity**: `applicationId` is `dev.tilesmile.supernote.paint` (`versionCode 50`, `versionName '0.98.3'`). Retained for in-place upgrade compatibility with earlier TileSmile/Mattelier builds. Passing `-PisolatedChecks` to Gradle adds `.checks` suffix and switches `BuildConfig.LIBRARY_FOLDER` to `"MonoPaint checks"` for isolated device testing.
+- **Application Identity**: `applicationId` is `io.github.mpdairy.monopainter` (`versionCode 60`, `versionName '0.7'`). Passing `-PisolatedChecks` to Gradle adds `.checks` suffix and switches `BuildConfig.LIBRARY_FOLDER` to `"Monopainter checks"` for isolated device testing.
 - **Host Unit Checks** (pure Java, no Android SDK required):
   - `bash scripts/test_document.sh` — compiles and executes 23 pure-Java check suites (document, layers, masks, tools, presets, book/recovery codecs, wet watercolor, fills, shapes, selection, viewport, gestures, and `DeviceChecks`).
   - `fasteink/scripts/test_core.sh` — compiles and runs fasteink's C11 core tests (`core/tests/core_test.c`) against a fake `fe_driver` with ASan + UBSan (`-fsanitize=address,undefined`).
@@ -114,6 +114,12 @@ In fallback mode, `direct` is `null`, so `DrawingPad.flush()` calls `invalidate(
 ---
 
 ## 3. Current Capabilities
+
+### Slot-Based Brush System (`BrushCatalog`, `BrushSlots`, `BrushSystemCodec`)
+- **Configurable Brush Slots** (`Toolbar.BRUSHES`): Replaced the 4 fixed brush buttons and the unbounded "Add to Toolbar" favorites strip with configurable brush slots (default **4** on Nomad, **6** on Manta, **5** on other tablets via `Device.defaultBrushSlots`; adjustable `2–8` in **Settings → Toolbar**). All utility tools (`FILL`, `SHAPES`, `ERASER`, `SOFTEN`, `LASSO`, `LAYERS`, `ZOOM`, `PALETTE`) remain unchanged.
+- **2-Zone Slot Button (`ToolButton`)**: Main tap activates the slot; tapping an already-active slot opens **Brush Attributes** (`ToolSettingsPanel`). Tapping the edge chevron (`▸` portrait / `▾` landscape) opens `BrushSlotPopover` showing that slot's quick-access sub-brushes, **`+ Add Brush to Slot`**, and **`Browse All Brushes…`**.
+- **Shared Brush Catalog (`BrushCatalog`)**: Editing a brush updates it globally across every slot referencing it; built-in brushes retain `defaultSettings` for **Reset**, and **Copy** forks a custom brush into `Custom`. All 8 original MonoPaint brushes live in the **`Legacy`** category. Legacy `ToolLibrary` custom brush favorites migrate automatically on first launch.
+- **Selection Dialog & Previews (`BrushSelectionDialog`, `BrushPreview`)**: Scrollable catalog with **Favorites (`★`)** pinned at the top and cached, calibrated dithered stroke sample previews (`ToneDocument` + `ToolStrokes` + `DotPattern`).
 
 ### Drawing Tools (`Toolbar.TOOLS` & `ToolSettings.Tool`)
 - **Brush** (`BRUSH`; legacy `WATERCOLOR`, `WET_WATERCOLOR`, `FLAT_WASH` variants fold into `BRUSH` in the UI):

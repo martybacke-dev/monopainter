@@ -3,7 +3,6 @@ package io.github.mpdairy.monopaint;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.view.DragEvent;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.HorizontalScrollView;
@@ -16,17 +15,18 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The side toolbar: built-in tools, Layers, Zoom and the palette in the user's saved
- * order, then a divider and the user's favorites. Tapping a tool selects it; tapping
- * the selected tool opens its settings. Favorites can be dragged to reorder them.
+ * The side toolbar: configurable brush slots, utility tools (Fill, Shapes, Eraser,
+ * Blending stump, Lasso), Layers, Zoom, and the sidebar palette in the user's saved order.
+ * Tapping an inactive brush slot selects it; tapping an active slot opens Brush Attributes;
+ * tapping a slot's edge chevron opens its quick-access sub-brush popover.
  */
 final class Toolbar {
-    /** Tools offered in the toolbar, in their default order. */
-    static final ToolSettings.Tool[] TOOLS = {ToolSettings.Tool.BRUSH, ToolSettings.Tool.BRUSH_PEN, ToolSettings.Tool.PENCIL,
-            ToolSettings.Tool.AIRBRUSH, ToolSettings.Tool.FILL, ToolSettings.Tool.SHAPES,
+    /** Utility tools offered in the toolbar (brush tools are managed by {@link BrushSlots}). */
+    static final ToolSettings.Tool[] TOOLS = {
+            ToolSettings.Tool.FILL, ToolSettings.Tool.SHAPES,
             ToolSettings.Tool.ERASER, ToolSettings.Tool.SOFTEN, ToolSettings.Tool.LASSO};
-    /** Toolbar entries that are not tools. */
-    static final String LAYERS = "LAYERS", ZOOM = "ZOOM", PALETTE = "PALETTE";
+    /** Toolbar entries that are not individual utility tools. */
+    static final String BRUSHES = "BRUSHES", LAYERS = "LAYERS", ZOOM = "ZOOM", PALETTE = "PALETTE";
 
     private final PaintActivity app;
     final ToolRail toolRail;
@@ -36,8 +36,7 @@ final class Toolbar {
     final ScrollView toolScroll;
     final HorizontalScrollView landscapeTools;
     final TextView sidePageLabel;
-    final PresetDragHandler presetDrag = new PresetDragHandler();
-    /** Selectable buttons by key: {@code tool:<TOOL>} for built-ins, the preset ID for favorites. */
+    /** Selectable buttons by key: {@code slot:<index>} for brush slots, {@code tool:<TOOL>} for utility tools. */
     final Map<String, ToolButton> selectionButtons = new LinkedHashMap<>();
     ToolButton layersButton, zoomButton;
     LinearLayout sidebarPalette;
@@ -63,7 +62,6 @@ final class Toolbar {
         sidePanel.addView(toolScroll, new LinearLayout.LayoutParams(-1, 0, 1));
         sidePanel.addView(sidePageLabel, new LinearLayout.LayoutParams(-1, -2));
         landscapeTools = new HorizontalScrollView(app);
-        toolScroll.setOnDragListener(presetDrag); landscapeTools.setOnDragListener(presetDrag);
     }
     void updatePageLabel(int pageNumber) {
         sidePageLabel.setText("Pg " + pageNumber);
@@ -75,7 +73,6 @@ final class Toolbar {
 
     /** Moves the rail into the portrait column or the landscape row. Call {@link #rebuildTools} afterwards. */
     void orient(boolean landscape) {
-        presetDrag.reset();
         Ui.detach(toolRail);
         toolRail.setOrientation(landscape ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         if (landscape) landscapeTools.addView(toolRail, new android.widget.FrameLayout.LayoutParams(-2, -1));
@@ -83,36 +80,28 @@ final class Toolbar {
     }
 
     String selectedKey() {
-        return library().activeId().isEmpty() ? "tool:" + shownAs(library().current().tool) : library().activeId();
+        int activeSlot = app.brushSlots.activeSlot();
+        if (activeSlot >= 0) return "slot:" + activeSlot;
+        return "tool:" + library().current().tool;
     }
-    /** The toolbar button a tool shows under: the dry and wet brush pens share the Brush pen's. */
-    static ToolSettings.Tool shownAs(ToolSettings.Tool tool) { return tool.water ? ToolSettings.Tool.BRUSH_PEN : tool; }
-    /** The tool a toolbar button selects: for the brush pens, the one chosen last, dry at first. */
-    private ToolSettings.Tool chosen(ToolSettings.Tool tool) {
-        return tool != ToolSettings.Tool.BRUSH_PEN ? tool : app.prefs.wetBrushPen() ? ToolSettings.Tool.WET_BRUSH_PEN : tool;
-    }
-    /** The brush, built-in or favorite, selected most recently, for {@link #returnToBrush}. */
-    private String lastBrush = "tool:" + ToolSettings.Tool.BRUSH;
-    /** Selects the brush last in use again, or the built-in Brush if that favorite is gone. */
+    /** Selects the brush slot last in use again. */
     void returnToBrush() {
-        ToolLibrary library = library();
-        boolean preset = false;
-        for (ToolLibrary.Preset each : library.presets()) preset |= each.id.equals(lastBrush);
-        if (preset) library.recall(lastBrush); else library.select(ToolSettings.Tool.BRUSH);
-        refreshToolSelection(); app.saveToolState();
+        app.selectBrushSlot(app.brushSlots.lastActiveSlot());
     }
     boolean shapeChosen() {
         return app.prefs.shapeChosen(!library().builtin(ToolSettings.Tool.SHAPES).equals(ToolSettings.defaults(ToolSettings.Tool.SHAPES)));
     }
-    private boolean isTool(String key) { return !key.equals(LAYERS) && !key.equals(ZOOM) && !key.equals(PALETTE); }
+    private boolean isUtilityTool(String key) {
+        return !key.equals(BRUSHES) && !key.equals(LAYERS) && !key.equals(ZOOM) && !key.equals(PALETTE);
+    }
 
-    /** All entries in the saved order, with any new entries appended. */
+    /** All entries in the saved order, with any new entries placed in their default spot. */
     ArrayList<String> toolbarOrder() {
         ArrayList<String> defaults = new ArrayList<>(), order = new ArrayList<>();
+        defaults.add(BRUSHES);
         for (ToolSettings.Tool tool : TOOLS) defaults.add(tool.name());
         defaults.add(LAYERS); defaults.add(ZOOM); defaults.add(PALETTE);
         for (String key : app.prefs.toolbarOrder()) if (defaults.contains(key) && !order.contains(key)) order.add(key);
-        // A newly offered entry joins beside the one it follows by default, not at the end.
         for (int i = 0; i < defaults.size(); i++) if (!order.contains(defaults.get(i)))
             order.add(i == 0 ? 0 : order.indexOf(defaults.get(i - 1)) + 1, defaults.get(i));
         return order;
@@ -123,31 +112,41 @@ final class Toolbar {
         java.util.Collections.swap(order, from, to);
         app.prefs.setToolbarOrder(order); rebuildTools();
     }
-    /** Tools left out of {@link #TOOLS} are never shown or kept selected. */
+    /** Tools left out of {@link #TOOLS} are never shown as standalone utility buttons. */
     boolean toolVisible(ToolSettings.Tool tool) {
-        tool = shownAs(tool);
         return java.util.Arrays.asList(TOOLS).contains(tool) && app.prefs.toolbarItemVisible(tool.name());
     }
-    /** Shows or hides an entry. At least one tool stays visible; returns false if refused. */
+    /** Shows or hides an entry. At least brushes or one utility tool stays visible. */
     boolean setVisible(String key, boolean visible) {
-        if (!visible && isTool(key)) {
-            boolean another = false;
+        if (!visible && (key.equals(BRUSHES) || isUtilityTool(key))) {
+            boolean another = key.equals(BRUSHES) ? false : app.prefs.toolbarItemVisible(BRUSHES);
             for (ToolSettings.Tool candidate : TOOLS) if (!candidate.name().equals(key) && toolVisible(candidate)) another = true;
             if (!another) return false;
         }
         app.prefs.setToolbarItemVisible(key, visible);
-        rebuildTools(); if (isTool(key)) app.saveToolState();
+        rebuildTools();
+        if (key.equals(BRUSHES) || isUtilityTool(key)) app.saveToolState();
         return true;
     }
 
-    /** Recreates every toolbar button from the library and preferences. */
+    /** Recreates every toolbar button from the brush slots, library, and preferences. */
     void rebuildTools() {
         ToolLibrary library = library();
-        if (library.activeId().isEmpty() && library.current().isBrush()) library.edit(library.current().asBrush());
-        if (library.activeId().isEmpty() && !toolVisible(library.current().tool)) {
+        if (app.brushSlots.activeSlot() >= 0 && !app.prefs.toolbarItemVisible(BRUSHES)) {
+            app.brushSlots.clearActiveSlot();
             for (String key : toolbarOrder()) {
-                if (!isTool(key) || !toolVisible(ToolSettings.Tool.valueOf(key))) continue;
+                if (!isUtilityTool(key) || !toolVisible(ToolSettings.Tool.valueOf(key))) continue;
                 library.select(ToolSettings.Tool.valueOf(key)); break;
+            }
+        } else if (app.brushSlots.activeSlot() < 0 && !toolVisible(library.current().tool)) {
+            if (app.prefs.toolbarItemVisible(BRUSHES)) {
+                app.syncActiveBrushToLibrary();
+                app.brushSlots.selectSlot(app.brushSlots.lastActiveSlot());
+            } else {
+                for (String key : toolbarOrder()) {
+                    if (!isUtilityTool(key) || !toolVisible(ToolSettings.Tool.valueOf(key))) continue;
+                    library.select(ToolSettings.Tool.valueOf(key)); break;
+                }
             }
         }
         layersButton = null; zoomButton = null;
@@ -155,20 +154,16 @@ final class Toolbar {
         toolRail.removeAllViews(); selectionButtons.clear();
         for (String key : toolbarOrder()) {
             if (!app.prefs.toolbarItemVisible(key)) continue;
-            if (key.equals(PALETTE)) addSidebarPalette();
+            if (key.equals(BRUSHES)) addBrushSlots();
+            else if (key.equals(PALETTE)) addSidebarPalette();
             else if (key.equals(ZOOM)) addZoom();
             else if (key.equals(LAYERS)) addLayers();
             else addTool(ToolSettings.Tool.valueOf(key));
         }
-        boolean landscape = landscape();
-        LinearLayout.LayoutParams dividerParams = new LinearLayout.LayoutParams(dp(landscape ? 6 : 36), dp(landscape ? 36 : 6));
-        dividerParams.gravity = landscape ? Gravity.CENTER_VERTICAL : Gravity.CENTER_HORIZONTAL;
-        dividerParams.setMargins(dp(landscape ? 10 : 0), dp(landscape ? 0 : 10), dp(landscape ? 10 : 0), dp(landscape ? 0 : 10));
-        toolRail.addView(new ToolRail.Divider(app, landscape), dividerParams);
-        for (ToolLibrary.Preset preset : library.presets()) addPreset(preset);
         app.refreshEraseControl();
         operationStatus = new TextView(app); operationStatus.setPadding(dp(8), dp(4), dp(4), dp(4)); toolRail.addView(operationStatus);
     }
+
     private ToolButton railButton(String title, int icon, Runnable action) {
         ToolButton button = app.iconButton(title, icon, action);
         button.iconHalf = 18;
@@ -177,6 +172,30 @@ final class Toolbar {
         toolRail.addView(button, params);
         return button;
     }
+
+    private void addBrushSlots() {
+        int count = app.brushSlots.visibleCount();
+        boolean landscape = landscape();
+        for (int i = 0; i < count; i++) {
+            final int slotIndex = i;
+            String key = "slot:" + i;
+            BrushCatalog.BrushEntry entry = app.brushEntryForSlot(i);
+            ToolButton button = railButton(entry.name, ToolIcons.of(entry.settings), () -> {
+                if (!selectedKey().equals(key)) app.selectBrushSlot(slotIndex);
+                else app.showToolSettings();
+            });
+            button.settingsArrow = app.getDrawable(R.drawable.ic_chevron);
+            button.arrowBottom = landscape;
+            button.arrowAction = () -> app.showBrushSlotPopover(slotIndex, button);
+            button.selectionOutline = true;
+            button.iconOffset = landscape ? 0 : -6;
+            selectionButtons.put(key, button);
+            button.marked = selectedKey().equals(key);
+            markActive(button, button.marked);
+            presentSlot(button, slotIndex, entry);
+        }
+    }
+
     private void addLayers() {
         layersButton = railButton("Layers", R.drawable.ic_layers, () -> app.showLayers(layersButton));
         Tooltips.set(layersButton, "toolbar.layers");
@@ -186,12 +205,12 @@ final class Toolbar {
     private void addZoom() {
         zoomButton = railButton("Zoom", R.drawable.ic_zoom, app::toggleNavigationLock);
         Tooltips.set(zoomButton, "toolbar.zoom");
-        zoomButton.setOnTouchListener(new ZoomButtonTouch(app,zoomButton));
+        zoomButton.setOnTouchListener(new ZoomButtonTouch(app, zoomButton));
         zoomButton.iconHalf = 16;
         zoomButton.overlay = (canvas, button) -> drawLock(canvas, button, app.navigationLocked);
         markActive(zoomButton, false); refreshZoom();
     }
-    /** A selectable tool or favorite: tap selects, tapping again opens its settings if it has any. */
+    /** A selectable utility tool: tap selects, tapping again opens its settings if it has any. */
     private ToolButton selectable(String key, String name, int icon, boolean settings, Runnable select) {
         ToolButton control = railButton(name, icon, () -> {
             if (key.equals("tool:SHAPES") && !shapeChosen()) { select.run(); app.showToolSettings(); }
@@ -209,21 +228,16 @@ final class Toolbar {
     }
     private void addTool(ToolSettings.Tool tool) {
         String key = "tool:" + tool;
-        ToolSettings remembered = library().builtin(chosen(tool));
-        // The lasso has no settings.
+        ToolSettings remembered = library().builtin(tool);
         boolean settings = !tool.selects;
         ToolButton button = selectable(key, remembered.label(), ToolIcons.of(remembered), settings, () -> {
-            library().select(chosen(tool)); refreshToolSelection(); app.saveToolState();
+            app.selectUtilityTool(tool);
         });
         Tooltips.set(button, toolTooltipKey(tool));
-        presentTool(button, remembered, null);
+        presentTool(button, remembered);
     }
     private static String toolTooltipKey(ToolSettings.Tool tool) {
         switch (tool) {
-            case BRUSH: case WATERCOLOR: case WET_WATERCOLOR: case FLAT_WASH: return "tool.brush";
-            case BRUSH_PEN: case WET_BRUSH_PEN: return "tool.brush_pen";
-            case PENCIL: return "tool.pencil";
-            case AIRBRUSH: return "tool.airbrush";
             case FILL: return "tool.fill";
             case SHAPES: return "tool.shapes";
             case ERASER: return "tool.eraser";
@@ -232,55 +246,41 @@ final class Toolbar {
             default: return null;
         }
     }
-    private void addPreset(ToolLibrary.Preset preset) {
-        ToolButton button = selectable(preset.id, preset.name, ToolIcons.of(preset.settings), true, () -> {
-            library().recall(preset.id); refreshToolSelection(); app.saveToolState();
-        });
-        button.presetId = preset.id;
-        presentTool(button, preset.settings, preset);
-        button.setOnLongClickListener(v -> {
-            if (!app.busy()) {
-                app.setPickingShade(false); app.pad.finishStroke();
-                v.startDragAndDrop(null, app.turnedShadow(v), v, 0);
-            }
-            return true;
-        });
-    }
 
-    /** Updates icons, descriptions and the selection marker after a tool or setting change. */
+    /** Updates icons, descriptions, dynamic tooltips, and the selection marker after a change. */
     void refreshToolSelection() {
         app.refreshEraseControl();
-        ToolSettings.Tool current = library().current().tool;
-        if (library().activeId().isEmpty() && current.water) app.prefs.setWetBrushPen(current.flowing);
-        for (ToolSettings.Tool tool : ToolSettings.Tool.values()) {
-            ToolButton button = selectionButtons.get("tool:" + tool);
-            if (button != null) presentTool(button, library().builtin(chosen(tool)), null);
+        int count = app.brushSlots.visibleCount();
+        for (int i = 0; i < count; i++) {
+            ToolButton button = selectionButtons.get("slot:" + i);
+            if (button != null) presentSlot(button, i, app.brushEntryForSlot(i));
         }
-        for (ToolLibrary.Preset preset : library().presets()) {
-            ToolButton button = selectionButtons.get(preset.id);
-            if (button != null) presentTool(button, preset.settings, preset);
+        for (ToolSettings.Tool tool : TOOLS) {
+            ToolButton button = selectionButtons.get("tool:" + tool);
+            if (button != null) presentTool(button, library().builtin(tool));
         }
         String selected = selectedKey();
-        if (library().current().isBrush()) lastBrush = selected;
         for (Map.Entry<String, ToolButton> entry : selectionButtons.entrySet())
             entry.getValue().mark(entry.getKey().equals(selected));
     }
-    private void presentTool(ToolButton button, ToolSettings settings, ToolLibrary.Preset preset) {
-        boolean unchosenShapes = preset == null && settings.tool == ToolSettings.Tool.SHAPES && !shapeChosen();
-        button.iconOnly(unchosenShapes ? R.drawable.ic_shapes : ToolIcons.of(settings));
-        if (preset == null) {
-            button.setContentDescription(unchosenShapes ? "Shapes. Tap to choose a shape."
-                    : settings.asBrush().description() + ". Tap to select; tap again for settings.");
-            return;
-        }
-        int number = library().presetNumber(preset.id);
-        if (button.presetNumber != number) { button.presetNumber = number; button.invalidate(); }
-        String baseTip = app.tooltips == null ? null : app.tooltips.catalog.text("toolbar.preset");
-        String header = preset.name + " (" + settings.description() + ")";
+
+    private void presentSlot(ToolButton button, int slotIndex, BrushCatalog.BrushEntry entry) {
+        button.iconOnly(ToolIcons.of(entry.settings));
+        String details = entry.summary();
+        String baseTip = app.tooltips == null ? null : app.tooltips.catalog.text("toolbar.brush_slot");
+        String header = "Slot " + (slotIndex + 1) + ": " + entry.name + " (" + details + ")";
         Tooltips.setDynamic(button, baseTip == null ? header : header + "\n" + baseTip);
-        button.setContentDescription(preset.name + ", " + settings.description() + ", favorite " + number
-                + ". Tap to select; tap again for settings. Hold and drag to reorder.");
+        button.setContentDescription("Brush slot " + (slotIndex + 1) + ", " + entry.name + ", " + details
+                + ". Tap to select; tap again for brush attributes; tap arrow for quick list and all brushes.");
     }
+
+    private void presentTool(ToolButton button, ToolSettings settings) {
+        boolean unchosenShapes = settings.tool == ToolSettings.Tool.SHAPES && !shapeChosen();
+        button.iconOnly(unchosenShapes ? R.drawable.ic_shapes : ToolIcons.of(settings));
+        button.setContentDescription(unchosenShapes ? "Shapes. Tap to choose a shape."
+                : settings.description() + ". Tap to select; tap again for settings.");
+    }
+
     /** Static background for a toolbar control; the outline shows selection only without fast feedback. */
     void markActive(ToolButton button, boolean selected) {
         boolean outline = selected && !app.selectionFeedback.enabled && !button.selectionOutline;
@@ -308,7 +308,6 @@ final class Toolbar {
     }
     /** The padlock in the Zoom button's corner; open when pinch and pan are allowed. */
     private static void drawLock(Canvas canvas, ToolButton button, boolean locked) {
-        // This corner is also captured by SelectionFeedback for immediate e-ink updates.
         Paint paint = new Paint();
         int right = button.getWidth()-dp(button, 4), top = dp(button, 4);
         paint.setColor(Color.WHITE);
@@ -384,86 +383,5 @@ final class Toolbar {
     }
     private static void describe(PaletteSwatch swatch, int index) {
         swatch.setContentDescription("Palette shade " + (index+1) + ": " + Math.round(swatch.tone*100f/255) + "% brightness");
-    }
-
-    /** Reorders favorites by drag and drop, auto-scrolling near the rail's ends. */
-    final class PresetDragHandler implements View.OnDragListener, Runnable {
-        private ToolButton source;
-        private String beforeId;
-        private float pointerY;
-        private boolean validDrop;
-        private int scrollStep;
-        @Override public boolean onDrag(View view, DragEvent event) {
-            if (event.getAction() == DragEvent.ACTION_DRAG_STARTED) {
-                if (app.busy() || !(event.getLocalState() instanceof ToolButton)) return false;
-                ToolButton button = (ToolButton)event.getLocalState();
-                if (button.presetId == null || button.getParent() != toolRail) return false;
-                source = button; source.setAlpha(.4f);
-                if (app.tooltips != null) app.tooltips.onPresetDragStarted(button);
-                return true;
-            }
-            if (source == null || event.getLocalState() != source) return false;
-            switch (event.getAction()) {
-                case DragEvent.ACTION_DRAG_ENTERED:
-                case DragEvent.ACTION_DRAG_LOCATION:
-                    if (app.tooltips != null) app.tooltips.onPresetDragMoved();
-                    pointerY = landscape() ? event.getX() : event.getY(); updateTarget();
-                    toolRail.removeCallbacks(this);
-                    scrollStep = pointerY < dp(48) ? -dp(12)
-                            : pointerY > (landscape() ? landscapeTools.getWidth() : toolScroll.getHeight())-dp(48) ? dp(12) : 0;
-                    if (scrollStep != 0) toolRail.postDelayed(this, 60);
-                    return true;
-                case DragEvent.ACTION_DRAG_EXITED:
-                    clearTarget(); return true;
-                case DragEvent.ACTION_DROP:
-                    pointerY = landscape() ? event.getX() : event.getY(); updateTarget();
-                    if (!validDrop || app.busy()) return false;
-                    library().moveBefore(source.presetId, beforeId);
-                    app.saveToolState(); rebuildTools(); return true;
-                case DragEvent.ACTION_DRAG_ENDED:
-                    if (app.tooltips != null) app.tooltips.onPresetDragEnded();
-                    reset(); return true;
-                default: return true;
-            }
-        }
-        private void updateTarget() {
-            float y = pointerY + (landscape() ? landscapeTools.getScrollX()-toolRail.getLeft() : toolScroll.getScrollY()-toolRail.getTop());
-            beforeId = null; validDrop = false; toolRail.dropLine = -1;
-            List<ToolLibrary.Preset> presets = library().presets();
-            if (!presets.isEmpty()) {
-                ToolButton first = selectionButtons.get(presets.get(0).id);
-                validDrop = first != null && y >= start(first)-dp(4);
-            }
-            if (validDrop) {
-                for (ToolLibrary.Preset preset : presets) {
-                    ToolButton button = selectionButtons.get(preset.id);
-                    if (button == null || button == source) continue;
-                    if (y < (start(button)+end(button))/2f) {
-                        beforeId = preset.id; toolRail.dropLine = start(button)-dp(2); break;
-                    }
-                    toolRail.dropLine = end(button)+dp(2);
-                }
-                if (toolRail.dropLine < 0) toolRail.dropLine = end(source)+dp(2);
-            }
-            toolRail.invalidate();
-        }
-        @Override public void run() {
-            if (source == null || scrollStep == 0) return;
-            int previous = landscape() ? landscapeTools.getScrollX() : toolScroll.getScrollY();
-            if (landscape()) landscapeTools.scrollBy(scrollStep, 0); else toolScroll.scrollBy(0, scrollStep);
-            updateTarget();
-            if ((landscape() ? landscapeTools.getScrollX() : toolScroll.getScrollY()) != previous) toolRail.postDelayed(this, 60);
-        }
-        private int start(View view) { return landscape() ? view.getLeft() : view.getTop(); }
-        private int end(View view) { return landscape() ? view.getRight() : view.getBottom(); }
-        private void clearTarget() {
-            toolRail.removeCallbacks(this); scrollStep = 0; validDrop = false;
-            toolRail.dropLine = -1; toolRail.invalidate();
-        }
-        void reset() {
-            clearTarget();
-            if (source != null) source.setAlpha(1);
-            source = null;
-        }
     }
 }

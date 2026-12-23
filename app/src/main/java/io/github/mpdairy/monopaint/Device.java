@@ -13,13 +13,13 @@ import android.view.Display;
  */
 final class Device {
     /** The smaller Supernote. */
-    static final Device NOMAD = new Device("Nomad", 1404, 1872, true, true, 6, null,
+    static final Device NOMAD = new Device("Nomad", 1404, 1872, true, true, 6, 4, null,
             "Chauvet.E103.2606141001.2389_release", "Chauvet.E103.2610091001.2545_release");
     /** The larger Supernote, which can also preview the Nomad's layout at physical size. */
-    static final Device MANTA = new Device("Manta", 1920, 2560, false, false, 24, NOMAD,
+    static final Device MANTA = new Device("Manta", 1920, 2560, false, false, 24, 6, NOMAD,
             "Chauvet.E103.2606141001.2389_release", "Chauvet.E103.2610091001.2545_release");
     /** Any other tablet, or a Supernote panel no profile matches. */
-    static final Device OTHER = new Device("Android", 0, 0, false, false, 24, null);
+    static final Device OTHER = new Device("Android", 0, 0, false, false, 24, 5, null);
     static final Device[] SUPERNOTES = {MANTA, NOMAD};
 
     final String name;
@@ -35,6 +35,8 @@ final class Device {
     final boolean compactControls;
     /** How close to the screen edge a finger must reach to count as an edge swipe, tuned by hand per digitizer. */
     final int edgeSwipeSlopDp;
+    /** Default number of brush slots shown on the toolbar. */
+    final int defaultBrushSlots;
     /** A smaller tablet whose layout this one can preview at physical size, or null. */
     final Device simulates;
     /**
@@ -45,10 +47,10 @@ final class Device {
     private final String[] testedFirmware;
 
     private Device(String name, int panelWidth, int panelHeight, boolean landscapeTilt,
-                   boolean compactControls, int edgeSwipeSlopDp, Device simulates, String... testedFirmware) {
+                   boolean compactControls, int edgeSwipeSlopDp, int defaultBrushSlots, Device simulates, String... testedFirmware) {
         this.name = name; this.panelWidth = panelWidth; this.panelHeight = panelHeight;
         this.landscapeTilt = landscapeTilt; this.compactControls = compactControls;
-        this.edgeSwipeSlopDp = edgeSwipeSlopDp; this.simulates = simulates;
+        this.edgeSwipeSlopDp = edgeSwipeSlopDp; this.defaultBrushSlots = defaultBrushSlots; this.simulates = simulates;
         this.testedFirmware = testedFirmware;
     }
 

@@ -32,3 +32,10 @@ apart by `adb shell wm size`: the Manta's panel is 1920x2560.
 
 Record every user-facing change in `CHANGELOG.md` under **Unreleased** as part
 of the change, in plain language for artists rather than developers.
+
+# Git commits
+
+Keep local git current with completed changes. After finishing and verifying a
+requested change (or once the user accepts it), stage and commit all related
+files—including `CHANGELOG.md` and tests—to the local repository with a clear
+commit message. Do not push to a remote unless the user asks.

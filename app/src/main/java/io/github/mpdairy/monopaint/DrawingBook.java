@@ -7,7 +7,7 @@ import java.util.LinkedHashMap;
 
 /** Ordered pages; only one or two recently used tone documents stay decoded, and inactive compressed pages offload to {@link PageStore}. */
 final class DrawingBook {
-    static final int MAX_PAGES = 100;
+    static final int MAX_PAGES = 200;
     /** Maximum total compressed bytes across all pages in one painting (512 MiB, disk-backed). */
     static final long MAX_PACKED_BYTES = 512L * 1024 * 1024;
     final int width, height;
@@ -20,6 +20,9 @@ final class DrawingBook {
     private long edits, savedEdits;
     private final java.util.HashMap<Integer, Long> savedRevisions = new java.util.HashMap<>();
     private int index;
+    /** Single-page predictive preload kept off the LRU cache while scrolling; cleared when idle. */
+    private int preloadedIndex = -1;
+    private ToneDocument preloaded;
     private final ArrayList<Integer> canvasChoices = new ArrayList<>();
 
     int canvasChoice() { return canvasChoices.get(index); }
@@ -57,12 +60,25 @@ final class DrawingBook {
     int count() { return pages.size(); }
     int index() { return index; }
     ToneDocument current() { return cache.get(index); }
-    int cachedPageCount() { return cache.size(); }
+    int cachedPageCount() { return cache.size() + (preloaded != null ? 1 : 0); }
     long cachedMemoryBytes() {
         long total = 0;
         for (ToneDocument page : cache.values()) total += page.layerMemoryBytes() + page.historyBytes();
+        if (preloaded != null) total += preloaded.layerMemoryBytes() + preloaded.historyBytes();
         return total;
     }
+    /** Returns the stored page ref for {@code target} if it is valid and not already decoded in memory, else null. */
+    PageStore.PageRef preloadCandidate(int target) {
+        if (target < 0 || target >= pages.size() || target == index || cache.containsKey(target) || target == preloadedIndex) return null;
+        return pages.get(target);
+    }
+    /** Stores a background-decoded page for instant upcoming navigation. */
+    void putPreloaded(int target, ToneDocument document) {
+        if (target < 0 || target >= pages.size() || target == index || cache.containsKey(target) || document == null) return;
+        preloadedIndex = target; preloaded = document;
+    }
+    /** Drops any speculatively preloaded page from memory (e.g. after scrolling goes idle). */
+    void clearPreloaded() { preloadedIndex = -1; preloaded = null; }
     int offloadedPageCount() {
         int n = 0;
         for (PageStore.PageRef ref : pages) if (ref != null && ref.isDiskBacked()) n++;
@@ -79,14 +95,20 @@ final class DrawingBook {
         if (target == index) return;
         retainCurrent();
         ToneDocument next = cache.get(target);
-        if (next == null) { next = decode(pages.get(target)); packedRevisions.put(target, next.revision()); savedRevisions.put(target, next.revision()); }
+        if (next == null && target == preloadedIndex && preloaded != null) {
+            next = preloaded; preloadedIndex = -1; preloaded = null;
+            packedRevisions.put(target, next.revision()); savedRevisions.put(target, next.revision());
+        } else if (next == null) {
+            next = decode(pages.get(target)); packedRevisions.put(target, next.revision()); savedRevisions.put(target, next.revision());
+        }
         index = target; cache.put(index, next); evict();
     }
     void addPage() throws IOException {
         addPage(current().paperTexture());
     }
     void addPage(PaperTexture.Config paperTexture) throws IOException {
-        if (count() >= MAX_PAGES) throw new IOException("This painting has 100 pages. Start a new painting for more pages.");
+        if (count() >= MAX_PAGES) throw new IOException("This painting has " + MAX_PAGES + " pages. Start a new painting for more pages.");
+        clearPreloaded();
         retainCurrent();
         ToneDocument next = new ToneDocument(width, height);
         if (paperTexture != null && paperTexture.isActive()) next.setPaperTexture(paperTexture);
@@ -94,7 +116,8 @@ final class DrawingBook {
     }
     /** Inserts a copy of the current page right after it, without its undo history, and selects the copy. */
     void duplicatePage() throws IOException {
-        if (count() >= MAX_PAGES) throw new IOException("This painting has 100 pages. Start a new painting for more pages.");
+        if (count() >= MAX_PAGES) throw new IOException("This painting has " + MAX_PAGES + " pages. Start a new painting for more pages.");
+        clearPreloaded();
         retainCurrent();
         PageStore.PageRef packed = currentPackedRef(); long size = packed.length;
         for (PageStore.PageRef page : pages) if (page != null) size += page.length;
@@ -108,6 +131,7 @@ final class DrawingBook {
     /** Removes the current page and selects the page after it, or the one before when it was last. */
     void deletePage() throws IOException {
         if (count() <= 1) throw new IOException("A painting keeps at least one page.");
+        clearPreloaded();
         int removed = index, next = removed + 1 < count() ? removed + 1 : removed - 1;
         // Decode the page to show before changing anything, so a damaged page leaves the book whole.
         ToneDocument shown = cache.get(next);

@@ -55,10 +55,15 @@ final class AboutPaintingDialog {
         long usedHeap = rt.totalMemory() - rt.freeMemory();
         long maxHeap = rt.maxMemory();
 
+        long savedBytes = app.store != null ? app.store.savedFileBytes(app.drawingName) : 0;
+        long freeStorage = app.store != null ? app.store.availableStorageBytes() : 0;
+
         row(app, content, "Active page layers", mb(pageLayers));
         row(app, content, "Active page undo", mb(undoBytes));
         row(app, content, "Decoded pages in RAM", book.cachedPageCount() + " (" + mb(cachedTotal) + ")");
-        row(app, content, "Stored pages on disk", offloadedPages + " (" + mb(offloadedBytes) + " compressed)");
+        row(app, content, "Offloaded pages cache", offloadedPages + " (" + mb(offloadedBytes) + " compressed)");
+        row(app, content, "Saved drawing on disk", savedBytes > 0 ? mb(savedBytes) : "Not yet saved");
+        row(app, content, "Device free space", freeStorage > 0 ? gb(freeStorage) : "Unavailable");
         row(app, content, "Display raster (native)", mb(displayRaster));
         row(app, content, "App Java heap", mb(usedHeap) + " / " + mb(maxHeap));
 
@@ -98,6 +103,10 @@ final class AboutPaintingDialog {
     private static String mb(long bytes) {
         if (bytes < 1024 * 1024) return String.format(Locale.US, "%.1f KB", bytes / 1024.0);
         return String.format(Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0));
+    }
+    private static String gb(long bytes) {
+        if (bytes >= 1024L * 1024 * 1024) return String.format(Locale.US, "%.2f GB available", bytes / (1024.0 * 1024.0 * 1024.0));
+        return mb(bytes) + " available";
     }
 
     private AboutPaintingDialog() {}

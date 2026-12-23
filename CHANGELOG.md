@@ -4,7 +4,19 @@ User-facing changes since the last release. Add an entry under **Unreleased**
 with each change; when cutting a release, turn that section into
 `dist/RELEASE_NOTES.md` and retitle it with the new version.
 
-## 0.6.1 (Unreleased)
+## 0.6.2 (Unreleased)
+
+- **Up to 200 pages per painting**: Raised the maximum page count per painting
+  from 100 to 200.
+- **Disk usage and free space in About painting**: **Menu → About painting**
+  now displays the saved drawing's file size on disk alongside the device's
+  available free storage space.
+- **Predictive page preloading**: When flipping forward or backward through
+  pages, Monopainter anticipates your scroll direction and preloads the next
+  page in the background so consecutive page turns appear faster, then discards
+  preloaded pages from memory after 10 seconds of inactivity.
+
+## 0.6.1
 
 - **Full-screen canvas independent of control panels**: The canvas now always
   spans the full tablet screen behind the top and side control bars, so initial

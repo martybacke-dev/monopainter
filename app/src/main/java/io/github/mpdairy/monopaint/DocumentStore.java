@@ -15,6 +15,8 @@ final class DocumentStore {
     interface Result<T> { void complete(T value, Exception error); }
     /** Read and replaced only on {@link #IO}. */
     private DrawingFiles files;
+    /** Snapshot of the current library root for fast, non-blocking storage queries from UI dialogs. */
+    private volatile File libraryRoot;
     /**
      * The working drawing's recovery file. It stays in private storage wherever the library is:
      * Supernote Cloud syncs Document/, and syncing a file rewritten every few seconds left
@@ -31,7 +33,7 @@ final class DocumentStore {
 
     /** A store for the drawing library in {@code library}, autosaving to {@code recovery} (see {@link DrawingStorage}). */
     DocumentStore(File library, File recovery) {
-        files = new DrawingFiles(library); this.recovery = recovery;
+        files = new DrawingFiles(library); this.libraryRoot = library; this.recovery = recovery;
         File parent = recovery.getParentFile();
         this.recoveryIndex = new File(parent, "_recovery.idx");
         this.pageStore = new PageStore(new File(parent, "working_pages"));
@@ -160,7 +162,7 @@ final class DocumentStore {
             try {
                 DrawingFiles target = new DrawingFiles(library);
                 if (!target.sameLibrary(files)) { target.folder(""); move("", target); }
-                files = target; upgradeLegacyNames(); adoptLibraryRecovery(); result.complete(null, null);
+                files = target; libraryRoot = library; upgradeLegacyNames(); adoptLibraryRecovery(); result.complete(null, null);
             } catch (Exception e) { result.complete(null, e); }
         });
     }
@@ -231,6 +233,19 @@ final class DocumentStore {
                 throw new IOException("The moved copy of " + DrawingFiles.child(path, name) + " did not match; the original was kept");
             source.delete();
         }
+    }
+    /** Size in bytes of the saved .mpaint file for {@code name}, or 0 if unsaved/missing. */
+    long savedFileBytes(String name) {
+        if (name == null || name.isEmpty()) return 0;
+        try {
+            File f = new DrawingFiles(libraryRoot).drawing(name);
+            return f.isFile() ? f.length() : 0;
+        } catch (IOException ignored) { return 0; }
+    }
+    /** Available free space in bytes on the storage volume holding the painting library. */
+    long availableStorageBytes() {
+        File dir = libraryRoot != null && libraryRoot.exists() ? libraryRoot : recovery.getParentFile();
+        return dir != null ? dir.getUsableSpace() : 0;
     }
     private void writeRecovery(Snapshot snapshot) throws IOException {
         java.util.Set<String>[] keep = new java.util.Set[]{null};

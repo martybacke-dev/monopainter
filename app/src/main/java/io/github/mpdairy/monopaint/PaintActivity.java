@@ -461,15 +461,57 @@ public final class PaintActivity extends Activity implements ControlHost {
         Ui.setDimmed(previous, book != null && index > 0, .3f);
         Ui.setDimmed(next, book != null && index+1 < count, .3f);
     }
+    // Predictive directional page preloading while scrolling; drops after 10s idle.
+    private static final java.util.concurrent.ExecutorService PREFETCH = java.util.concurrent.Executors.newSingleThreadExecutor(work -> {
+        Thread t = new Thread(work, "Page preload"); t.setDaemon(true); return t;
+    });
+    private static final long PRELOAD_IDLE_MS = 10_000;
+    private int preloadToken;
+    private final Runnable clearPreloaded = () -> { if (book != null) book.clearPreloaded(); };
+
     private void replaceBook(DrawingBook replacement) {
+        cancelPreload();
         if (replacement == null) { pad.replace(null); return; }
         pad.finishStroke(); book = replacement; pad.showPage(book.current()); updatePages(); pad.post(fullscreen::pageChanged);
     }
     void changePage(int index) {
         if (busy() || index < 0 || index >= book.count()) return;
+        int previous = book.index();
         pad.finishStroke(); pad.dryWet();
         try { book.select(index); pad.showPage(book.current()); updatePages(); recovery(); fullscreen.pageChanged(); }
-        catch (java.io.IOException error) { message("Could not open page: " + error.getMessage()); }
+        catch (java.io.IOException error) { message("Could not open page: " + error.getMessage()); return; }
+        int dir = Integer.compare(index, previous);
+        if (dir != 0) schedulePreload(index + dir);
+    }
+    private void schedulePreload(int target) {
+        if (pad == null || book == null) return;
+        pad.removeCallbacks(clearPreloaded);
+        pad.postDelayed(clearPreloaded, PRELOAD_IDLE_MS);
+        PageStore.PageRef ref = book.preloadCandidate(target);
+        if (ref == null) return;
+        Runtime rt = Runtime.getRuntime();
+        long free = rt.maxMemory() - (rt.totalMemory() - rt.freeMemory());
+        long est = Math.max(book.current().layerMemoryBytes(), (long)book.width * book.height * 2L);
+        if (free <= est * 2L + 48L * 1024 * 1024) return;
+        final int token = ++preloadToken;
+        final DrawingBook source = book;
+        final int current = book.index();
+        PREFETCH.execute(() -> {
+            if (destroyed || preloadToken != token) return;
+            try (java.io.InputStream in = ref.open()) {
+                ToneDocument decoded = DocumentCodec.read(in);
+                runOnUiThread(() -> {
+                    if (!destroyed && book == source && preloadToken == token && book.index() == current) {
+                        book.putPreloaded(target, decoded);
+                    }
+                });
+            } catch (java.io.IOException | OutOfMemoryError ignored) { }
+        });
+    }
+    private void cancelPreload() {
+        preloadToken++;
+        if (pad != null) pad.removeCallbacks(clearPreloaded);
+        if (book != null) book.clearPreloaded();
     }
     private void addPage() { pageEdit("add", () -> book.addPage()); }
     /** Inserts a copy of the current page after it and turns to the copy. */
@@ -1297,6 +1339,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         if (fullscreen != null) fullscreen.dismiss();
         if (pageOverview != null) pageOverview.dismiss();
         dismissPanels();
+        cancelPreload();
         resumed = false;
         rotationPrompt.disable();
         rotationPrompt.hide();
@@ -1313,6 +1356,7 @@ public final class PaintActivity extends Activity implements ControlHost {
     }
     @Override protected void onDestroy() {
         destroyed = true;
+        cancelPreload();
         if (tooltips != null) { tooltips.dismiss(); Tooltips.detach(tooltips); }
         if (rotationPrompt != null) rotationPrompt.orientationSensor.disable();
         selectionFeedback.close();

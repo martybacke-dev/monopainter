@@ -44,7 +44,7 @@ public final class BookChecks {
         byte[] broken=zip.clone();broken[50]^=1;reject(broken);
         DrawingBook many=new DrawingBook(new ToneDocument(2,2));for(int i=1;i<DrawingBook.MAX_PAGES;i++)many.addPage();
         try{many.addPage();throw new AssertionError("Page limit ignored");}catch(IOException expected){}
-        check(many.count()==100,"Page-limit failure preserves existing pages");
+        check(many.count()==DrawingBook.MAX_PAGES,"Page-limit failure preserves existing pages");
         packedPageReuse();
         duplicate();
         delete();
@@ -65,7 +65,7 @@ public final class BookChecks {
         book.select(2);check(book.current().tone(5,5)==0,"Edits to the copy stay on the copy");
         DrawingBook full=new DrawingBook(new ToneDocument(2,2));for(int i=1;i<DrawingBook.MAX_PAGES;i++)full.addPage();
         try{full.duplicatePage();throw new AssertionError("Page limit ignored by duplicate");}catch(IOException expected){}
-        check(full.count()==100,"Duplicate respects the page limit");
+        check(full.count()==DrawingBook.MAX_PAGES,"Duplicate respects the page limit");
     }
     private static void delete() throws Exception {
         DrawingBook book=new DrawingBook(new ToneDocument(41,23));
@@ -149,6 +149,16 @@ public final class BookChecks {
             try(FileOutputStream out=new FileOutputStream(zipFile)) { BookCodec.write(out,rec.book.snapshot()); }
             DrawingBook reopened=BookCodec.open(zipFile,store);
             check(reopened.count()==10 && reopened.index()==7 && reopened.current().tone(7,7)==57,"ZipFile open restores active page");
+            // Predictive preload hit and idle eviction
+            PageStore.PageRef cand=reopened.preloadCandidate(8);
+            check(cand!=null,"Adjacent inactive page is a preload candidate");
+            try(InputStream in=cand.open()) { reopened.putPreloaded(8,DocumentCodec.read(in)); }
+            check(reopened.cachedPageCount()==2,"Preloaded page counted in cached pages");
+            reopened.select(8); check(reopened.current().tone(8,8)==58,"Selecting preloaded page uses it seamlessly");
+            PageStore.PageRef nextCand=reopened.preloadCandidate(9);
+            try(InputStream in=nextCand.open()) { reopened.putPreloaded(9,DocumentCodec.read(in)); }
+            reopened.clearPreloaded();
+            check(reopened.preloadCandidate(9)!=null,"Clearing preloaded releases page from memory");
             reopened.select(0); check(reopened.current().tone(5,5)==40,"ZipFile open restores inactive page");
         } finally {
             deleteTree(dir);

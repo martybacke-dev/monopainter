@@ -56,18 +56,14 @@ final class BrushCatalog {
         addBuiltin(ID_AIRBRUSH, "Soft Airbrush", CATEGORY_LEGACY,
                 ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH));
 
-        addBuiltin(ID_NOTE_NEEDLE_PEN, "Needle-point Pen", CATEGORY_SUPERNOTE_NOTE,
-                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND).size(6).minimum(6),
-                IconKind.NEEDLE_PEN, true);
-        addBuiltin(ID_NOTE_INK_PEN, "Ink Pen", CATEGORY_SUPERNOTE_NOTE,
-                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND).size(14).minimum(2).pressureResponse(35),
-                IconKind.INK_PEN, false);
-        addBuiltin(ID_NOTE_CALLIGRAPHY_PEN, "Calligraphy Pen", CATEGORY_SUPERNOTE_NOTE,
-                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT).size(28).minimum(10).headThickness(15).pressureResponse(40),
-                IconKind.CALLIGRAPHY_PEN, false);
-        addBuiltin(ID_NOTE_MARKER, "Marker", CATEGORY_SUPERNOTE_NOTE,
-                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT).size(44).minimum(44).headThickness(20),
-                IconKind.MARKER, true);
+        addNoteBuiltin(ID_NOTE_NEEDLE_PEN, "Needle-point Pen",
+                NotePenProfile.defaults(NotePenProfile.Kind.NEEDLE_POINT), IconKind.NEEDLE_PEN, true);
+        addNoteBuiltin(ID_NOTE_INK_PEN, "Ink Pen",
+                NotePenProfile.defaults(NotePenProfile.Kind.INK_PEN), IconKind.INK_PEN, false);
+        addNoteBuiltin(ID_NOTE_CALLIGRAPHY_PEN, "Calligraphy Pen",
+                NotePenProfile.defaults(NotePenProfile.Kind.CALLIGRAPHY_PEN), IconKind.CALLIGRAPHY_PEN, false);
+        addNoteBuiltin(ID_NOTE_MARKER, "Marker",
+                NotePenProfile.defaults(NotePenProfile.Kind.MARKER), IconKind.MARKER, false);
     }
 
     private void addBuiltin(String id, String name, String category, ToolSettings defaults) {
@@ -76,7 +72,14 @@ final class BrushCatalog {
 
     private void addBuiltin(String id, String name, String category, ToolSettings defaults,
                             IconKind iconKind, boolean monoline) {
-        entries.put(id, new BrushEntry(id, name, category, true, false, defaults, defaults, iconKind, monoline));
+        entries.put(id, new BrushEntry(id, name, category, true, false, defaults, defaults, iconKind, monoline, null));
+    }
+
+    private void addNoteBuiltin(String id, String name, NotePenProfile profile,
+                                IconKind iconKind, boolean monoline) {
+        ToolSettings defaults = profile.toToolSettings();
+        entries.put(id, new BrushEntry(id, name, CATEGORY_SUPERNOTE_NOTE, true, false, defaults, defaults,
+                iconKind, monoline, profile));
     }
 
     static boolean isBrushTool(ToolSettings.Tool tool) {
@@ -135,7 +138,12 @@ final class BrushCatalog {
 
     void reset(String id) {
         BrushEntry entry = require(id);
-        entry.settings = entry.defaultSettings;
+        if (entry.noteProfile != null) {
+            entry.noteProfile.restoreDefaults();
+            entry.settings = entry.noteProfile.toToolSettings();
+        } else {
+            entry.settings = entry.defaultSettings;
+        }
     }
 
     void setFavorite(String id, boolean favorite) {
@@ -144,17 +152,24 @@ final class BrushCatalog {
 
     BrushEntry copy(String sourceId, String newName) {
         BrushEntry source = require(sourceId);
+        NotePenProfile clonedProfile = source.noteProfile != null ? source.noteProfile.copy() : null;
         return addCustom(UUID.randomUUID().toString(), validName(newName), CATEGORY_CUSTOM, true,
-                source.settings, source.settings, source.iconKind, source.monoline);
+                source.settings, source.settings, source.iconKind, source.monoline, clonedProfile);
     }
 
     BrushEntry addCustom(String id, String name, String category, boolean favorite,
                          ToolSettings defaults, ToolSettings current) {
-        return addCustom(id, name, category, favorite, defaults, current, IconKind.DEFAULT, false);
+        return addCustom(id, name, category, favorite, defaults, current, IconKind.DEFAULT, false, null);
     }
 
     BrushEntry addCustom(String id, String name, String category, boolean favorite,
                          ToolSettings defaults, ToolSettings current, IconKind iconKind, boolean monoline) {
+        return addCustom(id, name, category, favorite, defaults, current, iconKind, monoline, null);
+    }
+
+    BrushEntry addCustom(String id, String name, String category, boolean favorite,
+                         ToolSettings defaults, ToolSettings current, IconKind iconKind, boolean monoline,
+                         NotePenProfile noteProfile) {
         if (customCount() >= MAX_CUSTOM_BRUSHES) {
             throw new IllegalStateException("The brush library is full (" + MAX_CUSTOM_BRUSHES + " custom brushes)");
         }
@@ -165,7 +180,7 @@ final class BrushCatalog {
         BrushEntry entry = new BrushEntry(id, validName(name),
                 category == null || category.trim().isEmpty() ? CATEGORY_CUSTOM : category.trim(),
                 false, favorite, defaults.automaticHead(), current.automaticHead(),
-                iconKind == null ? IconKind.DEFAULT : iconKind, monoline);
+                iconKind == null ? IconKind.DEFAULT : iconKind, monoline, noteProfile);
         entries.put(id, entry);
         return entry;
     }
@@ -214,14 +229,16 @@ final class BrushCatalog {
         ToolSettings settings;
         final IconKind iconKind;
         final boolean monoline;
+        NotePenProfile noteProfile;
 
         BrushEntry(String id, String name, String category, boolean builtin, boolean favorite,
                    ToolSettings defaultSettings, ToolSettings settings) {
-            this(id, name, category, builtin, favorite, defaultSettings, settings, IconKind.DEFAULT, false);
+            this(id, name, category, builtin, favorite, defaultSettings, settings, IconKind.DEFAULT, false, null);
         }
 
         BrushEntry(String id, String name, String category, boolean builtin, boolean favorite,
-                   ToolSettings defaultSettings, ToolSettings settings, IconKind iconKind, boolean monoline) {
+                   ToolSettings defaultSettings, ToolSettings settings, IconKind iconKind, boolean monoline,
+                   NotePenProfile noteProfile) {
             this.id = id;
             this.name = name;
             this.category = category;
@@ -231,13 +248,29 @@ final class BrushCatalog {
             this.settings = settings;
             this.iconKind = iconKind == null ? IconKind.DEFAULT : iconKind;
             this.monoline = monoline;
+            this.noteProfile = noteProfile;
         }
 
         boolean isModified() {
-            return !settings.equals(defaultSettings);
+            return noteProfile != null ? noteProfile.isModified() : !settings.equals(defaultSettings);
         }
 
         String summary() {
+            if (noteProfile != null) {
+                String shade = NotePenProfile.shadeName(noteProfile.activeShade());
+                switch (noteProfile.kind) {
+                    case MARKER:
+                        return shade + " · Pressure-sensitive flat";
+                    case NEEDLE_POINT:
+                        return NotePenProfile.formatMm(noteProfile.activeWidthTenths()) + " mm · " + shade + " · Fixed width";
+                    case INK_PEN:
+                        return NotePenProfile.formatMm(noteProfile.activeWidthTenths()) + " mm · " + shade + " · Pressure-sensitive";
+                    case CALLIGRAPHY_PEN:
+                        return NotePenProfile.formatMm(noteProfile.activeWidthTenths()) + " mm · " + shade + " · Broad nib";
+                    default:
+                        break;
+                }
+            }
             ToolSettings s = settings;
             StringBuilder out = new StringBuilder();
             if (monoline || s.minimum == s.maximum) {

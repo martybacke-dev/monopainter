@@ -266,6 +266,11 @@ final class Toolbar {
 
     private void presentSlot(ToolButton button, int slotIndex, BrushCatalog.BrushEntry entry) {
         button.iconOnly(ToolIcons.of(entry));
+        String caption = entry.noteProfile != null ? entry.noteProfile.widthCaption() : null;
+        if (!java.util.Objects.equals(button.caption, caption)) {
+            button.caption = caption;
+            button.invalidate();
+        }
         String details = entry.summary();
         String baseTip = app.tooltips == null ? null : app.tooltips.catalog.text("toolbar.brush_slot");
         String header = "Slot " + (slotIndex + 1) + ": " + entry.name + " (" + details + ")";

@@ -28,23 +28,44 @@ public final class BrushSystemChecks {
 
         BrushCatalog.BrushEntry needle = catalog.require(BrushCatalog.ID_NOTE_NEEDLE_PEN);
         check(needle.monoline && needle.iconKind == BrushCatalog.IconKind.NEEDLE_PEN
+                        && needle.noteProfile != null && needle.noteProfile.presetCount() == 4
                         && needle.settings.minimum == needle.settings.maximum,
-                "Needle-point Pen should be monoline constant width");
+                "Needle-point Pen should be fixed-width with 4 presets");
+        // Verify exact Needle-point mm jumps: 0.1..1.0 by 0.1, then 1.5, then 2.0.
+        needle.noteProfile.selectPreset(2); // default 1.0
+        check(needle.noteProfile.activeWidthTenths() == 10, "Needle preset 2 starts at 1.0 mm");
+        check(needle.noteProfile.stepWidth(1) && needle.noteProfile.activeWidthTenths() == 15, "1.0 jumps to 1.5");
+        check(needle.noteProfile.stepWidth(1) && needle.noteProfile.activeWidthTenths() == 20, "1.5 jumps to 2.0");
+        check(!needle.noteProfile.stepWidth(1), "Cannot step above 2.0");
+        needle.noteProfile.setActiveShade(162);
+        check(needle.noteProfile.activeShade() == 162, "Preset stores its own shade");
+        catalog.reset(needle.id);
+        check(!needle.isModified() && needle.noteProfile.activeWidthTenths() == 3, "Reset restores Needle-point defaults");
+
         BrushCatalog.BrushEntry marker = catalog.require(BrushCatalog.ID_NOTE_MARKER);
-        check(marker.monoline && marker.iconKind == BrushCatalog.IconKind.MARKER
-                        && marker.settings.minimum == marker.settings.maximum
+        check(!marker.monoline && marker.iconKind == BrushCatalog.IconKind.MARKER
+                        && marker.noteProfile != null && !marker.noteProfile.hasWidthControls()
+                        && marker.settings.minimum < marker.settings.maximum
                         && marker.settings.head == ToolSettings.Head.FLAT,
-                "Marker should be monoline flat chisel");
+                "Marker should be pressure-sensitive flat with no width presets");
+
         BrushCatalog.BrushEntry ink = catalog.require(BrushCatalog.ID_NOTE_INK_PEN);
-        check(!ink.monoline && ink.iconKind == BrushCatalog.IconKind.INK_PEN,
-                "Ink Pen should be pressure-sensitive");
+        check(!ink.monoline && ink.iconKind == BrushCatalog.IconKind.INK_PEN
+                        && ink.noteProfile != null && ink.noteProfile.presetCount() == 3,
+                "Ink Pen should be pressure-sensitive with 3 presets");
+        check(NotePenProfile.allowedSteps(NotePenProfile.Kind.INK_PEN)[0] == 3, "Ink Pen starts at 0.3 mm");
+
         BrushCatalog.BrushEntry callig = catalog.require(BrushCatalog.ID_NOTE_CALLIGRAPHY_PEN);
         check(!callig.monoline && callig.iconKind == BrushCatalog.IconKind.CALLIGRAPHY_PEN
+                        && callig.noteProfile != null && callig.noteProfile.presetCount() == 3
                         && callig.settings.head == ToolSettings.Head.FLAT,
-                "Calligraphy Pen should be pressure-sensitive broad nib");
+                "Calligraphy Pen should be pressure-sensitive broad nib with 3 presets");
+        check(NotePenProfile.allowedSteps(NotePenProfile.Kind.CALLIGRAPHY_PEN)[0] == 5, "Calligraphy Pen starts at 0.5 mm");
+
         BrushCatalog.BrushEntry markerCopy = catalog.copy(marker.id, "Thin Marker");
-        check(markerCopy.monoline && markerCopy.iconKind == BrushCatalog.IconKind.MARKER,
-                "Copy should preserve monoline and iconKind");
+        check(!markerCopy.monoline && markerCopy.iconKind == BrushCatalog.IconKind.MARKER
+                        && markerCopy.noteProfile != null,
+                "Copy should preserve iconKind and NotePenProfile");
         catalog.delete(markerCopy.id);
 
         catalog.setFavorite(BrushCatalog.ID_PENCIL, true);
@@ -155,7 +176,13 @@ public final class BrushSystemChecks {
         catalog.setFavorite(BrushCatalog.ID_FILBERT_BRUSH, true);
         catalog.edit(BrushCatalog.ID_ROUND_BRUSH, catalog.require(BrushCatalog.ID_ROUND_BRUSH).settings.size(19));
         BrushCatalog.BrushEntry custom = catalog.copy(BrushCatalog.ID_PENCIL, "2H Sketch");
+        BrushCatalog.BrushEntry needle = catalog.require(BrushCatalog.ID_NOTE_NEEDLE_PEN);
+        needle.noteProfile.selectPreset(0);
+        needle.noteProfile.stepWidth(1); // 0.1 -> 0.2
+        needle.noteProfile.setActiveShade(225);
+        needle.settings = needle.noteProfile.toToolSettings();
         BrushCatalog.BrushEntry markerCopy = catalog.copy(BrushCatalog.ID_NOTE_MARKER, "Highlight Marker");
+        markerCopy.noteProfile.setActiveShade(0);
 
         BrushSlots slots = new BrushSlots(6);
         slots.setActiveBrush(0, custom.id);
@@ -167,9 +194,16 @@ public final class BrushSystemChecks {
         check(decoded.catalog.require(BrushCatalog.ID_FILBERT_BRUSH).favorite, "Favorite preserved");
         check(decoded.catalog.require(BrushCatalog.ID_ROUND_BRUSH).settings.maximum == 19, "Built-in tweak preserved");
         check(decoded.catalog.byId(custom.id) != null, "Custom brush preserved");
+        BrushCatalog.BrushEntry decodedNeedle = decoded.catalog.require(BrushCatalog.ID_NOTE_NEEDLE_PEN);
+        check(decodedNeedle.noteProfile.activeIndex() == 0
+                        && decodedNeedle.noteProfile.activeWidthTenths() == 2
+                        && decodedNeedle.noteProfile.activeShade() == 225,
+                "Codec v3 should preserve built-in NotePenProfile presets and shades");
         BrushCatalog.BrushEntry decodedMarker = decoded.catalog.require(markerCopy.id);
-        check(decodedMarker.monoline && decodedMarker.iconKind == BrushCatalog.IconKind.MARKER,
-                "Codec v2 should preserve iconKind and monoline on custom brushes");
+        check(decodedMarker.iconKind == BrushCatalog.IconKind.MARKER
+                        && decodedMarker.noteProfile != null
+                        && decodedMarker.noteProfile.activeShade() == 0,
+                "Codec v3 should preserve custom NotePenProfile");
         check(decoded.slots.visibleCount() == 6, "Slot count preserved");
         check(decoded.slots.activeSlot() == 3, "Active slot preserved");
         check(decoded.slots.slot(0).brushIds().size() == 2, "Sub-brushes preserved");

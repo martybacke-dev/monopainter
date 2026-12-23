@@ -20,11 +20,15 @@ with each change; when cutting a release, turn that section into
   wherever it is used; built-in brushes can always be reset to their defaults,
   and **Copy** forks a new custom brush in the **Custom** category. Existing
   custom brush favorites are migrated automatically on first launch.
-- **Supernote Note brush category**: Added four built-in brushes inspired by
-  the Supernote Note app — **Needle-point Pen**, **Ink Pen**, **Calligraphy
-  Pen**, and **Marker** — each with its own monochrome toolbar icon.
-  Needle-point Pen and Marker use a constant-width slider (with millimeter
-  readout) for crisp monoline strokes.
+- **Supernote Note brush category & attribute panels**: Added four built-in
+  brushes modeled after the Supernote Note app — **Needle-point Pen** (fixed
+  width, 4 presets from 0.1–2.0 mm), **Ink Pen** (pressure-sensitive tapered
+  stroke, 3 presets from 0.3–2.0 mm), **Calligraphy Pen** (broad-nib thick/thin
+  pressure-sensitive stroke, 3 presets from 0.5–2.0 mm), and **Marker**
+  (pressure-sensitive squared flat stroke) — each with matching Supernote Note
+  toolbar icons, mm slot captions, and a dedicated Note-style attribute panel
+  with definable width presets, `(−) / (+)` stroke-preview stepper, 4 preset
+  shade buttons, and **Restore Defaults**.
 - **Live brush tooltips and previews**: Hover/hold tooltips on each brush slot
   now display the active brush's name and current settings, and **Brush
   Attributes** includes a live sample stroke preview.

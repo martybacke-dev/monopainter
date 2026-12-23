@@ -15,6 +15,7 @@ import java.util.List;
 final class BrushSystemCodec {
     private static final int MAGIC_V1 = 0x4d504201;
     private static final int MAGIC_V2 = 0x4d504202;
+    private static final int MAGIC_V3 = 0x4d504203;
     private static final int MAX_BYTES = 200_000;
 
     private BrushSystemCodec() { }
@@ -22,7 +23,7 @@ final class BrushSystemCodec {
     static byte[] encode(BrushCatalog catalog, BrushSlots slots) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
-        out.writeInt(MAGIC_V2);
+        out.writeInt(MAGIC_V3);
         out.writeInt(ToolLibrary.FORMAT);
 
         List<BrushCatalog.BrushEntry> all = catalog.entries();
@@ -38,6 +39,7 @@ final class BrushSystemCodec {
             out.writeUTF(entry.id);
             out.writeBoolean(entry.favorite);
             ToolLibrary.writeSettings(out, entry.settings);
+            writeNoteProfile(out, entry.noteProfile);
         }
 
         out.writeInt(customs.size());
@@ -50,6 +52,7 @@ final class BrushSystemCodec {
             ToolLibrary.writeSettings(out, entry.settings);
             out.writeByte(entry.iconKind.ordinal());
             out.writeBoolean(entry.monoline);
+            writeNoteProfile(out, entry.noteProfile);
         }
 
         out.writeInt(slots.visibleCount());
@@ -75,7 +78,9 @@ final class BrushSystemCodec {
         try {
             DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes));
             int magic = in.readInt();
-            if (magic != MAGIC_V1 && magic != MAGIC_V2) throw new IOException("Unknown brush system format");
+            if (magic != MAGIC_V1 && magic != MAGIC_V2 && magic != MAGIC_V3) {
+                throw new IOException("Unknown brush system format");
+            }
             int settingsVersion = in.readInt();
             if (settingsVersion < 0x54535031 || settingsVersion > ToolLibrary.FORMAT) {
                 throw new IOException("Unknown tool settings version in brush system");
@@ -88,10 +93,16 @@ final class BrushSystemCodec {
                 String id = in.readUTF();
                 boolean favorite = in.readBoolean();
                 ToolSettings settings = ToolLibrary.readSettings(in, settingsVersion);
+                NotePenProfile profile = magic >= MAGIC_V3 ? readNoteProfile(in) : null;
                 BrushCatalog.BrushEntry existing = catalog.byId(id);
                 if (existing != null && existing.builtin) {
                     existing.favorite = favorite;
-                    if (BrushCatalog.isBrushTool(settings.tool)) existing.settings = settings.automaticHead();
+                    if (profile != null && existing.noteProfile != null && profile.kind == existing.noteProfile.kind) {
+                        existing.noteProfile = profile;
+                        existing.settings = profile.toToolSettings();
+                    } else if (existing.noteProfile == null && BrushCatalog.isBrushTool(settings.tool)) {
+                        existing.settings = settings.automaticHead();
+                    }
                 }
             }
 
@@ -115,7 +126,9 @@ final class BrushSystemCodec {
                     iconKind = kinds[ord];
                     monoline = in.readBoolean();
                 }
-                catalog.addCustom(id, name, category, favorite, defaults, current, iconKind, monoline);
+                NotePenProfile profile = magic >= MAGIC_V3 ? readNoteProfile(in) : null;
+                if (profile != null) current = profile.toToolSettings();
+                catalog.addCustom(id, name, category, favorite, defaults, current, iconKind, monoline, profile);
             }
 
             int visibleCount = in.readInt();
@@ -145,6 +158,36 @@ final class BrushSystemCodec {
         } catch (IllegalArgumentException invalid) {
             throw new IOException("Invalid brush system data", invalid);
         }
+    }
+
+    private static void writeNoteProfile(DataOutputStream out, NotePenProfile profile) throws IOException {
+        out.writeBoolean(profile != null);
+        if (profile == null) return;
+        out.writeByte(profile.kind.ordinal());
+        out.writeInt(profile.activeIndex());
+        int count = profile.presetCount();
+        out.writeInt(count);
+        for (int i = 0; i < count; i++) {
+            out.writeInt(profile.widthTenths(i));
+            out.writeInt(profile.shade(i));
+        }
+    }
+
+    private static NotePenProfile readNoteProfile(DataInputStream in) throws IOException {
+        if (!in.readBoolean()) return null;
+        int ord = in.readUnsignedByte();
+        NotePenProfile.Kind[] kinds = NotePenProfile.Kind.values();
+        if (ord >= kinds.length) throw new IOException("Unknown Note pen kind");
+        int activeIndex = in.readInt();
+        int count = in.readInt();
+        if (count < 1 || count > 8) throw new IOException("Invalid Note pen preset count");
+        int[] widths = new int[count];
+        int[] shades = new int[count];
+        for (int i = 0; i < count; i++) {
+            widths[i] = in.readInt();
+            shades[i] = in.readInt();
+        }
+        return NotePenProfile.restore(kinds[ord], activeIndex, widths, shades);
     }
 
     static final class Decoded {

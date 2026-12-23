@@ -856,6 +856,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         pad.finishStroke();
         brushSlots.selectSlot(slotIndex);
         syncActiveBrushToLibrary();
+        applyNotePenShade(brushEntryForSlot(slotIndex));
         toolbar.refreshToolSelection();
         saveToolState();
     }
@@ -864,6 +865,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         pad.finishStroke();
         brushSlots.selectSubBrush(slotIndex, entryIndex);
         syncActiveBrushToLibrary();
+        applyNotePenShade(brushEntryForSlot(slotIndex));
         toolbar.refreshToolSelection();
         saveToolState();
     }
@@ -899,8 +901,14 @@ public final class PaintActivity extends Activity implements ControlHost {
         }
         brushSlots.selectSlot(slotIndex);
         syncActiveBrushToLibrary();
+        applyNotePenShade(brushEntryForSlot(slotIndex));
         toolbar.refreshToolSelection();
         saveToolState();
+    }
+    void applyNotePenShade(BrushCatalog.BrushEntry entry) {
+        if (entry != null && entry.noteProfile != null) {
+            selectShade(entry.noteProfile.activeShade());
+        }
     }
     void deleteCustomBrush(String brushId) {
         brushCatalog.delete(brushId);

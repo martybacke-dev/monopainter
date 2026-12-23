@@ -3,18 +3,21 @@ package io.github.mpdairy.monopaint;
 import android.app.AlertDialog;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
  * Settings panel for the active brush slot or utility tool.
- * When a brush slot is active, shows the brush name, favorite toggle, live dithered
- * stroke preview, the existing {@link ToolControls}, and Copy / Reset / Close actions.
+ * Legacy brushes show their existing {@link ToolControls} form; Supernote Note pens
+ * render a dedicated Note-style attribute panel with per-preset widths, live S-curve
+ * width stepper, and 4 preset shade swatches.
  */
 final class ToolSettingsPanel extends SidePanel {
     private final boolean isBrushSlot;
@@ -46,6 +49,13 @@ final class ToolSettingsPanel extends SidePanel {
         ToolSettings current = library().current();
 
         BrushCatalog.BrushEntry activeEntry = isBrushSlot ? app.brushEntryForSlot(slotIndex) : null;
+        if (activeEntry != null && activeEntry.noteProfile != null) {
+            renderNotePenPanel(activeEntry);
+            SettingsForm.style(panel, app.prefs.largeSettingsText());
+            if (popup.isShowing()) position();
+            return;
+        }
+
         if (activeEntry != null) {
             panel.addView(brushHeader(activeEntry));
             previewView = new ImageView(app);
@@ -58,8 +68,7 @@ final class ToolSettingsPanel extends SidePanel {
             panel.addView(previewView, prevParams);
         }
 
-        boolean hideHeadVariants = activeEntry != null && BrushCatalog.CATEGORY_SUPERNOTE_NOTE.equals(activeEntry.category);
-        LinearLayout variants = hideHeadVariants ? null : ToolControls.variants(app, current, shapeChosen(),
+        LinearLayout variants = ToolControls.variants(app, current, shapeChosen(),
                 head -> {
                     if (isBrushSlot) {
                         app.editActiveBrush(current.head(head).automaticHead());
@@ -111,14 +120,189 @@ final class ToolSettingsPanel extends SidePanel {
 
         boolean controls = form != null && form.content.getChildCount() > 0;
         if (variants != null && (controls || tool == ToolSettings.Tool.SHAPES)) {
-            View divider = new View(app); divider.setBackgroundColor(0xffcccccc);
-            LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(-1, app.dp(1));
-            line.setMargins(app.dp(2), app.dp(12), app.dp(2), 0); panel.addView(divider, line);
+            addDivider();
         }
         if (controls) panel.addView(form.content);
-        panel.addView(actions());
+        panel.addView(actions("Reset"));
         SettingsForm.style(panel, app.prefs.largeSettingsText());
         if (popup.isShowing()) position();
+    }
+
+    /** Dedicated Supernote Note-style attribute panel: presets, (−) preview (+), 4 shades, Restore Defaults. */
+    private void renderNotePenPanel(BrushCatalog.BrushEntry entry) {
+        NotePenProfile profile = entry.noteProfile;
+        boolean large = app.prefs.largeSettingsText();
+        panel.addView(brushHeader(entry));
+        addDivider();
+
+        if (profile.hasWidthControls()) {
+            // Row 1: Definable width presets (4 for Needle-point, 3 for Ink / Calligraphy).
+            LinearLayout presetRow = new LinearLayout(app);
+            presetRow.setOrientation(LinearLayout.HORIZONTAL);
+            presetRow.setGravity(Gravity.CENTER);
+            presetRow.setPadding(0, app.dp(8), 0, app.dp(6));
+            int iconRes = ToolIcons.of(entry);
+            for (int i = 0; i < profile.presetCount(); i++) {
+                final int presetIdx = i;
+                boolean selected = i == profile.activeIndex();
+                LinearLayout col = new LinearLayout(app);
+                col.setOrientation(LinearLayout.VERTICAL);
+                col.setGravity(Gravity.CENTER_HORIZONTAL);
+                col.setClickable(true);
+                col.setFocusable(true);
+                col.setOnClickListener(v -> {
+                    profile.selectPreset(presetIdx);
+                    entry.settings = profile.toToolSettings();
+                    app.syncActiveBrushToLibrary();
+                    app.selectShade(profile.activeShade());
+                    app.saveToolState();
+                    app.toolbar.refreshToolSelection();
+                    render();
+                });
+
+                FrameLayout circle = new FrameLayout(app);
+                circle.setBackground(circleDrawable(Color.WHITE, selected ? Color.BLACK : 0xff888888, selected ? app.dp(2) : app.dp(1)));
+                ImageView icon = new ImageView(app);
+                icon.setImageResource(iconRes);
+                icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                FrameLayout.LayoutParams iconParams = new FrameLayout.LayoutParams(app.dp(24), app.dp(24), Gravity.CENTER);
+                circle.addView(icon, iconParams);
+                col.addView(circle, new LinearLayout.LayoutParams(app.dp(48), app.dp(48)));
+
+                TextView mm = new TextView(app);
+                mm.setText(NotePenProfile.formatMm(profile.widthTenths(i)));
+                mm.setTextColor(Color.BLACK);
+                mm.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
+                mm.setTextSize(large ? 14 : 13);
+                mm.setGravity(Gravity.CENTER);
+                mm.setPadding(0, app.dp(4), 0, 0);
+                col.addView(mm);
+
+                col.setContentDescription(entry.name + " preset " + (i + 1) + ": "
+                        + NotePenProfile.formatMm(profile.widthTenths(i)) + " mm");
+                presetRow.addView(col, new LinearLayout.LayoutParams(0, -2, 1));
+            }
+            panel.addView(presetRow);
+            addDivider();
+
+            // Row 2: (−) [Live S-curve Stroke Preview] (+) width stepper.
+            LinearLayout stepperRow = new LinearLayout(app);
+            stepperRow.setOrientation(LinearLayout.HORIZONTAL);
+            stepperRow.setGravity(Gravity.CENTER_VERTICAL);
+            stepperRow.setPadding(app.dp(4), app.dp(8), app.dp(4), app.dp(8));
+
+            Button minus = circleStepButton("−", "Decrease pen width", profile.canStepWidth(-1), () -> {
+                if (profile.stepWidth(-1)) {
+                    entry.settings = profile.toToolSettings();
+                    app.syncActiveBrushToLibrary();
+                    app.saveToolState();
+                    app.toolbar.refreshToolSelection();
+                    render();
+                }
+            });
+            stepperRow.addView(minus, new LinearLayout.LayoutParams(app.dp(40), app.dp(40)));
+
+            previewView = new ImageView(app);
+            previewView.setImageBitmap(BrushPreview.render(entry.settings));
+            previewView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            previewView.setContentDescription(entry.name + " stroke sample");
+            LinearLayout.LayoutParams prevParams = new LinearLayout.LayoutParams(0, app.dp(48), 1);
+            prevParams.setMargins(app.dp(8), 0, app.dp(8), 0);
+            stepperRow.addView(previewView, prevParams);
+
+            Button plus = circleStepButton("+", "Increase pen width", profile.canStepWidth(1), () -> {
+                if (profile.stepWidth(1)) {
+                    entry.settings = profile.toToolSettings();
+                    app.syncActiveBrushToLibrary();
+                    app.saveToolState();
+                    app.toolbar.refreshToolSelection();
+                    render();
+                }
+            });
+            stepperRow.addView(plus, new LinearLayout.LayoutParams(app.dp(40), app.dp(40)));
+            panel.addView(stepperRow);
+            addDivider();
+        }
+
+        // Color row: active shade name + 4 circular shade buttons (White, Light grey, Dark grey, Black).
+        TextView shadeLabel = new TextView(app);
+        shadeLabel.setText(NotePenProfile.shadeName(profile.activeShade()));
+        shadeLabel.setTextColor(Color.BLACK);
+        shadeLabel.setTypeface(null, Typeface.BOLD);
+        shadeLabel.setTextSize(large ? 16 : 14);
+        shadeLabel.setPadding(app.dp(6), app.dp(8), app.dp(6), app.dp(6));
+        panel.addView(shadeLabel);
+
+        LinearLayout colorRow = new LinearLayout(app);
+        colorRow.setOrientation(LinearLayout.HORIZONTAL);
+        colorRow.setGravity(Gravity.CENTER);
+        colorRow.setPadding(0, app.dp(2), 0, app.dp(8));
+        for (int shade : NotePenProfile.SHADES) {
+            final int chosenShade = shade;
+            boolean selected = chosenShade == profile.activeShade();
+
+            FrameLayout slot = new FrameLayout(app);
+            FrameLayout ring = new FrameLayout(app);
+            ring.setBackground(circleDrawable(Color.WHITE, selected ? Color.BLACK : 0xff999999,
+                    selected ? app.dp(2) : app.dp(1)));
+            ring.setClickable(true);
+            ring.setFocusable(true);
+            ring.setContentDescription(NotePenProfile.shadeName(chosenShade));
+            ring.setOnClickListener(v -> {
+                profile.setActiveShade(chosenShade);
+                app.selectShade(chosenShade);
+                app.saveToolState();
+                app.toolbar.refreshToolSelection();
+                render();
+            });
+
+            View dot = new View(app);
+            int rgb = DotPattern.exportGray(chosenShade);
+            int fill = Color.rgb(rgb, rgb, rgb);
+            int dotBorder = chosenShade >= 240 ? 0xff999999 : Color.TRANSPARENT;
+            dot.setBackground(circleDrawable(fill, dotBorder, app.dp(1)));
+            ring.addView(dot, new FrameLayout.LayoutParams(app.dp(28), app.dp(28), Gravity.CENTER));
+
+            slot.addView(ring, new FrameLayout.LayoutParams(app.dp(44), app.dp(44), Gravity.CENTER));
+            colorRow.addView(slot, new LinearLayout.LayoutParams(0, app.dp(48), 1));
+        }
+        panel.addView(colorRow);
+        addDivider();
+
+        panel.addView(actions("Restore Defaults"));
+    }
+
+    private Button circleStepButton(String symbol, String description, boolean enabled, Runnable action) {
+        Button b = new Button(app);
+        b.setText(symbol);
+        b.setTextSize(18);
+        b.setTypeface(null, Typeface.BOLD);
+        b.setTextColor(Color.BLACK);
+        b.setBackground(circleDrawable(Color.WHITE, Color.BLACK, app.dp(1)));
+        b.setStateListAnimator(null);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setPadding(0, 0, 0, 0);
+        b.setContentDescription(description);
+        Ui.setDimmed(b, enabled, 0.25f);
+        b.setOnClickListener(v -> action.run());
+        return b;
+    }
+
+    private GradientDrawable circleDrawable(int fillColor, int strokeColor, int strokePx) {
+        GradientDrawable d = new GradientDrawable();
+        d.setShape(GradientDrawable.OVAL);
+        d.setColor(fillColor);
+        if (strokePx > 0 && strokeColor != Color.TRANSPARENT) d.setStroke(strokePx, strokeColor);
+        return d;
+    }
+
+    private void addDivider() {
+        View divider = new View(app);
+        divider.setBackgroundColor(0xffcccccc);
+        LinearLayout.LayoutParams line = new LinearLayout.LayoutParams(-1, app.dp(1));
+        line.setMargins(app.dp(2), app.dp(4), app.dp(2), app.dp(2));
+        panel.addView(divider, line);
     }
 
     private LinearLayout brushHeader(BrushCatalog.BrushEntry entry) {
@@ -154,7 +338,7 @@ final class ToolSettingsPanel extends SidePanel {
         return header;
     }
 
-    private LinearLayout actions() {
+    private LinearLayout actions(String resetLabel) {
         LinearLayout actions = new LinearLayout(app);
         actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
 
@@ -172,7 +356,7 @@ final class ToolSettingsPanel extends SidePanel {
             actions.addView(copy, new LinearLayout.LayoutParams(0, app.dp(48), 1));
 
             resetButton = new Button(app);
-            resetButton.setText("Reset");
+            resetButton.setText(resetLabel);
             resetButton.setAllCaps(false);
             resetButton.setTextColor(Color.BLACK);
             resetButton.setBackgroundColor(Color.WHITE);
@@ -183,6 +367,7 @@ final class ToolSettingsPanel extends SidePanel {
             resetButton.setOnClickListener(v -> {
                 app.brushCatalog.reset(entry.id);
                 app.syncActiveBrushToLibrary();
+                app.applyNotePenShade(entry);
                 app.saveToolState();
                 app.toolbar.refreshToolSelection();
                 render();

@@ -38,6 +38,10 @@ final class PressureStroke implements DrawingStroke {
     private final boolean flowingGlaze;
     /** Which end of a brush pen's head, along its heading, its shaft leans toward: +1 or -1. */
     private float shaftSide = 1;
+    /** Directional calligraphy mode: downstrokes widest, upstrokes medium, cross-strokes thinnest. */
+    private final boolean directionalCalligraphy;
+    private final float downX, downY;
+    private float calligraphyFactor = 0.55f;
     private float previousX, previousY, previousRadius, previousAngle, previousPull, previousPressure;
     /** Which side of a crescent head leads the stroke: +1, -1, or 0 until the pen first moves. */
     private float lead;
@@ -70,10 +74,23 @@ final class PressureStroke implements DrawingStroke {
     }
     /** @param ink the water and ink the wet brush pen, or a brush in watercolor mode, holds between strokes; or null, and a brush paints without watercolor */
     PressureStroke(ToneDocument document, ToolSettings settings, int gray, WetWatercolor wet, boolean transparent, boolean erasing, boolean smooth, BrushInk ink) {
-        this(document, settings, gray, erasing ? null : wet, transparent, true, erasing, smooth, ink);
+        this(document, settings, gray, erasing ? null : wet, transparent, true, erasing, smooth, ink, false, 0f, 1f);
+    }
+    PressureStroke(ToneDocument document, ToolSettings settings, int gray, WetWatercolor wet, boolean transparent, boolean erasing, boolean smooth, BrushInk ink,
+                   boolean directionalCalligraphy, float downX, float downY) {
+        this(document, settings, gray, erasing ? null : wet, transparent, true, erasing, smooth, ink, directionalCalligraphy, downX, downY);
     }
     private PressureStroke(ToneDocument document, ToolSettings settings, int gray, WetWatercolor wet,
                            boolean transparent, boolean canvasControls, boolean erasing, boolean smooth, BrushInk ink) {
+        this(document, settings, gray, wet, transparent, canvasControls, erasing, smooth, ink, false, 0f, 1f);
+    }
+    private PressureStroke(ToneDocument document, ToolSettings settings, int gray, WetWatercolor wet,
+                           boolean transparent, boolean canvasControls, boolean erasing, boolean smooth, BrushInk ink,
+                           boolean directionalCalligraphy, float downX, float downY) {
+        this.directionalCalligraphy = directionalCalligraphy && !erasing;
+        float downLen = (float) Math.hypot(downX, downY);
+        this.downX = downLen > 1e-4f ? downX / downLen : 0f;
+        this.downY = downLen > 1e-4f ? downY / downLen : 1f;
         // Oil paint mode is for opaque paint; transparent paint never runs out.
         if (canvasControls && transparent && settings.limitsPaint()) settings = settings.oilPaint(false);
         this.erasing = erasing;
@@ -112,6 +129,18 @@ final class PressureStroke implements DrawingStroke {
         x = Math.max(-maximum, Math.min(document.width + maximum, x));
         y = Math.max(-maximum, Math.min(document.height + maximum, y));
         float radius = settings.diameter(pressure, tiltX, tiltY) / 2, pull = settings.pull(pressure);
+        if (directionalCalligraphy) {
+            if (started) {
+                float dx = x - previousX, dy = y - previousY;
+                float seg = (float) Math.hypot(dx, dy);
+                if (seg >= 0.75f) {
+                    float target = NotePenProfile.calligraphyDirectionFactor(dx, dy, downX, downY);
+                    float blend = Math.min(1f, seg / 6f);
+                    calligraphyFactor += (target - calligraphyFactor) * blend;
+                }
+            }
+            radius = Math.max(settings.minimum / 2f, radius * calligraphyFactor);
+        }
         // A flat edge lies across the lean; a brush pen's long side runs along it, like a pencil's.
         float angle = settings.followsTilt()
                 ? BrushDirection.resolve(tiltX,tiltY,settings.tool.water ? -90 : settings.angle,started?previousAngle:settings.angle) : settings.angle;

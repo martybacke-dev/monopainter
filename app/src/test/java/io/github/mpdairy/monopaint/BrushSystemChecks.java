@@ -58,9 +58,19 @@ public final class BrushSystemChecks {
         BrushCatalog.BrushEntry callig = catalog.require(BrushCatalog.ID_NOTE_CALLIGRAPHY_PEN);
         check(!callig.monoline && callig.iconKind == BrushCatalog.IconKind.CALLIGRAPHY_PEN
                         && callig.noteProfile != null && callig.noteProfile.presetCount() == 3
-                        && callig.settings.head == ToolSettings.Head.FLAT,
-                "Calligraphy Pen should be pressure-sensitive broad nib with 3 presets");
+                        && callig.settings.minimum < callig.settings.maximum,
+                "Calligraphy Pen should be pressure-sensitive directional pen with 3 presets");
         check(NotePenProfile.allowedSteps(NotePenProfile.Kind.CALLIGRAPHY_PEN)[0] == 5, "Calligraphy Pen starts at 0.5 mm");
+        float downFactor = NotePenProfile.calligraphyDirectionFactor(0f, 10f, 0f, 1f);
+        float upFactor = NotePenProfile.calligraphyDirectionFactor(0f, -10f, 0f, 1f);
+        float crossFactor = NotePenProfile.calligraphyDirectionFactor(10f, 0f, 0f, 1f);
+        check(downFactor > upFactor && upFactor > crossFactor,
+                "Calligraphy width must be down > up > cross (got " + downFactor + ", " + upFactor + ", " + crossFactor + ")");
+        // Rotated 90 degrees: physical down is (+1, 0) in page space.
+        float rotDown = NotePenProfile.calligraphyDirectionFactor(10f, 0f, 1f, 0f);
+        float rotCross = NotePenProfile.calligraphyDirectionFactor(0f, 10f, 1f, 0f);
+        check(Math.abs(rotDown - downFactor) < 1e-4f && Math.abs(rotCross - crossFactor) < 1e-4f,
+                "Calligraphy direction must honor rotated screen down vector");
 
         BrushCatalog.BrushEntry markerCopy = catalog.copy(marker.id, "Thin Marker");
         check(!markerCopy.monoline && markerCopy.iconKind == BrushCatalog.IconKind.MARKER

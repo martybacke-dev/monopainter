@@ -13,29 +13,43 @@ final class BrushPreview {
     static final int HEIGHT = 48;
     private static final int MAX_CACHE = 64;
 
-    private static final LinkedHashMap<ToolSettings, Bitmap> CACHE =
-            new LinkedHashMap<ToolSettings, Bitmap>(32, 0.75f, true) {
-                @Override protected boolean removeEldestEntry(Map.Entry<ToolSettings, Bitmap> eldest) {
+    private static final LinkedHashMap<String, Bitmap> CACHE =
+            new LinkedHashMap<String, Bitmap>(32, 0.75f, true) {
+                @Override protected boolean removeEldestEntry(Map.Entry<String, Bitmap> eldest) {
                     return size() > MAX_CACHE;
                 }
             };
 
     private BrushPreview() { }
 
+    static Bitmap render(BrushCatalog.BrushEntry entry) {
+        boolean calligraphy = entry != null && entry.noteProfile != null
+                && entry.noteProfile.kind == NotePenProfile.Kind.CALLIGRAPHY_PEN;
+        return render(entry == null ? null : entry.settings, calligraphy);
+    }
+
     static Bitmap render(ToolSettings settings) {
+        return render(settings, false);
+    }
+
+    static Bitmap render(ToolSettings settings, boolean directionalCalligraphy) {
         if (settings == null) settings = ToolSettings.defaults(ToolSettings.Tool.BRUSH);
+        String key = settings.hashCode() + ":" + settings.tool + ":" + settings.head + ":"
+                + settings.minimum + ":" + settings.maximum + ":" + settings.headThickness + ":"
+                + settings.pressureResponse + ":" + settings.hardness + ":" + settings.softness + ":"
+                + settings.strength + ":" + settings.limitsPaint() + ":" + directionalCalligraphy;
         synchronized (CACHE) {
-            Bitmap cached = CACHE.get(settings);
+            Bitmap cached = CACHE.get(key);
             if (cached != null && !cached.isRecycled()) return cached;
         }
-        Bitmap bitmap = drawSample(settings);
+        Bitmap bitmap = drawSample(settings, directionalCalligraphy);
         synchronized (CACHE) {
-            CACHE.put(settings, bitmap);
+            CACHE.put(key, bitmap);
         }
         return bitmap;
     }
 
-    private static Bitmap drawSample(ToolSettings raw) {
+    private static Bitmap drawSample(ToolSettings raw, boolean directionalCalligraphy) {
         // Scale overly large brushes down slightly so the S-curve silhouette remains readable.
         int capMax = Math.min(raw.maximum, 32);
         int capMin = Math.min(raw.minimum, capMax);
@@ -61,7 +75,8 @@ final class BrushPreview {
             doc.finish();
         }
 
-        DrawingStroke stroke = ToolStrokes.create(doc, settings, 0, wet, false, false, false, ink);
+        DrawingStroke stroke = ToolStrokes.create(doc, settings, 0, wet, false, false, false, ink,
+                directionalCalligraphy, 0f, 1f);
         int steps = 28;
         float startX = 18f, endX = WIDTH - 18f;
         float midY = HEIGHT / 2f;

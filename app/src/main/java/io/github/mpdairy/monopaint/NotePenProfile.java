@@ -219,11 +219,11 @@ final class NotePenProfile {
                         .size(maxPx).minimum(minPx).pressureResponse(35);
             }
             case CALLIGRAPHY_PEN: {
-                // Broad-nib flat pen: wide downstrokes, thin cross-strokes, pressure-sensitive.
-                int maxPx = Math.max(8, Math.round(tenths * 2.4f));
-                int minPx = Math.max(3, Math.round(maxPx * 0.45f));
-                return ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT)
-                        .size(maxPx).minimum(minPx).headThickness(14).pressureResponse(40);
+                // Directional calligraphy pen: thick downstrokes, medium upstrokes, thin cross-strokes + pressure.
+                int maxPx = Math.max(10, Math.round(tenths * 2.5f));
+                int minPx = Math.max(2, Math.round(maxPx * 0.12f));
+                return ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND)
+                        .size(maxPx).minimum(minPx).pressureResponse(40);
             }
             case MARKER: {
                 // Pressure-sensitive flat marker with squared start and end strokes.
@@ -233,5 +233,20 @@ final class NotePenProfile {
             default:
                 return ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND);
         }
+    }
+
+    /**
+     * Directional width multiplier for the Calligraphy Pen given stroke movement (dx, dy)
+     * and the upright screen's physical "down" unit vector (downX, downY) in page space.
+     * Downstrokes are heaviest (1.0), upstrokes are medium (0.55), and horizontal
+     * cross-strokes are thinnest (0.22), transitioning smoothly with dot^2.
+     */
+    static float calligraphyDirectionFactor(float dx, float dy, float downX, float downY) {
+        float len = (float) Math.hypot(dx, dy);
+        if (len < 1e-4f) return 0.55f;
+        float dot = (dx * downX + dy * downY) / len;
+        dot = Math.max(-1f, Math.min(1f, dot));
+        float sq = dot * dot;
+        return dot >= 0f ? 0.22f + 0.78f * sq : 0.22f + 0.33f * sq;
     }
 }

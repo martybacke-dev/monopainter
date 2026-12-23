@@ -107,7 +107,7 @@ final class BrushSelectionDialog {
         });
 
         ImageView preview = new ImageView(app);
-        preview.setImageBitmap(BrushPreview.render(entry.settings));
+        preview.setImageBitmap(BrushPreview.render(entry));
         preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
         preview.setBackground(Ui.outline(1, 0xffdddddd, app.dp(2)));
         preview.setContentDescription(entry.name + " stroke sample");

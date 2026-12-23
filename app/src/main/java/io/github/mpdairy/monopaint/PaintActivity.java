@@ -910,6 +910,13 @@ public final class PaintActivity extends Activity implements ControlHost {
             selectShade(entry.noteProfile.activeShade());
         }
     }
+    boolean isActiveCalligraphyPen() {
+        int active = brushSlots == null ? -1 : brushSlots.activeSlot();
+        if (active < 0) return false;
+        BrushCatalog.BrushEntry entry = brushEntryForSlot(active);
+        return entry != null && entry.noteProfile != null
+                && entry.noteProfile.kind == NotePenProfile.Kind.CALLIGRAPHY_PEN;
+    }
     void deleteCustomBrush(String brushId) {
         brushCatalog.delete(brushId);
         brushSlots.onBrushDeleted(brushId, BrushCatalog.ID_ROUND_BRUSH);

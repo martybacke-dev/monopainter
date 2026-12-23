@@ -667,8 +667,17 @@ final class DrawingPad extends View {
         cancelWetCallback();
         // With opaque paint the wet brush pen keeps the selected ink: each stroke starts dipped in it again.
         if (settings.holdsInk() && !paint.transparentPaint && !erasing) paint.brushInk.load(gray);
+        boolean calligraphy = app.isActiveCalligraphyPen();
+        float downX = 0f, downY = 1f;
+        if (calligraphy) {
+            float[] downVec = {0f, 1f};
+            viewToPage.mapVectors(downVec);
+            downX = downVec[0];
+            downY = downVec[1];
+        }
         stroke = ToolStrokes.create(document, settings, gray, wet, paint.transparentPaint && !fluid, erasing, app.prefs.smoothEdges(),
-                settings.tool.flowing ? (settings.holdsInk() ? paint.brushInk : null) : watercolor ? paint.brushLoad : null);
+                settings.tool.flowing ? (settings.holdsInk() ? paint.brushInk : null) : watercolor ? paint.brushLoad : null,
+                calligraphy, downX, downY);
         // Supernote encodes signed X degrees in ORIENTATION, Y in TILT.
         sampleEvent(event, index, -1);
         return true;

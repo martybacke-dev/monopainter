@@ -203,7 +203,7 @@ final class ToolSettingsPanel extends SidePanel {
             stepperRow.addView(minus, new LinearLayout.LayoutParams(app.dp(40), app.dp(40)));
 
             previewView = new ImageView(app);
-            previewView.setImageBitmap(BrushPreview.render(entry.settings));
+            previewView.setImageBitmap(BrushPreview.render(entry));
             previewView.setScaleType(ImageView.ScaleType.FIT_CENTER);
             previewView.setContentDescription(entry.name + " stroke sample");
             LinearLayout.LayoutParams prevParams = new LinearLayout.LayoutParams(0, app.dp(48), 1);

@@ -32,6 +32,31 @@ with each change; when cutting a release, turn that section into
 - **Live brush tooltips and previews**: Hover/hold tooltips on each brush slot
   now display the active brush's name and current settings, and **Brush
   Attributes** includes a live sample stroke preview.
+- **Six new curated brush families (30 built-in brushes)**: Added **Inking &
+  Pens** (Technical Fineliner, Monoline Ink, Manga G-Pen, Flex Dip Pen, Italic
+  Fountain Pen, Sumi Ink Brush), **Pencils & Dry Media** (2H Drafting, HB
+  Sketch, 4B Shading, 8B Soft Graphite, Vine Charcoal, Soft Chalk Pastel),
+  **Markers & Highlighters** (Chisel Marker, Round Alcohol Marker, Flat Felt
+  Marker, Wide Highlighter), **Paint & Bristle** (Flat Bristle, Dry Brush,
+  Opaque Gouache, Heavy Acrylic, Sumi-e Dry Bristle), **Watercolor & Washes**
+  (Wet Wash, Flat Wash, Bloom & Bleed, Clear Water Blender), and **Airbrush,
+  Stipple & Texture** (Fine Airbrush, Grain Shader, Fine Stipple, Ink Splatter,
+  Coarse Spray). Parameters were calibrated using CC0/ISC open-source brush
+  references (MyPaint, libmypaint, and Krita) plus physical nib and graphite
+  standards.
+- **Category-based Brush Browser**: The **Choose Brush** dialog now shows a
+  two-pane layout with **Favorites** and all brush categories (with counts) on
+  the left, and only the selected category's brushes and dithered previews on
+  the right for fast browsing on e-ink.
+- **New brush engine controls**: Added **Follow pen tilt** and **Nib angle**
+  (for fixed-angle italic/chisel nibs), **Bristles** (paper-aligned bristle
+  lanes), dry-media **Grain** (clumped charcoal/chalk texture), and airbrush
+  **Scatter** and **Spacing** (for grain shaders, stipple, spray, and
+  splatter).
+- **Automatic paint-mode switching (Settings toggle)**: Selecting a brush now
+  automatically switches to its natural paint mode (opaque, transparent glaze,
+  watercolor, or smooth edges). You can turn this off in **Settings →
+  Auto-switch paint mode for brushes**.
 
 ## 0.6.2
 

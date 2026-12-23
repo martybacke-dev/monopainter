@@ -45,6 +45,9 @@ final class PaintPreferences {
     /** Dry brush strokes anti-alias their edges, for cleaner exports. */
     boolean smoothEdges() { return flag("smooth_edges", false); }
     void setSmoothEdges(boolean value) { setFlag("smooth_edges", value); }
+    /** Selecting a brush applies its natural paint mode (opaque, transparent glaze, watercolor, smooth edges). */
+    boolean autoSwitchBrushMedium() { return flag("auto_switch_brush_medium", true); }
+    void setAutoSwitchBrushMedium(boolean value) { setFlag("auto_switch_brush_medium", value); }
     /** Default paper texture for new blank drawings; None by default. */
     PaperTexture.Config defaultPaperTexture() {
         String name = store.getString("paper_texture", PaperTexture.Type.NONE.name());

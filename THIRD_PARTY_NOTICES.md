@@ -19,3 +19,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+MonoPaint's curated brush families (Inking & Pens, Pencils & Dry Media,
+Markers & Highlighters, Paint & Bristle, Watercolor & Washes, and Airbrush,
+Stipple & Texture) derive reference parameter distributions from:
+
+- **MyPaint brushes** (`mypaint/mypaint-brushes`) — CC0 1.0 Universal (Public Domain)
+- **libmypaint brush parameter definitions** (`mypaint/libmypaint`, `brushsettings.json`) — ISC License
+- **Krita default brush taxonomy & David Revoy brushkits** — CC0 1.0 Universal (Public Domain)

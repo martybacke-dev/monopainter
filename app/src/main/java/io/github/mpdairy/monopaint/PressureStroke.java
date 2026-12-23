@@ -41,6 +41,7 @@ final class PressureStroke implements DrawingStroke {
     /** Directional calligraphy mode: downstrokes widest, upstrokes medium, cross-strokes thinnest. */
     private final boolean directionalCalligraphy;
     private final float downX, downY;
+    private final int bristleSeed;
     private float calligraphyFactor = 0.55f;
     private float previousX, previousY, previousRadius, previousAngle, previousPull, previousPressure;
     /** Which side of a crescent head leads the stroke: +1, -1, or 0 until the pen first moves. */
@@ -88,6 +89,7 @@ final class PressureStroke implements DrawingStroke {
                            boolean transparent, boolean canvasControls, boolean erasing, boolean smooth, BrushInk ink,
                            boolean directionalCalligraphy, float downX, float downY) {
         this.directionalCalligraphy = directionalCalligraphy && !erasing;
+        this.bristleSeed = 0x51a7b3d ^ (settings.head.ordinal() * 0x9e3779b9) ^ (settings.bristles * 0x45d9f3b);
         float downLen = (float) Math.hypot(downX, downY);
         this.downX = downLen > 1e-4f ? downX / downLen : 0f;
         this.downY = downLen > 1e-4f ? downY / downLen : 1f;
@@ -105,9 +107,9 @@ final class PressureStroke implements DrawingStroke {
         // Wet paint softens its own edges, and washes deposit whole dots.
         sweep = smooth && this.wet == null
                 && (this.settings.tool == ToolSettings.Tool.BRUSH || this.settings.tool == ToolSettings.Tool.ERASER);
-        // Running-out paint changes with every dab, so dabs cannot be unioned. Wet paint takes
+        // Running-out paint and bristle lanes change per dab, so dabs cannot be unioned. Wet paint takes
         // each pixel once per stroke, and flowing paint is told how often to rub it again.
-        batchFlat=load==null && settings.head==ToolSettings.Head.FLAT && (this.wet==null || !this.settings.tool.water);
+        batchFlat=load==null && settings.bristles==0 && settings.head==ToolSettings.Head.FLAT && (this.wet==null || !this.settings.tool.water);
         side = (int)Math.ceil(BrushStamp.extent(settings, maximum / 2f) * 2) + 4 + (batchFlat||sweep?66:0);
         mask = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
         pixels = new int[side * side]; canvas = new Canvas(mask);
@@ -228,7 +230,7 @@ final class PressureStroke implements DrawingStroke {
             if(sweep)canvas.drawPath(outline,paint);
             int cropX=Math.max(0,(int)Math.floor(l)-1),cropY=Math.max(0,(int)Math.floor(t)-1);
             int w=Math.min(side,(int)Math.ceil(r)+1)-cropX,h=Math.min(side,(int)Math.ceil(bottom)+1)-cropY;
-            if(w>0 && h>0)applyMask(left+cropX,top+cropY,cropX,cropY,w,h,1,hits,pressure);
+            if(w>0 && h>0)applyMask(left+cropX,top+cropY,cropX,cropY,w,h,1,hits,pressure,radius,previousAngle+turn*b);
         }
     }
     private void dab(float x, float y, float radius, float angle, float pull, float pressure) {
@@ -252,7 +254,7 @@ final class PressureStroke implements DrawingStroke {
             if(w<=0||h<=0)return;
             left+=cropX;top+=cropY;
         }
-        applyMask(left,top,cropX,cropY,w,h,pull,null,pressure);
+        applyMask(left,top,cropX,cropY,w,h,pull,null,pressure,radius,angle);
     }
     /** @param hits null, or the buffer for a run drawn with {@link #hitPaint}, whose alpha counts stamps */
     /** Opaque paint makes a wet brush pen's water carry its shade, covering what it lands on: the ink it holds, or else the selected one. -1 for clear water. */
@@ -260,11 +262,15 @@ final class PressureStroke implements DrawingStroke {
         if (transparent || !settings.tool.flowing) return -1;
         return ink == null ? gray : Math.round(255 * (1 - ink.fullness()));
     }
-    private void applyMask(int left,int top,int cropX,int cropY,int w,int h,float pull,byte[] hits,float pressure) {
+    private void applyMask(int left,int top,int cropX,int cropY,int w,int h,float pull,byte[] hits,float pressure,float radius,float angle) {
         mask.getPixels(pixels, 0, w, cropX, cropY, w, h);
         if (hits != null) for (int i = 0; i < w * h; i++) {
             hits[i] = (byte)(pixels[i] >>> 24);
             if (pixels[i] != 0) pixels[i] = 0xFF000000;
+        }
+        if (settings.bristles > 0 && !erasing && !settings.tool.water) {
+            BristleTexture.apply(pixels, w, left, top, w, h, radius, angle, settings.bristles / 100f, bristleSeed);
+            if (hits != null) for (int i = 0; i < w * h; i++) if (pixels[i] == 0) hits[i] = 0;
         }
         PaperTexture.Config texture = document.isMaskingTarget() ? PaperTexture.Config.NONE : document.paperTexture();
         if (texture.isActive()) {

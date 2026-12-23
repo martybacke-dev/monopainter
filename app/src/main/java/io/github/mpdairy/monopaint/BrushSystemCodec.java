@@ -16,6 +16,7 @@ final class BrushSystemCodec {
     private static final int MAGIC_V1 = 0x4d504201;
     private static final int MAGIC_V2 = 0x4d504202;
     private static final int MAGIC_V3 = 0x4d504203;
+    private static final int MAGIC_V4 = 0x4d504204;
     private static final int MAX_BYTES = 200_000;
 
     private BrushSystemCodec() { }
@@ -23,7 +24,7 @@ final class BrushSystemCodec {
     static byte[] encode(BrushCatalog catalog, BrushSlots slots) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
-        out.writeInt(MAGIC_V3);
+        out.writeInt(MAGIC_V4);
         out.writeInt(ToolLibrary.FORMAT);
 
         List<BrushCatalog.BrushEntry> all = catalog.entries();
@@ -53,6 +54,9 @@ final class BrushSystemCodec {
             out.writeByte(entry.iconKind.ordinal());
             out.writeBoolean(entry.monoline);
             writeNoteProfile(out, entry.noteProfile);
+            out.writeByte(entry.defaultMedium.ordinal());
+            out.writeBoolean(entry.smoothEdges);
+            out.writeBoolean(entry.directionalCalligraphy);
         }
 
         out.writeInt(slots.visibleCount());
@@ -78,7 +82,7 @@ final class BrushSystemCodec {
         try {
             DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes));
             int magic = in.readInt();
-            if (magic != MAGIC_V1 && magic != MAGIC_V2 && magic != MAGIC_V3) {
+            if (magic != MAGIC_V1 && magic != MAGIC_V2 && magic != MAGIC_V3 && magic != MAGIC_V4) {
                 throw new IOException("Unknown brush system format");
             }
             int settingsVersion = in.readInt();
@@ -88,7 +92,7 @@ final class BrushSystemCodec {
 
             BrushCatalog catalog = new BrushCatalog();
             int builtinCount = in.readInt();
-            if (builtinCount < 0 || builtinCount > 100) throw new IOException("Invalid built-in brush count");
+            if (builtinCount < 0 || builtinCount > 256) throw new IOException("Invalid built-in brush count");
             for (int i = 0; i < builtinCount; i++) {
                 String id = in.readUTF();
                 boolean favorite = in.readBoolean();
@@ -127,8 +131,20 @@ final class BrushSystemCodec {
                     monoline = in.readBoolean();
                 }
                 NotePenProfile profile = magic >= MAGIC_V3 ? readNoteProfile(in) : null;
+                BrushCatalog.MediumMode defaultMedium = BrushCatalog.MediumMode.NONE;
+                boolean smoothEdges = false;
+                boolean directionalCalligraphy = profile != null && profile.kind == NotePenProfile.Kind.CALLIGRAPHY_PEN;
+                if (magic >= MAGIC_V4) {
+                    int mOrd = in.readUnsignedByte();
+                    BrushCatalog.MediumMode[] modes = BrushCatalog.MediumMode.values();
+                    if (mOrd >= modes.length) throw new IOException("Unknown brush medium mode");
+                    defaultMedium = modes[mOrd];
+                    smoothEdges = in.readBoolean();
+                    directionalCalligraphy = in.readBoolean();
+                }
                 if (profile != null) current = profile.toToolSettings();
-                catalog.addCustom(id, name, category, favorite, defaults, current, iconKind, monoline, profile);
+                catalog.addCustom(id, name, category, favorite, defaults, current, iconKind, monoline, profile,
+                        defaultMedium, smoothEdges, directionalCalligraphy);
             }
 
             int visibleCount = in.readInt();

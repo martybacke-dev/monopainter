@@ -856,7 +856,9 @@ public final class PaintActivity extends Activity implements ControlHost {
         pad.finishStroke();
         brushSlots.selectSlot(slotIndex);
         syncActiveBrushToLibrary();
-        applyNotePenShade(brushEntryForSlot(slotIndex));
+        BrushCatalog.BrushEntry entry = brushEntryForSlot(slotIndex);
+        applyBrushMedium(entry);
+        applyNotePenShade(entry);
         toolbar.refreshToolSelection();
         saveToolState();
     }
@@ -865,7 +867,9 @@ public final class PaintActivity extends Activity implements ControlHost {
         pad.finishStroke();
         brushSlots.selectSubBrush(slotIndex, entryIndex);
         syncActiveBrushToLibrary();
-        applyNotePenShade(brushEntryForSlot(slotIndex));
+        BrushCatalog.BrushEntry entry = brushEntryForSlot(slotIndex);
+        applyBrushMedium(entry);
+        applyNotePenShade(entry);
         toolbar.refreshToolSelection();
         saveToolState();
     }
@@ -901,9 +905,27 @@ public final class PaintActivity extends Activity implements ControlHost {
         }
         brushSlots.selectSlot(slotIndex);
         syncActiveBrushToLibrary();
-        applyNotePenShade(brushEntryForSlot(slotIndex));
+        BrushCatalog.BrushEntry entry = brushEntryForSlot(slotIndex);
+        applyBrushMedium(entry);
+        applyNotePenShade(entry);
         toolbar.refreshToolSelection();
         saveToolState();
+    }
+    void applyBrushMedium(BrushCatalog.BrushEntry entry) {
+        if (!prefs.autoSwitchBrushMedium() || entry == null || entry.defaultMedium == BrushCatalog.MediumMode.NONE) return;
+        boolean wantTransparent;
+        boolean wantWatercolor;
+        switch (entry.defaultMedium) {
+            case OPAQUE: wantTransparent = false; wantWatercolor = false; break;
+            case TRANSPARENT: wantTransparent = true; wantWatercolor = false; break;
+            case WATERCOLOR: wantTransparent = true; wantWatercolor = true; break;
+            default: return;
+        }
+        if (paint.transparentPaint != wantTransparent || paint.watercolor != wantWatercolor) {
+            paint.transparentPaint = wantTransparent;
+            paint.watercolor = wantWatercolor;
+            refreshPaintModes();
+        }
     }
     void applyNotePenShade(BrushCatalog.BrushEntry entry) {
         if (entry != null && entry.noteProfile != null) {
@@ -914,8 +936,15 @@ public final class PaintActivity extends Activity implements ControlHost {
         int active = brushSlots == null ? -1 : brushSlots.activeSlot();
         if (active < 0) return false;
         BrushCatalog.BrushEntry entry = brushEntryForSlot(active);
-        return entry != null && entry.noteProfile != null
-                && entry.noteProfile.kind == NotePenProfile.Kind.CALLIGRAPHY_PEN;
+        return entry != null && (entry.directionalCalligraphy
+                || (entry.noteProfile != null && entry.noteProfile.kind == NotePenProfile.Kind.CALLIGRAPHY_PEN));
+    }
+    boolean isActiveSmoothBrush() {
+        if (!prefs.autoSwitchBrushMedium()) return false;
+        int active = brushSlots == null ? -1 : brushSlots.activeSlot();
+        if (active < 0) return false;
+        BrushCatalog.BrushEntry entry = brushEntryForSlot(active);
+        return entry != null && entry.smoothEdges;
     }
     void deleteCustomBrush(String brushId) {
         brushCatalog.delete(brushId);

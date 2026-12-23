@@ -11,19 +11,32 @@ public final class BrushSystemChecks {
         testSlotsAndSubBrushes();
         testSlotCountResizePreservesHiddenSlots();
         testDeleteFallback();
+        testNewEngineExtensionsAndFixedAngle();
         testCodecRoundTripAndCorruption();
         System.out.println("Brush system checks passed");
     }
 
     private static void testCatalogDefaultsAndFavorites() {
         BrushCatalog catalog = new BrushCatalog();
-        check(catalog.entries().size() == 12, "Should seed 12 built-in brushes (8 Legacy + 4 Supernote Note)");
-        check(catalog.categories().size() == 2
-                        && catalog.categories().get(0).equals(BrushCatalog.CATEGORY_LEGACY)
-                        && catalog.categories().get(1).equals(BrushCatalog.CATEGORY_SUPERNOTE_NOTE),
-                "Built-ins should be in Legacy and Supernote Note categories");
-        check(catalog.inCategory(BrushCatalog.CATEGORY_LEGACY).size() == 8, "Legacy category should have 8 brushes");
+        check(catalog.entries().size() == 42, "Should seed 42 built-in brushes (30 curated + 4 Note + 8 Legacy), got " + catalog.entries().size());
+        check(catalog.categories().size() == 8
+                        && catalog.categories().get(0).equals(BrushCatalog.CATEGORY_INKING)
+                        && catalog.categories().get(1).equals(BrushCatalog.CATEGORY_DRY_MEDIA)
+                        && catalog.categories().get(2).equals(BrushCatalog.CATEGORY_MARKERS)
+                        && catalog.categories().get(3).equals(BrushCatalog.CATEGORY_PAINT)
+                        && catalog.categories().get(4).equals(BrushCatalog.CATEGORY_WATERCOLOR)
+                        && catalog.categories().get(5).equals(BrushCatalog.CATEGORY_TEXTURE)
+                        && catalog.categories().get(6).equals(BrushCatalog.CATEGORY_SUPERNOTE_NOTE)
+                        && catalog.categories().get(7).equals(BrushCatalog.CATEGORY_LEGACY),
+                "Built-ins should be ordered across all 8 categories");
+        check(catalog.inCategory(BrushCatalog.CATEGORY_INKING).size() == 6, "Inking & Pens should have 6 brushes");
+        check(catalog.inCategory(BrushCatalog.CATEGORY_DRY_MEDIA).size() == 6, "Pencils & Dry Media should have 6 brushes");
+        check(catalog.inCategory(BrushCatalog.CATEGORY_MARKERS).size() == 4, "Markers & Highlighters should have 4 brushes");
+        check(catalog.inCategory(BrushCatalog.CATEGORY_PAINT).size() == 5, "Paint & Bristle should have 5 brushes");
+        check(catalog.inCategory(BrushCatalog.CATEGORY_WATERCOLOR).size() == 4, "Watercolor & Washes should have 4 brushes");
+        check(catalog.inCategory(BrushCatalog.CATEGORY_TEXTURE).size() == 5, "Airbrush, Stipple & Texture should have 5 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_SUPERNOTE_NOTE).size() == 4, "Supernote Note category should have 4 brushes");
+        check(catalog.inCategory(BrushCatalog.CATEGORY_LEGACY).size() == 8, "Legacy category should have 8 brushes");
         check(catalog.favorites().isEmpty(), "No favorites initially");
 
         BrushCatalog.BrushEntry needle = catalog.require(BrushCatalog.ID_NOTE_NEEDLE_PEN);
@@ -181,11 +194,78 @@ public final class BrushSystemChecks {
         check(slots.activeBrushId(0).equals(BrushCatalog.ID_ROUND_BRUSH), "Deleted sub-brush replaced in slot 0");
     }
 
+    private static void testNewEngineExtensionsAndFixedAngle() {
+        // Fixed nib angles must survive automaticHead().
+        ToolSettings italic = ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT)
+                .size(28).minimum(6).headThickness(15).tilt(false).angle(40).automaticHead();
+        check(!italic.tilt && italic.angle == 40 && italic.headThickness == 15,
+                "Fixed nib angle must survive automaticHead()");
+
+        // Grain differentiation in ToneDabs.pencil.
+        ToneDocument fineDoc = new ToneDocument(80, 40);
+        ToneDocument coarseDoc = new ToneDocument(80, 40);
+        fineDoc.begin();
+        ToneDabs.pencil(fineDoc, 40, 20, 32, 32, 0f, 0.7f, 0, 20, 0, false);
+        fineDoc.finish();
+        coarseDoc.begin();
+        ToneDabs.pencil(coarseDoc, 40, 20, 32, 32, 0f, 0.7f, 0, 20, 80, false);
+        coarseDoc.finish();
+        int diff = 0;
+        for (int y = 0; y < 40; y++) {
+            for (int x = 0; x < 80; x++) {
+                if (fineDoc.compositeTone(x, y) != coarseDoc.compositeTone(x, y)) diff++;
+            }
+        }
+        check(diff > 100, "Dry-media grain must produce distinct texture (diff=" + diff + ")");
+
+        // Scatter & spacing spread in ToolStroke for Airbrush.
+        ToolSettings smoothAir = ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(16).minimum(10).scatter(0).spacing(0);
+        ToolSettings splatterAir = ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(16).minimum(10).scatter(90).spacing(75);
+        ToneDocument smoothDoc = new ToneDocument(160, 120);
+        ToneDocument splatDoc = new ToneDocument(160, 120);
+        ToolStroke s1 = new ToolStroke(smoothDoc, smoothAir, 0, false);
+        ToolStroke s2 = new ToolStroke(splatDoc, splatterAir, 0, false);
+        for (int i = 0; i <= 10; i++) {
+            s1.sample(20 + i * 12, 60, 0.35f, 0, 0);
+            s2.sample(20 + i * 12, 60, 0.35f, 0, 0);
+        }
+        s1.finish();
+        s2.finish();
+        int smoothSpread = verticalSpread(smoothDoc);
+        int splatSpread = verticalSpread(splatDoc);
+        check(splatSpread > smoothSpread, "Scattered airbrush should spread wider than smooth (" + splatSpread + " vs " + smoothSpread + ")");
+
+        // Copy preserves medium mode, smoothEdges, and directionalCalligraphy.
+        BrushCatalog catalog = new BrushCatalog();
+        BrushCatalog.BrushEntry dipCopy = catalog.copy(BrushCatalog.ID_INK_DIP, "My Dip");
+        check(dipCopy.defaultMedium == BrushCatalog.MediumMode.OPAQUE && dipCopy.smoothEdges && dipCopy.directionalCalligraphy,
+                "Copy should preserve opaque medium, smooth edges, and directional calligraphy");
+        BrushCatalog.BrushEntry markerCopy = catalog.copy(BrushCatalog.ID_MARKER_CHISEL, "My Chisel");
+        check(markerCopy.defaultMedium == BrushCatalog.MediumMode.TRANSPARENT && !markerCopy.settings.tilt && markerCopy.settings.angle == 35,
+                "Copy should preserve transparent glaze and fixed chisel angle");
+    }
+
+    private static int verticalSpread(ToneDocument doc) {
+        int minY = doc.height, maxY = -1;
+        for (int y = 0; y < doc.height; y++) {
+            for (int x = 0; x < doc.width; x++) {
+                if (doc.compositeTone(x, y) < 255) {
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+        return maxY < minY ? 0 : (maxY - minY);
+    }
+
     private static void testCodecRoundTripAndCorruption() throws Exception {
         BrushCatalog catalog = new BrushCatalog();
         catalog.setFavorite(BrushCatalog.ID_FILBERT_BRUSH, true);
         catalog.edit(BrushCatalog.ID_ROUND_BRUSH, catalog.require(BrushCatalog.ID_ROUND_BRUSH).settings.size(19));
         BrushCatalog.BrushEntry custom = catalog.copy(BrushCatalog.ID_PENCIL, "2H Sketch");
+        BrushCatalog.BrushEntry customCharcoal = catalog.copy(BrushCatalog.ID_DRY_CHARCOAL, "My Charcoal");
+        BrushCatalog.BrushEntry customChisel = catalog.copy(BrushCatalog.ID_MARKER_CHISEL, "My Chisel");
+        BrushCatalog.BrushEntry customDip = catalog.copy(BrushCatalog.ID_INK_DIP, "My Dip");
         BrushCatalog.BrushEntry needle = catalog.require(BrushCatalog.ID_NOTE_NEEDLE_PEN);
         needle.noteProfile.selectPreset(0);
         needle.noteProfile.stepWidth(1); // 0.1 -> 0.2
@@ -204,6 +284,13 @@ public final class BrushSystemChecks {
         check(decoded.catalog.require(BrushCatalog.ID_FILBERT_BRUSH).favorite, "Favorite preserved");
         check(decoded.catalog.require(BrushCatalog.ID_ROUND_BRUSH).settings.maximum == 19, "Built-in tweak preserved");
         check(decoded.catalog.byId(custom.id) != null, "Custom brush preserved");
+        check(decoded.catalog.require(customCharcoal.id).settings.grain == 70, "Codec v4 preserves grain");
+        BrushCatalog.BrushEntry decChisel = decoded.catalog.require(customChisel.id);
+        check(decChisel.defaultMedium == BrushCatalog.MediumMode.TRANSPARENT && !decChisel.settings.tilt && decChisel.settings.angle == 35,
+                "Codec v4 preserves medium mode and fixed nib angle");
+        BrushCatalog.BrushEntry decDip = decoded.catalog.require(customDip.id);
+        check(decDip.smoothEdges && decDip.directionalCalligraphy,
+                "Codec v4 preserves smoothEdges and directionalCalligraphy");
         BrushCatalog.BrushEntry decodedNeedle = decoded.catalog.require(BrushCatalog.ID_NOTE_NEEDLE_PEN);
         check(decodedNeedle.noteProfile.activeIndex() == 0
                         && decodedNeedle.noteProfile.activeWidthTenths() == 2

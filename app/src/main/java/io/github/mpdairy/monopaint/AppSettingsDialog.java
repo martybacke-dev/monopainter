@@ -73,6 +73,13 @@ final class AppSettingsDialog {
         smooth.setOnCheckedChangeListener((button, checked) -> prefs.setSmoothEdges(checked));
         Tooltips.set(smooth, "settings.smooth_edges");
         content.addView(smooth);
+        CheckBox autoMedium = new CheckBox(app);
+        autoMedium.setText("Auto-switch paint mode for brushes (opaque, transparent, watercolor)");
+        autoMedium.setContentDescription("Auto-switch paint mode for brushes");
+        autoMedium.setChecked(prefs.autoSwitchBrushMedium());
+        autoMedium.setOnCheckedChangeListener((button, checked) -> prefs.setAutoSwitchBrushMedium(checked));
+        Tooltips.set(autoMedium, "settings.auto_brush_medium");
+        content.addView(autoMedium);
         if (Device.supernote()) screenDrawing();
         CheckBox simulate = new CheckBox(app);
         if (app.canSimulate()) {

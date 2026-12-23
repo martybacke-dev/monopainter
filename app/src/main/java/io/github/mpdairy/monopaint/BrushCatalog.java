@@ -13,14 +13,61 @@ import java.util.UUID;
  * and migration logic without Android.
  */
 final class BrushCatalog {
-    static final String CATEGORY_LEGACY = "Legacy";
+    static final String CATEGORY_INKING = "Inking & Pens";
+    static final String CATEGORY_DRY_MEDIA = "Pencils & Dry Media";
+    static final String CATEGORY_MARKERS = "Markers & Highlighters";
+    static final String CATEGORY_PAINT = "Paint & Bristle";
+    static final String CATEGORY_WATERCOLOR = "Watercolor & Washes";
+    static final String CATEGORY_TEXTURE = "Airbrush, Stipple & Texture";
     static final String CATEGORY_SUPERNOTE_NOTE = "Supernote Note";
+    static final String CATEGORY_LEGACY = "Legacy";
     static final String CATEGORY_CUSTOM = "Custom";
     static final int MAX_CUSTOM_BRUSHES = 200;
 
     enum IconKind {
         DEFAULT, NEEDLE_PEN, INK_PEN, CALLIGRAPHY_PEN, MARKER
     }
+
+    /** Optional default canvas paint mode applied when selecting a brush. */
+    enum MediumMode {
+        NONE, OPAQUE, TRANSPARENT, WATERCOLOR
+    }
+
+    static final String ID_INK_TECHNICAL = "builtin:ink_technical";
+    static final String ID_INK_MONOLINE = "builtin:ink_monoline";
+    static final String ID_INK_GPEN = "builtin:ink_gpen";
+    static final String ID_INK_DIP = "builtin:ink_dip";
+    static final String ID_INK_ITALIC = "builtin:ink_italic";
+    static final String ID_INK_BRUSH = "builtin:ink_brush";
+
+    static final String ID_DRY_2H = "builtin:dry_2h";
+    static final String ID_DRY_HB = "builtin:dry_hb";
+    static final String ID_DRY_4B = "builtin:dry_4b";
+    static final String ID_DRY_8B = "builtin:dry_8b";
+    static final String ID_DRY_CHARCOAL = "builtin:dry_charcoal";
+    static final String ID_DRY_PASTEL = "builtin:dry_pastel";
+
+    static final String ID_MARKER_CHISEL = "builtin:marker_chisel";
+    static final String ID_MARKER_ALCOHOL = "builtin:marker_alcohol";
+    static final String ID_MARKER_FELT = "builtin:marker_felt";
+    static final String ID_MARKER_HIGHLIGHTER = "builtin:marker_highlighter";
+
+    static final String ID_PAINT_FLAT_BRISTLE = "builtin:paint_flat_bristle";
+    static final String ID_PAINT_DRY_BRUSH = "builtin:paint_dry_brush";
+    static final String ID_PAINT_GOUACHE = "builtin:paint_gouache";
+    static final String ID_PAINT_ACRYLIC = "builtin:paint_acrylic";
+    static final String ID_PAINT_SUMIE = "builtin:paint_sumie";
+
+    static final String ID_WC_WET_WASH = "builtin:wc_wet_wash";
+    static final String ID_WC_FLAT_WASH = "builtin:wc_flat_wash";
+    static final String ID_WC_BLOOM = "builtin:wc_bloom";
+    static final String ID_WC_BLENDER = "builtin:wc_blender";
+
+    static final String ID_TEX_FINE_AIRBRUSH = "builtin:tex_fine_airbrush";
+    static final String ID_TEX_GRAIN_SHADER = "builtin:tex_grain_shader";
+    static final String ID_TEX_STIPPLE = "builtin:tex_stipple";
+    static final String ID_TEX_SPLATTER = "builtin:tex_splatter";
+    static final String ID_TEX_SPRAY = "builtin:tex_spray";
 
     static final String ID_ROUND_BRUSH = "builtin:round_brush";
     static final String ID_FLAT_BRUSH = "builtin:flat_brush";
@@ -39,6 +86,144 @@ final class BrushCatalog {
     private final LinkedHashMap<String, BrushEntry> entries = new LinkedHashMap<>();
 
     BrushCatalog() {
+        // 1. Inking & Pens (6) — derived from MyPaint pen/pointy_ink/slow_ink & ISO nib widths.
+        addBuiltin(ID_INK_TECHNICAL, "Technical Fineliner", CATEGORY_INKING,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND).size(4).minimum(4),
+                IconKind.NEEDLE_PEN, true, MediumMode.OPAQUE, true, false);
+        addBuiltin(ID_INK_MONOLINE, "Monoline Ink", CATEGORY_INKING,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND).size(10).minimum(10),
+                IconKind.NEEDLE_PEN, true, MediumMode.OPAQUE, true, false);
+        addBuiltin(ID_INK_GPEN, "Manga G-Pen", CATEGORY_INKING,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND).size(16).minimum(1).pressureResponse(60),
+                IconKind.INK_PEN, false, MediumMode.OPAQUE, true, false);
+        addBuiltin(ID_INK_DIP, "Flex Dip Pen", CATEGORY_INKING,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND).size(26).minimum(1).pressureResponse(45),
+                IconKind.CALLIGRAPHY_PEN, false, MediumMode.OPAQUE, true, true);
+        addBuiltin(ID_INK_ITALIC, "Italic Fountain Pen", CATEGORY_INKING,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT).size(28).minimum(6)
+                        .headThickness(15).tilt(false).angle(40).pressureResponse(40),
+                IconKind.CALLIGRAPHY_PEN, false, MediumMode.OPAQUE, true, false);
+        addBuiltin(ID_INK_BRUSH, "Sumi Ink Brush", CATEGORY_INKING,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND).size(44).minimum(2).pressureResponse(35),
+                IconKind.INK_PEN, false, MediumMode.OPAQUE, true, false);
+
+        // 2. Pencils & Dry Media (6) — derived from MyPaint 4H/2B/8B/charcoal/chalk/pastel.
+        addBuiltin(ID_DRY_2H, "2H Drafting Pencil", CATEGORY_DRY_MEDIA,
+                ToolSettings.defaults(ToolSettings.Tool.PENCIL).size(18).minimum(1).options(2, true, true)
+                        .hardness(82).grain(0),
+                IconKind.DEFAULT, false, MediumMode.NONE, false, false);
+        addBuiltin(ID_DRY_HB, "HB Sketch Pencil", CATEGORY_DRY_MEDIA,
+                ToolSettings.defaults(ToolSettings.Tool.PENCIL).size(32).minimum(1).options(3, true, true)
+                        .hardness(55).grain(5),
+                IconKind.DEFAULT, false, MediumMode.NONE, false, false);
+        addBuiltin(ID_DRY_4B, "4B Shading Pencil", CATEGORY_DRY_MEDIA,
+                ToolSettings.defaults(ToolSettings.Tool.PENCIL).size(58).minimum(2).options(5, true, true)
+                        .hardness(28).grain(15),
+                IconKind.DEFAULT, false, MediumMode.NONE, false, false);
+        addBuiltin(ID_DRY_8B, "8B Soft Graphite", CATEGORY_DRY_MEDIA,
+                ToolSettings.defaults(ToolSettings.Tool.PENCIL).size(78).minimum(3).options(7, true, true)
+                        .hardness(10).grain(25),
+                IconKind.DEFAULT, false, MediumMode.NONE, false, false);
+        addBuiltin(ID_DRY_CHARCOAL, "Vine Charcoal", CATEGORY_DRY_MEDIA,
+                ToolSettings.defaults(ToolSettings.Tool.PENCIL).size(96).minimum(6).options(12, true, true)
+                        .hardness(12).grain(70),
+                IconKind.DEFAULT, false, MediumMode.NONE, false, false);
+        addBuiltin(ID_DRY_PASTEL, "Soft Chalk Pastel", CATEGORY_DRY_MEDIA,
+                ToolSettings.defaults(ToolSettings.Tool.PENCIL).size(112).minimum(10).options(18, true, true)
+                        .hardness(22).grain(92),
+                IconKind.DEFAULT, false, MediumMode.NONE, false, false);
+
+        // 3. Markers & Highlighters (4) — derived from MyPaint marker_fat/Marker/marker-01.
+        addBuiltin(ID_MARKER_CHISEL, "Chisel Marker", CATEGORY_MARKERS,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT).size(54).minimum(18)
+                        .headThickness(20).tilt(false).angle(35).pressureResponse(30),
+                IconKind.MARKER, false, MediumMode.TRANSPARENT, false, false);
+        addBuiltin(ID_MARKER_ALCOHOL, "Round Alcohol Marker", CATEGORY_MARKERS,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND).size(44).minimum(16)
+                        .pressureResponse(25),
+                IconKind.MARKER, false, MediumMode.TRANSPARENT, false, false);
+        addBuiltin(ID_MARKER_FELT, "Flat Felt Marker", CATEGORY_MARKERS,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT).size(38).minimum(14)
+                        .headThickness(18).tilt(true).pressureResponse(35),
+                IconKind.MARKER, false, MediumMode.TRANSPARENT, false, false);
+        addBuiltin(ID_MARKER_HIGHLIGHTER, "Wide Highlighter", CATEGORY_MARKERS,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT).size(48).minimum(48)
+                        .headThickness(20).tilt(false).angle(0),
+                IconKind.MARKER, true, MediumMode.TRANSPARENT, false, false);
+
+        // 4. Paint & Bristle (5) — derived from MyPaint acrylic/oil/dry_brush.
+        addBuiltin(ID_PAINT_FLAT_BRISTLE, "Flat Bristle", CATEGORY_PAINT,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT).size(72).minimum(20)
+                        .headThickness(16).bristles(55).tilt(true),
+                IconKind.DEFAULT, false, MediumMode.OPAQUE, false, false);
+        addBuiltin(ID_PAINT_DRY_BRUSH, "Dry Brush", CATEGORY_PAINT,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT).size(68).minimum(18)
+                        .headThickness(14).bristles(78).oilPaint(true).paintLoad(32).tilt(true),
+                IconKind.DEFAULT, false, MediumMode.OPAQUE, false, false);
+        addBuiltin(ID_PAINT_GOUACHE, "Opaque Gouache", CATEGORY_PAINT,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FILBERT).size(64).minimum(16)
+                        .bristles(22).tilt(true).pressureResponse(40),
+                IconKind.DEFAULT, false, MediumMode.OPAQUE, false, false);
+        addBuiltin(ID_PAINT_ACRYLIC, "Heavy Acrylic", CATEGORY_PAINT,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FILBERT).size(88).minimum(24)
+                        .bristles(40).oilPaint(true).paintLoad(48).tilt(true),
+                IconKind.DEFAULT, false, MediumMode.OPAQUE, false, false);
+        addBuiltin(ID_PAINT_SUMIE, "Sumi-e Dry Bristle", CATEGORY_PAINT,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND).size(56).minimum(6)
+                        .bristles(68).oilPaint(true).paintLoad(36).pressureResponse(35),
+                IconKind.DEFAULT, false, MediumMode.OPAQUE, false, false);
+
+        // 5. Watercolor & Washes (4) — leveraging MonoPaint's native WetWatercolor engine.
+        addBuiltin(ID_WC_WET_WASH, "Wet Wash", CATEGORY_WATERCOLOR,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND).size(84).minimum(18)
+                        .pressureResponse(35),
+                IconKind.DEFAULT, false, MediumMode.WATERCOLOR, false, false);
+        addBuiltin(ID_WC_FLAT_WASH, "Flat Wash", CATEGORY_WATERCOLOR,
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT).size(128).minimum(36)
+                        .headThickness(18).tilt(true),
+                IconKind.DEFAULT, false, MediumMode.WATERCOLOR, false, false);
+        addBuiltin(ID_WC_BLOOM, "Bloom & Bleed", CATEGORY_WATERCOLOR,
+                ToolSettings.defaults(ToolSettings.Tool.WET_BRUSH_PEN).size(64).minimum(12)
+                        .strength(75).coverage(40),
+                IconKind.DEFAULT, false, MediumMode.WATERCOLOR, false, false);
+        addBuiltin(ID_WC_BLENDER, "Clear Water Blender", CATEGORY_WATERCOLOR,
+                ToolSettings.defaults(ToolSettings.Tool.WET_BRUSH_PEN).size(68).minimum(14)
+                        .clearWater(true).strength(70),
+                IconKind.DEFAULT, false, MediumMode.WATERCOLOR, false, false);
+
+        // 6. Airbrush, Stipple & Texture (5) — derived from MyPaint airbrush/spray/splatter.
+        addBuiltin(ID_TEX_FINE_AIRBRUSH, "Fine Airbrush", CATEGORY_TEXTURE,
+                ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(44).minimum(10)
+                        .softness(85).strength(14).scatter(0).spacing(0),
+                IconKind.DEFAULT, false, MediumMode.NONE, false, false);
+        addBuiltin(ID_TEX_GRAIN_SHADER, "Grain Shader", CATEGORY_TEXTURE,
+                ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(76).minimum(20)
+                        .softness(65).strength(28).scatter(45).spacing(22),
+                IconKind.DEFAULT, false, MediumMode.NONE, false, false);
+        addBuiltin(ID_TEX_STIPPLE, "Fine Stipple", CATEGORY_TEXTURE,
+                ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(14).minimum(4)
+                        .softness(10).strength(85).scatter(55).spacing(65),
+                IconKind.DEFAULT, false, MediumMode.NONE, false, false);
+        addBuiltin(ID_TEX_SPLATTER, "Ink Splatter", CATEGORY_TEXTURE,
+                ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(28).minimum(6)
+                        .softness(8).strength(90).scatter(90).spacing(80),
+                IconKind.DEFAULT, false, MediumMode.NONE, false, false);
+        addBuiltin(ID_TEX_SPRAY, "Coarse Spray", CATEGORY_TEXTURE,
+                ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(56).minimum(14)
+                        .softness(35).strength(55).scatter(75).spacing(45),
+                IconKind.DEFAULT, false, MediumMode.NONE, false, false);
+
+        // 7. Supernote Note (4) — unchanged.
+        addNoteBuiltin(ID_NOTE_NEEDLE_PEN, "Needle-point Pen",
+                NotePenProfile.defaults(NotePenProfile.Kind.NEEDLE_POINT), IconKind.NEEDLE_PEN, true);
+        addNoteBuiltin(ID_NOTE_INK_PEN, "Ink Pen",
+                NotePenProfile.defaults(NotePenProfile.Kind.INK_PEN), IconKind.INK_PEN, false);
+        addNoteBuiltin(ID_NOTE_CALLIGRAPHY_PEN, "Calligraphy Pen",
+                NotePenProfile.defaults(NotePenProfile.Kind.CALLIGRAPHY_PEN), IconKind.CALLIGRAPHY_PEN, false);
+        addNoteBuiltin(ID_NOTE_MARKER, "Marker",
+                NotePenProfile.defaults(NotePenProfile.Kind.MARKER), IconKind.MARKER, false);
+
+        // 8. Legacy (8) — unchanged.
         addBuiltin(ID_ROUND_BRUSH, "Round Brush", CATEGORY_LEGACY,
                 ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND));
         addBuiltin(ID_FLAT_BRUSH, "Flat Brush", CATEGORY_LEGACY,
@@ -55,31 +240,25 @@ final class BrushCatalog {
                 ToolSettings.defaults(ToolSettings.Tool.PENCIL));
         addBuiltin(ID_AIRBRUSH, "Soft Airbrush", CATEGORY_LEGACY,
                 ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH));
-
-        addNoteBuiltin(ID_NOTE_NEEDLE_PEN, "Needle-point Pen",
-                NotePenProfile.defaults(NotePenProfile.Kind.NEEDLE_POINT), IconKind.NEEDLE_PEN, true);
-        addNoteBuiltin(ID_NOTE_INK_PEN, "Ink Pen",
-                NotePenProfile.defaults(NotePenProfile.Kind.INK_PEN), IconKind.INK_PEN, false);
-        addNoteBuiltin(ID_NOTE_CALLIGRAPHY_PEN, "Calligraphy Pen",
-                NotePenProfile.defaults(NotePenProfile.Kind.CALLIGRAPHY_PEN), IconKind.CALLIGRAPHY_PEN, false);
-        addNoteBuiltin(ID_NOTE_MARKER, "Marker",
-                NotePenProfile.defaults(NotePenProfile.Kind.MARKER), IconKind.MARKER, false);
     }
 
     private void addBuiltin(String id, String name, String category, ToolSettings defaults) {
-        addBuiltin(id, name, category, defaults, IconKind.DEFAULT, false);
+        addBuiltin(id, name, category, defaults, IconKind.DEFAULT, false, MediumMode.NONE, false, false);
     }
 
     private void addBuiltin(String id, String name, String category, ToolSettings defaults,
-                            IconKind iconKind, boolean monoline) {
-        entries.put(id, new BrushEntry(id, name, category, true, false, defaults, defaults, iconKind, monoline, null));
+                            IconKind iconKind, boolean monoline, MediumMode defaultMedium,
+                            boolean smoothEdges, boolean directionalCalligraphy) {
+        entries.put(id, new BrushEntry(id, name, category, true, false, defaults, defaults,
+                iconKind, monoline, null, defaultMedium, smoothEdges, directionalCalligraphy));
     }
 
     private void addNoteBuiltin(String id, String name, NotePenProfile profile,
                                 IconKind iconKind, boolean monoline) {
         ToolSettings defaults = profile.toToolSettings();
         entries.put(id, new BrushEntry(id, name, CATEGORY_SUPERNOTE_NOTE, true, false, defaults, defaults,
-                iconKind, monoline, profile));
+                iconKind, monoline, profile, MediumMode.NONE, false,
+                profile.kind == NotePenProfile.Kind.CALLIGRAPHY_PEN));
     }
 
     static boolean isBrushTool(ToolSettings.Tool tool) {
@@ -154,22 +333,33 @@ final class BrushCatalog {
         BrushEntry source = require(sourceId);
         NotePenProfile clonedProfile = source.noteProfile != null ? source.noteProfile.copy() : null;
         return addCustom(UUID.randomUUID().toString(), validName(newName), CATEGORY_CUSTOM, true,
-                source.settings, source.settings, source.iconKind, source.monoline, clonedProfile);
+                source.settings, source.settings, source.iconKind, source.monoline, clonedProfile,
+                source.defaultMedium, source.smoothEdges, source.directionalCalligraphy);
     }
 
     BrushEntry addCustom(String id, String name, String category, boolean favorite,
                          ToolSettings defaults, ToolSettings current) {
-        return addCustom(id, name, category, favorite, defaults, current, IconKind.DEFAULT, false, null);
+        return addCustom(id, name, category, favorite, defaults, current, IconKind.DEFAULT, false, null,
+                MediumMode.NONE, false, false);
     }
 
     BrushEntry addCustom(String id, String name, String category, boolean favorite,
                          ToolSettings defaults, ToolSettings current, IconKind iconKind, boolean monoline) {
-        return addCustom(id, name, category, favorite, defaults, current, iconKind, monoline, null);
+        return addCustom(id, name, category, favorite, defaults, current, iconKind, monoline, null,
+                MediumMode.NONE, false, false);
     }
 
     BrushEntry addCustom(String id, String name, String category, boolean favorite,
                          ToolSettings defaults, ToolSettings current, IconKind iconKind, boolean monoline,
                          NotePenProfile noteProfile) {
+        return addCustom(id, name, category, favorite, defaults, current, iconKind, monoline, noteProfile,
+                MediumMode.NONE, false, noteProfile != null && noteProfile.kind == NotePenProfile.Kind.CALLIGRAPHY_PEN);
+    }
+
+    BrushEntry addCustom(String id, String name, String category, boolean favorite,
+                         ToolSettings defaults, ToolSettings current, IconKind iconKind, boolean monoline,
+                         NotePenProfile noteProfile, MediumMode defaultMedium, boolean smoothEdges,
+                         boolean directionalCalligraphy) {
         if (customCount() >= MAX_CUSTOM_BRUSHES) {
             throw new IllegalStateException("The brush library is full (" + MAX_CUSTOM_BRUSHES + " custom brushes)");
         }
@@ -180,7 +370,8 @@ final class BrushCatalog {
         BrushEntry entry = new BrushEntry(id, validName(name),
                 category == null || category.trim().isEmpty() ? CATEGORY_CUSTOM : category.trim(),
                 false, favorite, defaults.automaticHead(), current.automaticHead(),
-                iconKind == null ? IconKind.DEFAULT : iconKind, monoline, noteProfile);
+                iconKind == null ? IconKind.DEFAULT : iconKind, monoline, noteProfile,
+                defaultMedium == null ? MediumMode.NONE : defaultMedium, smoothEdges, directionalCalligraphy);
         entries.put(id, entry);
         return entry;
     }
@@ -230,15 +421,20 @@ final class BrushCatalog {
         final IconKind iconKind;
         final boolean monoline;
         NotePenProfile noteProfile;
+        final MediumMode defaultMedium;
+        final boolean smoothEdges;
+        final boolean directionalCalligraphy;
 
         BrushEntry(String id, String name, String category, boolean builtin, boolean favorite,
                    ToolSettings defaultSettings, ToolSettings settings) {
-            this(id, name, category, builtin, favorite, defaultSettings, settings, IconKind.DEFAULT, false, null);
+            this(id, name, category, builtin, favorite, defaultSettings, settings,
+                    IconKind.DEFAULT, false, null, MediumMode.NONE, false, false);
         }
 
         BrushEntry(String id, String name, String category, boolean builtin, boolean favorite,
                    ToolSettings defaultSettings, ToolSettings settings, IconKind iconKind, boolean monoline,
-                   NotePenProfile noteProfile) {
+                   NotePenProfile noteProfile, MediumMode defaultMedium, boolean smoothEdges,
+                   boolean directionalCalligraphy) {
             this.id = id;
             this.name = name;
             this.category = category;
@@ -249,6 +445,9 @@ final class BrushCatalog {
             this.iconKind = iconKind == null ? IconKind.DEFAULT : iconKind;
             this.monoline = monoline;
             this.noteProfile = noteProfile;
+            this.defaultMedium = defaultMedium == null ? MediumMode.NONE : defaultMedium;
+            this.smoothEdges = smoothEdges;
+            this.directionalCalligraphy = directionalCalligraphy;
         }
 
         boolean isModified() {
@@ -276,21 +475,28 @@ final class BrushCatalog {
             if (monoline || s.minimum == s.maximum) {
                 out.append(String.format(java.util.Locale.US, "%d px (%.1f mm) · Constant", s.maximum, s.maximum / 11.811f));
                 if (s.isBrush() && s.head == ToolSettings.Head.FLAT) out.append(" · Flat");
+                if (s.isBrush() && s.head != ToolSettings.Head.ROUND && !s.tilt) out.append(" · Fixed ").append(s.angle).append("°");
                 if (s.isBrush() && s.limitsPaint()) out.append(" · Oil");
-                return out.toString();
+            } else {
+                out.append(s.minimum).append("–").append(s.maximum).append(" px");
+                if (s.isBrush()) {
+                    out.append(" · ").append(s.head.label);
+                    if (s.head != ToolSettings.Head.ROUND && !s.tilt) out.append(" ").append(s.angle).append("°");
+                    if (s.bristles > 0) out.append(" · Bristles ").append(s.bristles).append("%");
+                    if (s.limitsPaint()) out.append(" · Oil");
+                } else if (s.tool == ToolSettings.Tool.PENCIL) {
+                    out.append(" · Hard ").append(s.hardness).append("%");
+                    if (s.grain > 0) out.append(" · Grain ").append(s.grain).append("%");
+                } else if (s.tool == ToolSettings.Tool.AIRBRUSH) {
+                    out.append(" · Soft ").append(s.softness).append("% · Flow ").append(s.strength).append("%");
+                    if (s.scatter > 0) out.append(" · Scatter ").append(s.scatter).append("%");
+                } else if (s.tool.water) {
+                    out.append(" · Pull ").append(s.strength).append("%");
+                    if (s.tool.flowing && s.clearWater) out.append(" · Water only");
+                }
             }
-            out.append(s.minimum).append("–").append(s.maximum).append(" px");
-            if (s.isBrush()) {
-                out.append(" · ").append(s.head.label);
-                if (s.limitsPaint()) out.append(" · Oil");
-            } else if (s.tool == ToolSettings.Tool.PENCIL) {
-                out.append(" · Hardness ").append(s.hardness).append("%");
-            } else if (s.tool == ToolSettings.Tool.AIRBRUSH) {
-                out.append(" · Soft ").append(s.softness).append("% · Flow ").append(s.strength).append("%");
-            } else if (s.tool.water) {
-                out.append(" · Pull ").append(s.strength).append("%");
-                if (s.tool.flowing && s.clearWater) out.append(" · Water only");
-            }
+            if (defaultMedium == MediumMode.TRANSPARENT) out.append(" · Glaze");
+            else if (defaultMedium == MediumMode.WATERCOLOR) out.append(" · Watercolor");
             return out.toString();
         }
     }

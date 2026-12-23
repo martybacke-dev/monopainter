@@ -56,6 +56,14 @@ final class ToolControls {
             tagSlider(height, "tool_setting.brush_height");
             form.hint("1 px minimum; up to 20% of the " + (monoline ? "width." : "pressure-sized width."));
         }
+        if (head != ToolSettings.Head.ROUND) {
+            Tooltips.set(form.check("Follow pen tilt", s -> s.tilt, ToolSettings::tilt), "tool_setting.follow_tilt");
+            SeekBar angle = form.slider("Nib angle", s -> "Nib angle\n" + s.angle + "°",
+                    s -> 0, s -> 180, s -> s.angle, ToolSettings::angle);
+            tagSlider(angle, "tool_setting.nib_angle");
+            form.visibleWhen((View) angle.getParent(), s -> !s.tilt);
+        }
+        tagSlider(form.percent("Bristles", s -> s.bristles, ToolSettings::bristles), "tool_setting.bristles");
         if (!monoline) {
             tagSlider(form.percent("Pressure response", "Pressure", s -> s.pressureResponse, ToolSettings::pressureResponse), "tool_setting.pressure_response");
         }
@@ -78,6 +86,8 @@ final class ToolControls {
         sizes(form, "diameter", 128);
         tagSlider(form.percent("Hardness", s -> s.hardness, ToolSettings::hardness), "tool_setting.hardness");
         form.hint("Soft = darker. Hard = lighter.");
+        tagSlider(form.percent("Grain", s -> s.grain, ToolSettings::grain), "tool_setting.grain");
+        form.hint("Low = smooth graphite. High = coarse charcoal or chalk.");
         Tooltips.set(form.check("Broaden with tilt", s -> s.tilt, (s, tilt) -> s.options(s.tip, s.soft, tilt)), "tool_setting.broaden_tilt");
         tagSlider(form.slider("Upright tip at full pressure", s -> "Upright tip\n" + s.tip + " px",
                 s -> s.minimum, s -> s.maximum, s -> s.tip, (s, tip) -> s.options(tip, s.soft, s.tilt)), "tool_setting.upright_tip");
@@ -120,7 +130,9 @@ final class ToolControls {
     private static void airbrush(SettingsForm form, float textSize) {
         softRound(form, textSize);
         tagSlider(form.percent("Flow", s -> s.strength, ToolSettings::strength), "tool_setting.flow");
-        form.hint("Pressure sets the size. Go over an area again to build up color.");
+        tagSlider(form.percent("Scatter", s -> s.scatter, ToolSettings::scatter), "tool_setting.scatter");
+        tagSlider(form.percent("Spacing", s -> s.spacing, ToolSettings::spacing), "tool_setting.spacing");
+        form.hint("Pressure sets the size. Raise scatter and spacing for stipple, spray or splatter.");
     }
 
     private static void fill(SettingsForm form, ToolSettings current) {

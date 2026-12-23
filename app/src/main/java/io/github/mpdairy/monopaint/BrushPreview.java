@@ -11,10 +11,10 @@ import java.util.Map;
 final class BrushPreview {
     static final int WIDTH = 220;
     static final int HEIGHT = 48;
-    private static final int MAX_CACHE = 64;
+    private static final int MAX_CACHE = 96;
 
     private static final LinkedHashMap<String, Bitmap> CACHE =
-            new LinkedHashMap<String, Bitmap>(32, 0.75f, true) {
+            new LinkedHashMap<String, Bitmap>(48, 0.75f, true) {
                 @Override protected boolean removeEldestEntry(Map.Entry<String, Bitmap> eldest) {
                     return size() > MAX_CACHE;
                 }
@@ -23,33 +23,44 @@ final class BrushPreview {
     private BrushPreview() { }
 
     static Bitmap render(BrushCatalog.BrushEntry entry) {
-        boolean calligraphy = entry != null && entry.noteProfile != null
-                && entry.noteProfile.kind == NotePenProfile.Kind.CALLIGRAPHY_PEN;
-        return render(entry == null ? null : entry.settings, calligraphy);
+        if (entry == null) return render((ToolSettings) null);
+        boolean calligraphy = entry.directionalCalligraphy
+                || (entry.noteProfile != null && entry.noteProfile.kind == NotePenProfile.Kind.CALLIGRAPHY_PEN);
+        return render(entry.settings, calligraphy, entry.defaultMedium, entry.smoothEdges);
     }
 
     static Bitmap render(ToolSettings settings) {
-        return render(settings, false);
+        return render(settings, false, BrushCatalog.MediumMode.NONE, false);
     }
 
     static Bitmap render(ToolSettings settings, boolean directionalCalligraphy) {
+        return render(settings, directionalCalligraphy, BrushCatalog.MediumMode.NONE, false);
+    }
+
+    static Bitmap render(ToolSettings settings, boolean directionalCalligraphy,
+                         BrushCatalog.MediumMode medium, boolean smoothEdges) {
         if (settings == null) settings = ToolSettings.defaults(ToolSettings.Tool.BRUSH);
+        if (medium == null) medium = BrushCatalog.MediumMode.NONE;
         String key = settings.hashCode() + ":" + settings.tool + ":" + settings.head + ":"
                 + settings.minimum + ":" + settings.maximum + ":" + settings.headThickness + ":"
+                + settings.angle + ":" + settings.tilt + ":" + settings.bristles + ":"
+                + settings.grain + ":" + settings.scatter + ":" + settings.spacing + ":"
                 + settings.pressureResponse + ":" + settings.hardness + ":" + settings.softness + ":"
-                + settings.strength + ":" + settings.limitsPaint() + ":" + directionalCalligraphy;
+                + settings.strength + ":" + settings.limitsPaint() + ":" + directionalCalligraphy
+                + ":" + medium.ordinal() + ":" + smoothEdges;
         synchronized (CACHE) {
             Bitmap cached = CACHE.get(key);
             if (cached != null && !cached.isRecycled()) return cached;
         }
-        Bitmap bitmap = drawSample(settings, directionalCalligraphy);
+        Bitmap bitmap = drawSample(settings, directionalCalligraphy, medium, smoothEdges);
         synchronized (CACHE) {
             CACHE.put(key, bitmap);
         }
         return bitmap;
     }
 
-    private static Bitmap drawSample(ToolSettings raw, boolean directionalCalligraphy) {
+    private static Bitmap drawSample(ToolSettings raw, boolean directionalCalligraphy,
+                                     BrushCatalog.MediumMode medium, boolean smoothEdges) {
         // Scale overly large brushes down slightly so the S-curve silhouette remains readable.
         int capMax = Math.min(raw.maximum, 32);
         int capMin = Math.min(raw.minimum, capMax);
@@ -60,22 +71,30 @@ final class BrushPreview {
 
         ToneDocument doc = new ToneDocument(WIDTH, HEIGHT);
         boolean isWater = settings.tool.water;
-        WetWatercolor wet = settings.tool.flowing ? new WetWatercolor(doc) : null;
-        BrushInk ink = settings.holdsInk() ? new BrushInk() : null;
+        boolean transparent = medium == BrushCatalog.MediumMode.TRANSPARENT
+                || medium == BrushCatalog.MediumMode.WATERCOLOR;
+        WetWatercolor wet = settings.tool.flowing || medium == BrushCatalog.MediumMode.WATERCOLOR
+                ? new WetWatercolor(doc) : null;
+        BrushInk ink = settings.holdsInk() || (transparent && wet != null) ? new BrushInk() : null;
         if (ink != null) ink.load(0);
 
-        // Seed a light gray swatch under dry brush pen so its pulling action is visible.
-        if (isWater && !settings.tool.flowing) {
+        // Seed a light reference band under dry brush pen, glazes, and watercolors so
+        // lifting, transparency, and wet bleeding read clearly on 8x8 dither.
+        if ((isWater && !settings.tool.flowing) || transparent || (settings.tool.flowing && settings.clearWater)) {
             doc.begin();
-            for (int y = 8; y < HEIGHT - 8; y++) {
-                for (int x = 14; x < 72; x++) {
-                    doc.setTone(x, y, 72);
+            int bandTop = 10, bandBottom = HEIGHT - 10;
+            int bandLeft = transparent ? 82 : 14;
+            int bandRight = transparent ? 138 : 78;
+            int shade = transparent ? 175 : 72;
+            for (int y = bandTop; y < bandBottom; y++) {
+                for (int x = bandLeft; x < bandRight; x++) {
+                    doc.setTone(x, y, shade);
                 }
             }
             doc.finish();
         }
 
-        DrawingStroke stroke = ToolStrokes.create(doc, settings, 0, wet, false, false, false, ink,
+        DrawingStroke stroke = ToolStrokes.create(doc, settings, 0, wet, transparent, false, smoothEdges, ink,
                 directionalCalligraphy, 0f, 1f);
         int steps = 28;
         float startX = 18f, endX = WIDTH - 18f;

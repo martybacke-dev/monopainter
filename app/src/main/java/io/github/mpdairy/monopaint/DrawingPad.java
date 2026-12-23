@@ -675,7 +675,8 @@ final class DrawingPad extends View {
             downX = downVec[0];
             downY = downVec[1];
         }
-        stroke = ToolStrokes.create(document, settings, gray, wet, paint.transparentPaint && !fluid, erasing, app.prefs.smoothEdges(),
+        stroke = ToolStrokes.create(document, settings, gray, wet, paint.transparentPaint && !fluid, erasing,
+                app.prefs.smoothEdges() || app.isActiveSmoothBrush(),
                 settings.tool.flowing ? (settings.holdsInk() ? paint.brushInk : null) : watercolor ? paint.brushLoad : null,
                 calligraphy, downX, downY);
         // Supernote encodes signed X degrees in ORIENTATION, Y in TILT.

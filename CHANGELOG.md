@@ -6,6 +6,12 @@ with each change; when cutting a release, turn that section into
 
 ## 0.6.2 (Unreleased)
 
+- **Lasso copy and multi-paste**: A floating Lasso selection now includes Copy
+  and Paste handles alongside Rotate and Delete. Tap Copy, then Paste to place
+  a duplicate with full move, rotate, and resize controls; after positioning
+  the copy, tapping Paste again repeats the same relative offset, rotation,
+  and size change for rapid step-and-repeat patterns. You can also tap the
+  selected Lasso toolbar button to paste onto another layer or page.
 - **Up to 200 pages per painting**: Raised the maximum page count per painting
   from 100 to 200.
 - **Disk usage and free space in About painting**: **Menu → About painting**

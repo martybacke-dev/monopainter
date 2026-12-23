@@ -16,7 +16,7 @@ import java.util.function.Consumer;
  * preview path. The pixels beneath are kept to erase them again.
  */
 final class CanvasGuide {
-    static final int BADGE_ROTATE = 1, BADGE_TRASH = 2;
+    static final int BADGE_ROTATE = 1, BADGE_TRASH = 2, BADGE_COPY = 3, BADGE_PASTE = 4;
     /** Black line width, the white edging's width around it, and the longest stretch one saved tile spans. */
     private final float thin, wide, longest;
     private final Paint paint = new Paint();
@@ -143,6 +143,63 @@ final class CanvasGuide {
             canvas.drawRect(left, lidY, right, bottom, paint);
             canvas.drawLine(cx - s * 0.25f, lidY + s * 0.28f, cx - s * 0.25f, bottom - s * 0.22f, paint);
             canvas.drawLine(cx + s * 0.25f, lidY + s * 0.28f, cx + s * 0.25f, bottom - s * 0.22f, paint);
+        } else if (kind == BADGE_COPY) {
+            // Two overlapping sheets: back sheet up-left, front sheet down-right.
+            float s = radius * 0.72f;
+            float bl = cx - s * 0.90f, bt = cy - s * 0.90f, br = cx + s * 0.28f, bb = cy + s * 0.35f;
+            float fl = cx - s * 0.28f, ft = cy - s * 0.35f, fr = cx + s * 0.90f, fb = cy + s * 0.90f;
+            // White halo pass around both sheets.
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(Color.WHITE);
+            paint.setStrokeWidth(wide);
+            canvas.drawRect(bl, bt, br, bb, paint);
+            canvas.drawRect(fl, ft, fr, fb, paint);
+            // Back sheet fill + outline.
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.WHITE);
+            canvas.drawRect(bl, bt, br, bb, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(Color.BLACK);
+            paint.setStrokeWidth(Math.max(2f, thin));
+            canvas.drawRect(bl, bt, br, bb, paint);
+            // Front sheet white fill (occludes back corner) + outline.
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.WHITE);
+            canvas.drawRect(fl, ft, fr, fb, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(Color.BLACK);
+            canvas.drawRect(fl, ft, fr, fb, paint);
+        } else if (kind == BADGE_PASTE) {
+            // Clipboard icon: board rectangle, top clip tab, and two content lines.
+            float s = radius * 0.72f;
+            float left = cx - s * 0.78f, right = cx + s * 0.78f;
+            float top = cy - s * 0.62f, bottom = cy + s * 0.95f;
+            float clipL = cx - s * 0.36f, clipR = cx + s * 0.36f;
+            float clipT = cy - s * 0.95f, clipB = cy - s * 0.36f;
+            // White halo pass.
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(Color.WHITE);
+            paint.setStrokeWidth(wide);
+            canvas.drawRect(left, top, right, bottom, paint);
+            canvas.drawRect(clipL, clipT, clipR, clipB, paint);
+            // White interior fill.
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.WHITE);
+            canvas.drawRect(left, top, right, bottom, paint);
+            canvas.drawRect(clipL, clipT, clipR, clipB, paint);
+            // Crisp black board, clip, and two lines.
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(Color.BLACK);
+            paint.setStrokeWidth(Math.max(2f, thin));
+            canvas.drawRect(left, top, right, bottom, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.WHITE);
+            canvas.drawRect(clipL, clipT, clipR, clipB, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(Color.BLACK);
+            canvas.drawRect(clipL, clipT, clipR, clipB, paint);
+            canvas.drawLine(cx - s * 0.42f, cy + s * 0.08f, cx + s * 0.42f, cy + s * 0.08f, paint);
+            canvas.drawLine(cx - s * 0.42f, cy + s * 0.46f, cx + s * 0.24f, cy + s * 0.46f, paint);
         }
         for (int i = first; i < tiles.size(); i++) changed.accept(tiles.get(i));
     }

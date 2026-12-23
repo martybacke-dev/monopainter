@@ -9,8 +9,8 @@ package io.github.mpdairy.monopaint;
  * q in piece pixels.
  */
 final class FloatingSelection {
-    /** What a pen-down at a point grabs: nothing, the piece itself, its turning knob, corner {@code SCALE + i}, or delete. */
-    static final int NONE = -1, MOVE = 0, ROTATE = 1, SCALE = 2, DELETE = 6;
+    /** What a pen-down at a point grabs: nothing, the piece itself, its turning knob, corner {@code SCALE + i}, delete, copy, or paste. */
+    static final int NONE = -1, MOVE = 0, ROTATE = 1, SCALE = 2, DELETE = 6, COPY = 7, PASTE = 8;
     /** Turns within this many degrees of a quarter turn settle on it. */
     private static final double SNAP = 4;
     final int width, height;
@@ -33,7 +33,7 @@ final class FloatingSelection {
      * the knob stays where the pen left it; -1 until then. Once inside the piece it stays inside.
      */
     private int knobEdge = -1;
-    private boolean knobInside, turning;
+    private boolean knobInside, turning, modified;
 
     private FloatingSelection(int pageWidth, int pageHeight, int width, int height, byte[] tones, byte[] alpha,
                               boolean lifted, int x, int y, boolean newLayer) {
@@ -107,6 +107,30 @@ final class FloatingSelection {
         picture.angle = angle;
         picture.align();
         return picture;
+    }
+
+    /**
+     * A copied selection pasted onto the active layer at the given center, scale, and angle.
+     * Cuts nothing from the page and exposes the same move, rotate, and scale controls.
+     */
+    static FloatingSelection pasted(ToneDocument document, int width, int height, byte[] tones, byte[] alpha,
+                                    float centerX, float centerY, float scale, double angle) {
+        if (width <= 0 || height <= 0 || tones.length != width * height || alpha.length != tones.length)
+            throw new IllegalArgumentException("Invalid pasted selection");
+        FloatingSelection copy = new FloatingSelection(document.width, document.height, width, height, tones, alpha,
+                false, 0, 0, false);
+        copy.centerX = centerX; copy.centerY = centerY;
+        copy.scale = clampScale(scale, width, height, document.width, document.height);
+        copy.angle = angle;
+        copy.align();
+        return copy;
+    }
+
+    /** Clamps a piece's scale factor to the valid range for a page of the given size. */
+    static float clampScale(double candidate, int width, int height, int pageWidth, int pageHeight) {
+        double largest = Math.max(width, height), smallest = Math.min(width, height);
+        double limit = 2.0 * Math.max(pageWidth, pageHeight) / largest, least = Math.max(4 / smallest, 1 / largest);
+        return (float)Math.max(least, Math.min(limit, candidate));
     }
 
     // Geometry
@@ -208,6 +232,44 @@ final class FloatingSelection {
                 Math.max(visible[1], Math.min(visible[3], right[1]))
         };
     }
+    /**
+     * Copy handle beside the rotation knob on the side opposite the trashcan, falling back to
+     * other non-overlapping slots along the edge tangent if off-screen.
+     */
+    float[] copy(float[] knob, float[] trash, float spacing, float[] visible) {
+        return placeBadge(knob, spacing, visible, new float[]{-1, 1, 2, -2}, trash, null);
+    }
+    /**
+     * Paste handle beside the copy handle along the edge tangent, avoiding overlap with the
+     * trashcan and copy handles and staying inside {@code visible}.
+     */
+    float[] paste(float[] knob, float[] trash, float[] copy, float spacing, float[] visible) {
+        return placeBadge(knob, spacing, visible, new float[]{-2, 2, -1, 1, 3, -3}, trash, copy);
+    }
+    private float[] placeBadge(float[] knob, float spacing, float[] visible, float[] slots,
+                               float[] avoidA, float[] avoidB) {
+        if (knob == null) return null;
+        float[] c = corners();
+        int edge = (int)knob[4], next = (edge + 1) % 4;
+        float dx = c[2 * next] - c[2 * edge], dy = c[2 * next + 1] - c[2 * edge + 1];
+        float length = (float)Math.hypot(dx, dy);
+        float tx = length == 0 ? 1 : dx / length, ty = length == 0 ? 0 : dy / length;
+        float minDist = spacing * 0.6f;
+        for (float slot : slots) {
+            float[] pt = {knob[0] + tx * spacing * slot, knob[1] + ty * spacing * slot};
+            if (!inside(pt, visible)) continue;
+            if (tooClose(pt, avoidA, minDist) || tooClose(pt, avoidB, minDist)) continue;
+            return pt;
+        }
+        float[] fallback = {knob[0] + tx * spacing * slots[0], knob[1] + ty * spacing * slots[0]};
+        return new float[]{
+                Math.max(visible[0], Math.min(visible[2], fallback[0])),
+                Math.max(visible[1], Math.min(visible[3], fallback[1]))
+        };
+    }
+    private static boolean tooClose(float[] a, float[] b, float minDist) {
+        return b != null && Math.hypot(a[0] - b[0], a[1] - b[1]) < minDist;
+    }
     private float[] knobAt(float[] c, int edge, float distance, boolean inside) {
         float[] normal = outward(c, edge);
         int next = (edge + 1) % 4;
@@ -224,10 +286,16 @@ final class FloatingSelection {
         return length == 0 ? new float[]{0, -1} : new float[]{dy / length, -dx / length};
     }
 
+    /** Same as {@link #hit(float, float, float[], float)} plus the optional trashcan, copy, and paste handles. */
+    int hit(float x, float y, float[] knob, float[] trash, float[] copy, float[] paste, float reach) {
+        if (trash != null && Math.hypot(x - trash[0], y - trash[1]) <= reach) return DELETE;
+        if (copy != null && Math.hypot(x - copy[0], y - copy[1]) <= reach) return COPY;
+        if (paste != null && Math.hypot(x - paste[0], y - paste[1]) <= reach) return PASTE;
+        return hit(x, y, knob, reach);
+    }
     /** Same as {@link #hit(float, float, float[], float)} plus the optional trashcan delete handle. */
     int hit(float x, float y, float[] knob, float[] trash, float reach) {
-        if (trash != null && Math.hypot(x - trash[0], y - trash[1]) <= reach) return DELETE;
-        return hit(x, y, knob, reach);
+        return hit(x, y, knob, trash, null, null, reach);
     }
     /**
      * What a pen-down at ({@code x}, {@code y}) grabs, given the knob and how far, in page
@@ -266,6 +334,7 @@ final class FloatingSelection {
     }
     /** Follows a drag of {@code handle} that began at ({@code fromX}, {@code fromY}) and is now at ({@code x}, {@code y}). */
     void drag(int handle, float fromX, float fromY, float x, float y) {
+        modified = true;
         if (handle == MOVE) {
             // Whole-pixel moves keep an unscaled, unturned piece exactly as it was.
             centerX = startX + Math.round(x - fromX); centerY = startY + Math.round(y - fromY);
@@ -280,15 +349,15 @@ final class FloatingSelection {
             // Scale evenly by how far along the diagonal the corner has moved, holding the opposite corner still.
             float gx = fromX - anchorX, gy = fromY - anchorY;
             double along = ((x - anchorX) * gx + (y - anchorY) * gy) / Math.max(1e-6, (double)gx * gx + (double)gy * gy);
-            double largest = Math.max(width, height), smallest = Math.min(width, height);
-            double limit = 2.0 * Math.max(pageWidth, pageHeight) / largest, least = Math.max(4 / smallest, 1 / largest);
-            scale = (float)Math.max(least, Math.min(limit, startScale * along));
+            scale = clampScale(startScale * along, width, height, pageWidth, pageHeight);
             float ratio = scale / startScale;
             centerX = anchorX + (startX - anchorX) * ratio; centerY = anchorY + (startY - anchorY) * ratio;
         }
     }
     /** Ends a drag. */
     void release() { turning = false; }
+    /** Whether the user has dragged, rotated, or scaled this floating piece since it appeared. */
+    boolean modified() { return modified; }
     /** Whether the piece would land just as it was lifted, changing nothing. */
     boolean unmoved() {
         return lifted && angle == 0 && scale == 1 && centerX == cutX + width / 2f && centerY == cutY + height / 2f;

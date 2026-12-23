@@ -5,7 +5,7 @@ import java.util.Arrays;
 public final class SelectionChecks {
     public static void main(String[] args) {
         liftAndMove(); unmovedPlacesNothing(); loopShape(); quarterTurn(); scaleHoldsCorner(); handles();
-        deleteSelection();
+        deleteSelection(); copyAndPaste(); multiPasteRepeatsTransform(); pasteAcrossPages();
         importAsLayer(); importOntoLayer(); emptyLoop(); importedGrays();
         System.out.println("Selection checks passed");
     }
@@ -129,6 +129,100 @@ public final class SelectionChecks {
         check(doc.opacity(35, 25) == 255, "Other layers are untouched");
         doc.selectLayer(0);
         check(doc.undo() && Arrays.equals(before, doc.snapshot()), "One undo restores deleted selection");
+    }
+    private static void copyAndPaste() {
+        ToneDocument doc = square();
+        byte[] before = doc.snapshot();
+        FloatingSelection orig = FloatingSelection.lift(doc, box(10, 10, 70, 60), 4);
+        float[] visible = {0, 0, 120, 100};
+        float[] knob = orig.knob(0, -1, 10, visible);
+        float[] trash = orig.trash(knob, 20, visible);
+        float[] copy = orig.copy(knob, trash, 20, visible);
+        float[] paste = orig.paste(knob, trash, copy, 20, visible);
+        check(copy != null && orig.hit(copy[0], copy[1], knob, trash, copy, null, 6) == FloatingSelection.COPY, "Copy badge hits COPY");
+        check(paste != null && orig.hit(paste[0], paste[1], knob, trash, copy, paste, 6) == FloatingSelection.PASTE, "Paste badge hits PASTE");
+        check(Math.hypot(copy[0] - trash[0], copy[1] - trash[1]) >= 12, "Copy badge does not overlap Trash");
+        check(Math.hypot(paste[0] - copy[0], paste[1] - copy[1]) >= 12, "Paste badge does not overlap Copy");
+
+        SelectionClipboard clip = SelectionClipboard.copy(orig, doc);
+        clip.onCommitted(orig, doc);
+        orig.place(doc);
+        // First paste lands at the preset offset (+15, +10) from the original center (40, 30).
+        FloatingSelection p1 = clip.paste(doc, 15, 10, 60, 50);
+        check(!p1.lifted && p1.cutBounds() == null, "Pasted selection cuts no hole");
+        check(Math.abs(p1.centerX - 55) < 1e-3 && Math.abs(p1.centerY - 40) < 1e-3, "First paste lands at preset offset");
+        check(p1.place(doc), "Pasting commits to the document");
+        check(doc.layerTone(30, 20) == 40 && doc.layerTone(45, 30) == 40, "Original stays intact and copy is placed");
+        check(doc.undo() && Arrays.equals(before, doc.snapshot()), "One undo removes the pasted copy");
+    }
+    private static void multiPasteRepeatsTransform() {
+        ToneDocument doc = new ToneDocument(400, 400);
+        doc.begin();
+        for (int y = 40; y < 60; y++) for (int x = 40; x < 60; x++) doc.paintTone(x, y, 50);
+        doc.finish();
+        FloatingSelection orig = FloatingSelection.lift(doc, box(30, 30, 70, 70), 4);
+        // Original center is (50, 50), scale 1, angle 0.
+        SelectionClipboard clip = SelectionClipboard.copy(orig, doc);
+        clip.onCommitted(orig, doc);
+        orig.place(doc);
+
+        // First paste arrives at preset offset (+20, +20) -> (70, 70).
+        FloatingSelection p1 = clip.paste(doc, 20, 20, 200, 200);
+        check(Math.abs(p1.centerX - 70) < 1e-3 && Math.abs(p1.centerY - 70) < 1e-3, "First paste uses preset offset");
+        // User moves p1 to (110, 80) -> delta (+60, +30) from original (50, 50),
+        // rotates by +30 degrees, and scales by 1.5x.
+        p1.grab(FloatingSelection.MOVE);
+        p1.drag(FloatingSelection.MOVE, 70, 70, 110, 80);
+        p1.release();
+        double turn = Math.toRadians(30);
+        p1.grab(FloatingSelection.ROTATE);
+        p1.drag(FloatingSelection.ROTATE, p1.centerX, p1.centerY - 20,
+                p1.centerX + (float)(20 * Math.sin(turn)), p1.centerY - (float)(20 * Math.cos(turn)));
+        p1.release();
+        float[] c = p1.corners();
+        float ax = c[0], ay = c[1], gx = c[4], gy = c[5];
+        p1.grab(FloatingSelection.SCALE + 2);
+        p1.drag(FloatingSelection.SCALE + 2, gx, gy, ax + (gx - ax) * 1.5f, ay + (gy - ay) * 1.5f);
+        p1.release();
+        float p1x = p1.centerX, p1y = p1.centerY, p1s = p1.scale;
+        double p1a = p1.angle;
+        float expectedDx = p1x - 50f, expectedDy = p1y - 50f;
+        check(p1.modified(), "Dragging marks the pasted piece as modified");
+        clip.onCommitted(p1, doc);
+        p1.place(doc);
+
+        // Second paste repeats the exact relative offset, rotation, and scale factor.
+        FloatingSelection p2 = clip.paste(doc, 20, 20, 200, 200);
+        check(Math.abs(p2.centerX - (p1x + expectedDx)) < 1e-2, "Second paste repeats X offset");
+        check(Math.abs(p2.centerY - (p1y + expectedDy)) < 1e-2, "Second paste repeats Y offset");
+        check(Math.abs(p2.scale - p1s * p1s) < 1e-2, "Second paste repeats scale ratio");
+        check(Math.abs(p2.angle - 2 * p1a) < 1e-2, "Second paste repeats rotation delta");
+
+        // Cancelling p2 leaves anchor at p1 so pasting again lands at the same p2 pose.
+        clip.onCancelled(p2);
+        FloatingSelection p2Retry = clip.paste(doc, 20, 20, 200, 200);
+        check(Math.abs(p2Retry.centerX - p2.centerX) < 1e-3 && Math.abs(p2Retry.scale - p2.scale) < 1e-3,
+                "Cancelling a floating paste preserves the step anchor");
+
+        // Committing p2Retry without moving it, then pasting p3, continues the same step.
+        clip.onCommitted(p2Retry, doc);
+        p2Retry.place(doc);
+        FloatingSelection p3 = clip.paste(doc, 20, 20, 200, 200);
+        check(Math.abs(p3.centerX - (p2Retry.centerX + expectedDx)) < 1e-2, "Third paste repeats X offset");
+        check(Math.abs(p3.centerY - (p2Retry.centerY + expectedDy)) < 1e-2, "Third paste repeats Y offset");
+        check(Math.abs(p3.scale - p2Retry.scale * p1s) < 1e-2, "Third paste repeats scale ratio");
+        check(Math.abs(p3.angle - 3 * p1a) < 1e-2, "Third paste repeats rotation delta");
+    }
+    private static void pasteAcrossPages() {
+        ToneDocument page1 = square();
+        ToneDocument page2 = new ToneDocument(120, 100);
+        FloatingSelection orig = FloatingSelection.lift(page1, box(10, 10, 70, 60), 4);
+        SelectionClipboard clip = SelectionClipboard.copy(orig, page1);
+        clip.onCommitted(orig, page1);
+        FloatingSelection onPage2 = clip.paste(page2, 15, 10, 80, 60);
+        check(Math.abs(onPage2.centerX - 80) < 1e-3 && Math.abs(onPage2.centerY - 60) < 1e-3,
+                "Pasting onto another page centers in the visible viewport");
+        check(onPage2.place(page2) && page2.opacity(80, 60) == 255, "Pasted pixels appear on the new page");
     }
     private static void importAsLayer() {
         ToneDocument doc = square();

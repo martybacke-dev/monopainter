@@ -197,6 +197,7 @@ final class Toolbar {
             if (key.equals("tool:SHAPES") && !shapeChosen()) { select.run(); app.showToolSettings(); }
             else if (!selectedKey().equals(key)) select.run();
             else if (settings) app.showToolSettings();
+            else if (key.equals("tool:LASSO") && app.pad.hasClipboard()) app.showLassoActions();
         });
         if (settings) control.settingsArrow = app.getDrawable(R.drawable.ic_chevron);
         control.selectionOutline = true;

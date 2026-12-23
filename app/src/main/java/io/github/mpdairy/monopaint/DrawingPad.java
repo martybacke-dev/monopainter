@@ -114,6 +114,8 @@ final class DrawingPad extends View {
     /** A piece floating over the page until it is placed, or null; see {@link #placeSelection}. */
     private FloatingSelection selection;
     private SelectionPreview selectionPreview;
+    /** Copied selection available for pasting across layers and pages. */
+    private SelectionClipboard clipboard;
     /** The part of {@link #selection} the pen is dragging, or {@link FloatingSelection#NONE}. */
     private int selectionHandle = FloatingSelection.NONE;
     private float grabX, grabY, dragX, dragY;
@@ -614,8 +616,12 @@ final class DrawingPad extends View {
         if (selection != null) {
             float[] knob = selectionKnob();
             float[] trash = selectionTrash(knob);
-            int handle = selection.hit(samplePoint[0], samplePoint[1], knob, trash, dp(24) / pageScale());
+            float[] copy = selectionCopy(knob, trash);
+            float[] paste = selectionPaste(knob, trash, copy);
+            int handle = selection.hit(samplePoint[0], samplePoint[1], knob, trash, copy, paste, dp(24) / pageScale());
             if (handle == FloatingSelection.DELETE) { deleteSelection(); return false; }
+            if (handle == FloatingSelection.COPY) { copySelection(); return false; }
+            if (handle == FloatingSelection.PASTE) { pasteSelection(); return false; }
             if (handle != FloatingSelection.NONE) { grabSelection(event, index, handle); return true; }
             placeSelection();
         }
@@ -898,6 +904,8 @@ final class DrawingPad extends View {
 
     /** Whether a lifted piece or imported picture is floating over the page. */
     boolean hasSelection() { return selection != null; }
+    /** Whether a copied selection is ready to paste. */
+    boolean hasClipboard() { return clipboard != null; }
     /** How many view pixels a page pixel spans. */
     private float pageScale() { return pageToView.mapRadius(1); }
     /** The visible page rectangle in page coordinates, inset for handle badges. */
@@ -917,6 +925,12 @@ final class DrawingPad extends View {
     }
     private float[] selectionTrash(float[] knob) {
         return selection.trash(knob, dp(44) / pageScale(), visiblePageArea());
+    }
+    private float[] selectionCopy(float[] knob, float[] trash) {
+        return selection.copy(knob, trash, dp(44) / pageScale(), visiblePageArea());
+    }
+    private float[] selectionPaste(float[] knob, float[] trash, float[] copy) {
+        return clipboard == null ? null : selection.paste(knob, trash, copy, dp(44) / pageScale(), visiblePageArea());
     }
     /** Ends the pen's hold on the canvas after a lasso loop or selection drag. */
     private void endPenPreview() {
@@ -1000,11 +1014,13 @@ final class DrawingPad extends View {
         if (!dirty.isEmpty()) queue(dirty);
         drawSelectionFrame();
     }
-    /** Outlines the piece, with corner dots, a rotate-arrow badge, and a trashcan delete badge. */
+    /** Outlines the piece, with corner dots, rotate, trashcan, copy, and (when copied) paste badges. */
     private void drawSelectionFrame() {
         if (selection == null || presented() == null) return;
         float[] corners = presentedPoints(selection.corners(), 4), knob = selectionKnob();
         float[] trash = selectionTrash(knob);
+        float[] copy = selectionCopy(knob, trash);
+        float[] paste = selectionPaste(knob, trash, copy);
         guide.add(presented(), corners, 4, true, corners, dp(5), this::queueView);
         float[] stem = presentedPoints(new float[]{knob[2], knob[3], knob[0], knob[1]}, 2);
         guide.add(presented(), stem, 2, false, null, 0, this::queueView);
@@ -1013,11 +1029,43 @@ final class DrawingPad extends View {
             float[] trashPt = presentedPoints(trash, 1);
             guide.addBadge(presented(), trashPt[0], trashPt[1], dp(13), CanvasGuide.BADGE_TRASH, this::queueView);
         }
+        if (copy != null) {
+            float[] copyPt = presentedPoints(copy, 1);
+            guide.addBadge(presented(), copyPt[0], copyPt[1], dp(13), CanvasGuide.BADGE_COPY, this::queueView);
+        }
+        if (paste != null) {
+            float[] pastePt = presentedPoints(paste, 1);
+            guide.addBadge(presented(), pastePt[0], pastePt[1], dp(13), CanvasGuide.BADGE_PASTE, this::queueView);
+        }
+    }
+    /** Copies the currently floating selection to the clipboard. */
+    void copySelection() {
+        if (selection == null || document == null) return;
+        boolean hadClipboard = clipboard != null;
+        clipboard = SelectionClipboard.copy(selection, document);
+        if (!hadClipboard) { eraseGuide(); drawSelectionFrame(); flush(true); }
+        app.message("Copied.");
+    }
+    /** Pastes the copied selection as a new floating selection with full transform controls. */
+    void pasteSelection() {
+        if (clipboard == null || document == null) return;
+        if (!document.layerVisible(document.activeLayer())) {
+            app.message("This layer is hidden. Open Layers to show it or select another layer.");
+            return;
+        }
+        if (selection != null) placeSelection();
+        float[] screenOffset = {dp(24), dp(24)};
+        viewToPage.mapVectors(screenOffset);
+        float[] center = {getWidth() / 2f, getHeight() / 2f};
+        viewToPage.mapPoints(center);
+        FloatingSelection pasted = clipboard.paste(document, screenOffset[0], screenOffset[1], center[0], center[1]);
+        floatSelection(pasted);
     }
     /** Deletes everything lifted inside the lasso from the active layer as one undo step. */
     private void deleteSelection() {
         if (selection == null) return;
         FloatingSelection piece = selection; Rect area = endSelection();
+        if (clipboard != null) clipboard.onCancelled(piece);
         boolean changed;
         try { changed = piece.delete(document); }
         catch (IllegalStateException error) { changed = false; app.message(error.getMessage()); }
@@ -1028,6 +1076,7 @@ final class DrawingPad extends View {
     void placeSelection() {
         if (selection == null) return;
         FloatingSelection piece = selection; Rect area = endSelection();
+        if (clipboard != null) clipboard.onCommitted(piece, document);
         boolean changed;
         try { changed = piece.place(document); }
         catch (IllegalStateException error) { changed = false; app.message(error.getMessage()); }
@@ -1039,7 +1088,9 @@ final class DrawingPad extends View {
     boolean cancelSelection() {
         if (selection == null) return false;
         if (selectionHandle != FloatingSelection.NONE) { selectionHandle = FloatingSelection.NONE; endPenPreview(); }
+        FloatingSelection piece = selection;
         renderArea(endSelection()); flush(true);
+        if (clipboard != null) clipboard.onCancelled(piece);
         return true;
     }
     /** Forgets the floating piece and its frame; returns the page pixels its preview covered. */

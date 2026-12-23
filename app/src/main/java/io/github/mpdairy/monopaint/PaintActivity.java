@@ -825,6 +825,21 @@ public final class PaintActivity extends Activity implements ControlHost {
         ToolSettingsPanel panel = new ToolSettingsPanel(this, anchor == null ? toolbar.toolRail : anchor);
         panel.show(); return panel.popup;
     }
+    /** Opens Lasso paste action beside the Lasso toolbar button when something is copied. */
+    void showLassoActions() {
+        closePagePanel(); dismiss(toolPicker); closePaletteEditor();
+        if (!pad.hasClipboard()) return;
+        View anchor = toolbar.selectionButtons.get("tool:LASSO");
+        SidePanel panel = new SidePanel(this, anchor == null ? toolbar.toolRail : anchor, 220);
+        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
+        Button paste = new Button(this); paste.setAllCaps(false); paste.setBackgroundColor(Color.WHITE);
+        paste.setText("Paste"); paste.setContentDescription("Paste copied selection");
+        paste.setOnClickListener(v -> { panel.popup.dismiss(); pad.pasteSelection(); });
+        row.addView(paste, new LinearLayout.LayoutParams(0, dp(48), 1));
+        row.addView(panel.closeButton("Close lasso actions"), new LinearLayout.LayoutParams(dp(48), dp(48)));
+        panel.panel.addView(row);
+        panel.show();
+    }
     void showLayers(ToolButton anchor) {
         closePagePanel();
         if (busy()) return;

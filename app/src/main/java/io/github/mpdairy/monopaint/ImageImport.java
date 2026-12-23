@@ -58,11 +58,17 @@ final class ImageImport {
         content.setPadding(pad, Ui.dp(app, 8), pad, 0);
         content.addView(preview, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout turns = new LinearLayout(app);
-        turns.addView(turnButton(app, "Turn left", R.drawable.ic_turn_left, () -> preview.turn(3)), new LinearLayout.LayoutParams(0, Ui.dp(app, 52), 1));
-        turns.addView(turnButton(app, "Turn right", R.drawable.ic_turn_right, () -> preview.turn(1)), new LinearLayout.LayoutParams(0, Ui.dp(app, 52), 1));
+        android.widget.Button turnLeft = turnButton(app, "Turn left", R.drawable.ic_turn_left, () -> preview.turn(3));
+        Tooltips.set(turnLeft, "import.turn_left");
+        turns.addView(turnLeft, new LinearLayout.LayoutParams(0, Ui.dp(app, 52), 1));
+        android.widget.Button turnRight = turnButton(app, "Turn right", R.drawable.ic_turn_right, () -> preview.turn(1));
+        Tooltips.set(turnRight, "import.turn_right");
+        turns.addView(turnRight, new LinearLayout.LayoutParams(0, Ui.dp(app, 52), 1));
         content.addView(turns);
         RadioGroup target = new RadioGroup(app);
         RadioButton current = choice(target, "On the current layer"), newLayer = choice(target, "On a new layer");
+        Tooltips.set(current, "import.current_layer");
+        Tooltips.set(newLayer, "import.new_layer");
         boolean room = page.layerCount() < ToneDocument.MAX_LAYERS;
         newLayer.setEnabled(room);
         target.check(room && app.prefs.importNewLayer() ? newLayer.getId() : current.getId());
@@ -73,6 +79,8 @@ final class ImageImport {
         }
         RadioGroup size = new RadioGroup(app);
         RadioButton fit = choice(size, "Fit the page"), actual = choice(size, "Actual size");
+        Tooltips.set(fit, "import.fit_page");
+        Tooltips.set(actual, "import.actual_size");
         size.check(fit.getId());
         size.setOnCheckedChangeListener((group, id) -> preview.fit(fit.isChecked()));
         content.addView(size);
@@ -206,7 +214,7 @@ final class ImageImport {
             if (in == null) throw new IOException("This picture couldn't be opened.");
             BitmapFactory.decodeStream(in, null, bounds);
         }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new IOException("This file isn't a picture MonoPaint can read.");
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new IOException("This file isn't a picture Monopainter can read.");
         return new int[]{bounds.outWidth, bounds.outHeight};
     }
     /** The picture shrunk, keeping its proportions, to at most {@code side} pixels a side. */
@@ -225,7 +233,7 @@ final class ImageImport {
         try (InputStream in = app.getContentResolver().openInputStream(picture)) {
             decoded = in == null ? null : BitmapFactory.decodeStream(in, null, options);
         }
-        if (decoded == null) throw new IOException("This file isn't a picture MonoPaint can read.");
+        if (decoded == null) throw new IOException("This file isn't a picture Monopainter can read.");
         if (decoded.getWidth() == width && decoded.getHeight() == height) return decoded;
         Bitmap sized = Bitmap.createScaledBitmap(decoded, width, height, true);
         decoded.recycle();

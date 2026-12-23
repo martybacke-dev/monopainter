@@ -66,7 +66,11 @@ final class Ui {
         if (callback == null || Proxy.isProxyClass(callback.getClass())) return;
         window.setCallback((Window.Callback)Proxy.newProxyInstance(Window.Callback.class.getClassLoader(),
                 new Class<?>[]{Window.Callback.class}, (proxy, method, args) -> {
-                    if (method.getName().equals("dispatchTouchEvent")) notePress((MotionEvent)args[0]);
+                    if (method.getName().equals("dispatchTouchEvent")) {
+                        MotionEvent event = (MotionEvent)args[0];
+                        notePress(event);
+                        if (Tooltips.onWindowTouch(window.getDecorView(), event, window.getDecorView())) return true;
+                    }
                     try { return method.invoke(callback, args); }
                     catch (InvocationTargetException error) { throw error.getCause(); }
                 }));

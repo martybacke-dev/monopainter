@@ -60,7 +60,7 @@ final class ToolStroke implements DrawingStroke {
         // Flow 50% matches the eraser's strength.
         else if(settings.tool==ToolSettings.Tool.AIRBRUSH)
             ToneDabs.soft(document,x,y,diameter/2,settings.softness,pressure,settings.strength/50f,erasing?ToneDocument.ERASE:gray);
-        else neighborhood=ToneDabs.soften(document,x,y,diameter/2,dx,dy,settings.strength,neighborhood);
+        else neighborhood=ToneDabs.soften(document,x,y,diameter/2,dx,dy,settings.strength,pressure,neighborhood);
     }
     @Override public boolean finish() { return document.finish(); }
 }

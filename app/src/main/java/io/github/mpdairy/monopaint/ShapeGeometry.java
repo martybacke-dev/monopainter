@@ -80,4 +80,113 @@ final class ShapeGeometry {
             if(first>=0) { next[y*4]=first;next[y*4+1]=last+1; }
         }
     }
+
+    /** Rasters a line segment between arbitrary endpoints into {@code spans}. */
+    static void rasterLine(ToolSettings settings, int width, int height,
+                           float x0, float y0, float x1, float y1, int[] spans) {
+        ShapeGeometry geometry = new ShapeGeometry(settings, width, height, x0, y0);
+        geometry.next = spans;
+        java.util.Arrays.fill(spans, 0);
+        geometry.line(x1, y1);
+    }
+
+    /**
+     * Rasters a positioned, sized, and rotated Rectangle, Square, Oval, or Circle into
+     * {@code spans} (at most two intervals per row, matching {@link ShapePreview}).
+     */
+    static void rasterPose(ToolSettings settings, int width, int height,
+                           double cx, double cy, double halfW, double halfH, double angle, int[] spans) {
+        java.util.Arrays.fill(spans, 0);
+        if (halfW < 0.5 || halfH < 0.5) return;
+        boolean oval = settings.shape == ToolSettings.Shape.OVAL || settings.shape == ToolSettings.Shape.CIRCLE;
+        double outline = settings.outlineWidth;
+        double cos = Math.cos(angle), sin = Math.sin(angle);
+        double[] outer = new double[2], inner = new double[2];
+        double boundY = Math.abs(sin) * halfW + Math.abs(cos) * halfH;
+        int topRow = Math.max(0, (int)Math.floor(cy - boundY));
+        int bottomRow = Math.min(height - 1, (int)Math.ceil(cy + boundY));
+        if (oval) {
+            double rx2 = halfW * halfW, ry2 = halfH * halfH;
+            double a = (cos * cos) / rx2 + (sin * sin) / ry2;
+            double bFactor = 2 * cos * sin * (1 / rx2 - 1 / ry2);
+            double cFactor = (sin * sin) / rx2 + (cos * cos) / ry2;
+            boolean canHollow = !settings.filled && halfW > outline && halfH > outline;
+            double irx = halfW - outline, iry = halfH - outline;
+            double irx2 = irx * irx, iry2 = iry * iry;
+            double ia = canHollow ? (cos * cos) / irx2 + (sin * sin) / iry2 : 0;
+            double ibFactor = canHollow ? 2 * cos * sin * (1 / irx2 - 1 / iry2) : 0;
+            double icFactor = canHollow ? (sin * sin) / irx2 + (cos * cos) / iry2 : 0;
+            for (int row = topRow; row <= bottomRow; row++) {
+                double dy = row + 0.5 - cy;
+                if (!ellipseRow(cx, dy, a, bFactor, cFactor, outer)) continue;
+                if (canHollow && ellipseRow(cx, dy, ia, ibFactor, icFactor, inner)) {
+                    putSpan(spans, width, row, outer[0], inner[0]);
+                    putSpan(spans, width, row, inner[1], outer[1]);
+                } else {
+                    putSpan(spans, width, row, outer[0], outer[1]);
+                }
+            }
+            return;
+        }
+        double[] ox = new double[4], oy = new double[4];
+        rectCorners(cx, cy, halfW, halfH, cos, sin, ox, oy);
+        boolean canHollow = !settings.filled && halfW > outline && halfH > outline;
+        double[] ix = canHollow ? new double[4] : null, iy = canHollow ? new double[4] : null;
+        if (canHollow) rectCorners(cx, cy, halfW - outline, halfH - outline, cos, sin, ix, iy);
+        for (int row = topRow; row <= bottomRow; row++) {
+            double py = row + 0.5;
+            if (!convexQuadRow(ox, oy, py, outer)) continue;
+            if (canHollow && convexQuadRow(ix, iy, py, inner)) {
+                putSpan(spans, width, row, outer[0], inner[0]);
+                putSpan(spans, width, row, inner[1], outer[1]);
+            } else {
+                putSpan(spans, width, row, outer[0], outer[1]);
+            }
+        }
+    }
+
+    private static boolean ellipseRow(double cx, double dy, double a, double bFactor, double cFactor, double[] out) {
+        double b = dy * bFactor, c = dy * dy * cFactor - 1;
+        double disc = b * b - 4 * a * c;
+        if (disc <= 0) return false;
+        double root = Math.sqrt(disc);
+        out[0] = cx + (-b - root) / (2 * a);
+        out[1] = cx + (-b + root) / (2 * a);
+        return out[0] < out[1];
+    }
+
+    private static void rectCorners(double cx, double cy, double hw, double hh,
+                                    double cos, double sin, double[] x, double[] y) {
+        double dxw = cos * hw, dyw = sin * hw, dxh = -sin * hh, dyh = cos * hh;
+        x[0] = cx - dxw - dxh; y[0] = cy - dyw - dyh;
+        x[1] = cx + dxw - dxh; y[1] = cy + dyw - dyh;
+        x[2] = cx + dxw + dxh; y[2] = cy + dyw + dyh;
+        x[3] = cx - dxw + dxh; y[3] = cy - dyw + dyh;
+    }
+
+    private static boolean convexQuadRow(double[] x, double[] y, double py, double[] out) {
+        double min = Double.POSITIVE_INFINITY, max = Double.NEGATIVE_INFINITY;
+        int hits = 0;
+        for (int i = 0, j = 3; i < 4; j = i++) {
+            double y0 = y[j], y1 = y[i];
+            if ((y0 <= py) == (y1 <= py)) continue;
+            double ix = x[j] + (py - y0) / (y1 - y0) * (x[i] - x[j]);
+            if (ix < min) min = ix;
+            if (ix > max) max = ix;
+            hits++;
+        }
+        if (hits < 2 || min >= max) return false;
+        out[0] = min; out[1] = max;
+        return true;
+    }
+
+    private static void putSpan(int[] spans, int width, int y, double left, double right) {
+        int end = Math.min(width, (int)Math.ceil(right - 0.5));
+        int start = Math.max(0, (int)Math.ceil(left - 0.5));
+        if (start >= end) return;
+        int offset = y * 4;
+        if (spans[offset] < spans[offset + 1]) offset += 2;
+        spans[offset] = start;
+        spans[offset + 1] = end;
+    }
 }

@@ -42,6 +42,7 @@ class SidePanel {
     Button closeButton(String description) {
         Button close = new Button(app); close.setText("×"); close.setTag(SettingsForm.CLOSE);
         close.setContentDescription(description); close.setBackgroundColor(Color.WHITE); close.setStateListAnimator(null);
+        Tooltips.set(close, "tool_setting.close");
         close.setOnClickListener(v -> popup.dismiss()); return close;
     }
 }

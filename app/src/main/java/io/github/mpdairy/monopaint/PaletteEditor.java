@@ -60,11 +60,13 @@ final class PaletteEditor {
         TextView title = new TextView(app); title.setText("Palette"); title.setTextSize(18); title.setTextColor(Color.BLACK);
         heading.addView(title, new LinearLayout.LayoutParams(0, dp(48), 1));
         Button close = new Button(app); close.setText("×"); close.setTextSize(24); close.setContentDescription("Close palette");
+        Tooltips.set(close, "palette.close");
         close.setBackgroundColor(Color.WHITE); close.setOnClickListener(v -> app.closePaletteEditor());
         heading.addView(close, new LinearLayout.LayoutParams(dp(48), dp(48))); content.addView(heading);
         LinearLayout tools = new LinearLayout(app); tools.setGravity(Gravity.TOP);
         grid.setOrientation(LinearLayout.VERTICAL); tools.addView(grid, new LinearLayout.LayoutParams(dp(112), -2));
         trash.setImageResource(R.drawable.ic_trash); trash.setContentDescription("Drag a palette swatch here to delete");
+        Tooltips.set(trash, "palette.trash");
         trash.setBackgroundColor(Color.WHITE); trash.setPadding(dp(12), dp(12), dp(12), dp(12));
         LinearLayout.LayoutParams bin = new LinearLayout.LayoutParams(dp(48), dp(48)); bin.leftMargin = dp(16);
         tools.addView(trash, bin); trash.setClickable(false);
@@ -95,6 +97,7 @@ final class PaletteEditor {
             if (i % 2 == 0) { row = new LinearLayout(app); grid.addView(row); }
             PaletteSwatch cell = new PaletteSwatch(app, i < shades.size() ? shades.get(i) : -1, true);
             cell.setContentDescription(i < shades.size() ? "Edit palette shade " + (i+1) : "Add palette shade");
+            Tooltips.set(cell, i < shades.size() ? "palette.cell" : "palette.add_cell");
             row.addView(cell, new LinearLayout.LayoutParams(dp(56), dp(56))); cells.add(cell);
             cell.setOnClickListener(v -> select(index));
             cell.setOnDragListener((v, event) -> dragEvent(index, event));
@@ -119,7 +122,6 @@ final class PaletteEditor {
                 v.getParent().requestDisallowInterceptTouchEvent(false);
             return started[0];
         });
-        cell.setOnLongClickListener(v -> startDrag(cell, index));
     }
     void refreshSelection() {
         for (int i = 0; i < cells.size(); i++) {

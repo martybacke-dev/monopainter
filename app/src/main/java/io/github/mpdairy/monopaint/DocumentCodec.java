@@ -16,14 +16,24 @@ final class DocumentCodec {
     private static final int OPACITY_MAGIC = 0x54534d33; // TSM3
     /** TSM3 followed by the page's masking fluid; pages without any keep writing TSM3. */
     private static final int MASK_MAGIC = 0x54534d34; // TSM4
+    /** Adds per-page paper texture metadata (type, strength, scale) and optional mask; untextured pages keep writing TSM3/TSM4. */
+    private static final int TEXTURE_MAGIC = 0x54534d35; // TSM5
     static void write(OutputStream stream, ToneDocument.Snapshot snapshot) throws IOException {
+        boolean textured = snapshot.paperTexture != null && snapshot.paperTexture.isActive();
         DataOutputStream header=new DataOutputStream(stream);
-        header.writeInt(snapshot.mask != null ? MASK_MAGIC : OPACITY_MAGIC); header.writeInt(snapshot.width); header.writeInt(snapshot.height);
+        header.writeInt(textured ? TEXTURE_MAGIC : snapshot.mask != null ? MASK_MAGIC : OPACITY_MAGIC);
+        header.writeInt(snapshot.width); header.writeInt(snapshot.height);
         java.util.zip.Deflater deflater=new java.util.zip.Deflater();
         try {
             DeflaterOutputStream compressed=new DeflaterOutputStream(stream,deflater);
             CRC32 crc=new CRC32();
             DataOutputStream data=new DataOutputStream(new java.util.zip.CheckedOutputStream(compressed,crc));
+            if (textured) {
+                data.writeBoolean(snapshot.mask != null);
+                data.writeByte(snapshot.paperTexture.type.ordinal());
+                data.writeByte(snapshot.paperTexture.strength);
+                data.writeShort(snapshot.paperTexture.scale);
+            }
             data.writeInt(snapshot.layers.size()); data.writeInt(snapshot.active);
             for(ToneDocument.Layer layer:snapshot.layers) {
                 data.writeUTF(layer.name); data.writeBoolean(layer.visible); data.writeByte(layer.opacity);
@@ -34,12 +44,23 @@ final class DocumentCodec {
             compressed.finish(); compressed.flush();
         } finally { deflater.end(); }
     }
-    private static ToneDocument readLayers(InputStream stream,int width,int height,boolean retain,boolean hasOpacity,boolean hasMask) throws IOException {
+    private static ToneDocument readLayers(InputStream stream,int width,int height,boolean retain,boolean hasOpacity,boolean hasMask,boolean hasTexture) throws IOException {
         java.util.zip.Inflater inflater=new java.util.zip.Inflater();
         try {
             InflaterInputStream compressed=new InflaterInputStream(stream,inflater);
             CRC32 crc=new CRC32();
             DataInputStream data=new DataInputStream(new java.util.zip.CheckedInputStream(compressed,crc));
+            PaperTexture.Config paperTexture=PaperTexture.Config.NONE;
+            if(hasTexture) {
+                int maskFlag=data.readUnsignedByte();
+                if(maskFlag>1) throw new IOException("Invalid mask flag");
+                hasMask=maskFlag==1;
+                int typeOrdinal=data.readUnsignedByte(), strength=data.readUnsignedByte(), scale=data.readUnsignedShort();
+                PaperTexture.Type[] types=PaperTexture.Type.values();
+                if(typeOrdinal>=types.length||strength>100||scale<PaperTexture.MIN_SCALE||scale>PaperTexture.MAX_SCALE)
+                    throw new IOException("Invalid paper texture");
+                paperTexture=new PaperTexture.Config(types[typeOrdinal],strength,scale);
+            }
             int count=data.readInt(),active=data.readInt();
             if(count<1||count>ToneDocument.MAX_LAYERS||active<0||active>=count) throw new IOException("Invalid layers");
             java.util.ArrayList<ToneDocument.Layer> layers=new java.util.ArrayList<>();
@@ -64,7 +85,7 @@ final class DocumentCodec {
             long checksum=crc.getValue();
             if(new DataInputStream(compressed).readLong()!=checksum) throw new IOException("Painting checksum mismatch");
             if(compressed.read()!=-1) throw new IOException("Extra painting data");
-            return retain?new ToneDocument(width,height,layers,active,mask):null;
+            return retain?new ToneDocument(width,height,layers,active,mask,paperTexture):null;
         } finally { inflater.end(); }
     }
     static void write(OutputStream stream, int width, int height, byte[] tones) throws IOException {
@@ -88,13 +109,13 @@ final class DocumentCodec {
     private static ToneDocument read(InputStream stream,boolean retain,int expectedWidth,int expectedHeight) throws IOException {
         DataInputStream header = new DataInputStream(stream);
         int magic=header.readInt();
-        if (magic != MAGIC && magic != LAYER_MAGIC && magic != OPACITY_MAGIC && magic != MASK_MAGIC) throw new IOException("Unknown painting format");
+        if (magic != MAGIC && magic != LAYER_MAGIC && magic != OPACITY_MAGIC && magic != MASK_MAGIC && magic != TEXTURE_MAGIC) throw new IOException("Unknown painting format");
         int width = header.readInt(), height = header.readInt();
         try { ToneDocument.validateSize(width, height); }
         catch (IllegalArgumentException invalid) { throw new IOException("Invalid painting dimensions", invalid); }
         if(expectedWidth!=0&&(width!=expectedWidth||height!=expectedHeight)) throw new IOException("Page size mismatch");
-        if(magic==LAYER_MAGIC || magic==OPACITY_MAGIC || magic==MASK_MAGIC)
-            return readLayers(stream,width,height,retain,magic!=LAYER_MAGIC,magic==MASK_MAGIC);
+        if(magic==LAYER_MAGIC || magic==OPACITY_MAGIC || magic==MASK_MAGIC || magic==TEXTURE_MAGIC)
+            return readLayers(stream,width,height,retain,magic!=LAYER_MAGIC,magic==MASK_MAGIC,magic==TEXTURE_MAGIC);
         long checksum=header.readLong();
         byte[] tones = retain?new byte[width * height]:null;
         CRC32 crc = new CRC32();

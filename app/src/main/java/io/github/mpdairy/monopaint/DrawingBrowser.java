@@ -77,9 +77,11 @@ final class DrawingBrowser {
         location = new TextView(activity); location.setTextSize(18); content.addView(location);
         LinearLayout actions = new LinearLayout(activity);
         up = new Button(activity); up.setText("Up"); up.setAllCaps(false);
+        Tooltips.set(up, "browser.up");
         up.setOnClickListener(v -> navigate(DrawingFiles.parent(folder)));
         actions.addView(up, new LinearLayout.LayoutParams(0, dp(52), 1));
         newFolder = new Button(activity); newFolder.setText("New folder"); newFolder.setAllCaps(false);
+        Tooltips.set(newFolder, "browser.new_folder");
         newFolder.setOnClickListener(v -> createFolder());
         actions.addView(newFolder, new LinearLayout.LayoutParams(0, dp(52), 1)); content.addView(actions);
         if (choosingPicture()) newFolder.setVisibility(View.GONE);
@@ -101,7 +103,9 @@ final class DrawingBrowser {
         // Unsaved changes are settled before the Open browser appears.
         if (saving) {
             name = new EditText(activity); name.setSingleLine(true); name.setHint("Painting name");
-            name.setContentDescription("Painting name"); name.setText(currentName); content.addView(name);
+            name.setContentDescription("Painting name"); name.setText(currentName);
+            Tooltips.set(name, "browser.name");
+            content.addView(name);
         }
         AlertDialog.Builder builder = new AlertDialog.Builder(activity)
                 .setTitle(saving ? "Save painting as…" : choosingPicture() ? "Import image" : "Open painting").setView(content)

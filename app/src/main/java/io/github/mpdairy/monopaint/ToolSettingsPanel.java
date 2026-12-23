@@ -68,9 +68,12 @@ final class ToolSettingsPanel extends SidePanel {
     private LinearLayout actions() {
         LinearLayout actions = new LinearLayout(app); actions.setGravity(Gravity.END);
         Button save = new Button(app); save.setAllCaps(false); save.setBackgroundColor(Color.WHITE);
-        if (presetId.isEmpty()) { save.setText("Add to Toolbar"); save.setContentDescription("Add to Toolbar"); }
-        else {
+        if (presetId.isEmpty()) {
+            save.setText("Add to Toolbar"); save.setContentDescription("Add to Toolbar");
+            Tooltips.set(save, "tool_setting.add_to_toolbar");
+        } else {
             save.setContentDescription("Delete custom tool");
+            Tooltips.set(save, "tool_setting.delete_preset");
             save.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_trash, 0, 0, 0);
         }
         save.setOnClickListener(v -> {

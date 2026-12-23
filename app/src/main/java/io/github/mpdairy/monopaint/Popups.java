@@ -31,7 +31,8 @@ final class Popups {
         boolean openedByFinger = Ui.fingerPress();
         popup.setTouchInterceptor((panel, event) -> {
             Ui.notePress(event);
-            return focusable && Ui.restingOutside(panel, event, openedByFinger);
+            if (focusable && Ui.restingOutside(panel, event, openedByFinger)) return true;
+            return Tooltips.onWindowTouch(panel, event, null);
         });
         return popup;
     }

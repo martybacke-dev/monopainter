@@ -31,6 +31,17 @@ final class ShapePreview {
         geometry.raster(x,y,next);
         return apply(display,logical);
     }
+    Rect preview(FloatingShape shape,Bitmap display,boolean logical) {
+        if(ended || shape==null)return new Rect();
+        shape.raster(next,document.width,document.height);
+        return apply(display,logical);
+    }
+    /** Redraws the whole floating shape after the raster beneath was re-rendered. */
+    Rect showAll(FloatingShape shape,Bitmap display,boolean logical) {
+        if(ended || shape==null)return new Rect();
+        java.util.Arrays.fill(previous,0);
+        return preview(shape,display,logical);
+    }
     private Rect apply(Bitmap display,boolean logical) {
         nativeApply(display,tones,alpha,visible,active,shade,previous,next,ViewportBitmap.DOTS,logical,dirty);
         int[] swap=previous;previous=next;next=swap;
@@ -45,8 +56,16 @@ final class ShapePreview {
     boolean finish() {
         if(ended)return false;ended=true;
         document.begin();
+        PaperTexture.Config texture = document.isMaskingTarget() ? PaperTexture.Config.NONE : document.paperTexture();
+        boolean textured = texture.isActive();
         for(int y=0;y<document.height;y++)for(int part=0;part<4;part+=2) {
-            int at=y*4+part;document.paintSpan(previous[at],previous[at+1],y,shade);
+            int at=y*4+part, from=previous[at], to=previous[at+1];
+            if(!textured) document.paintSpan(from,to,y,shade);
+            else for(int x=Math.max(0,from);x<Math.min(document.width,to);x++) {
+                float contact=texture.contact(x,y,0.5f);
+                if(shade==ToneDocument.ERASE) document.eraseFromBase(x,y,contact);
+                else document.paintTone(x,y,shade,Math.round(255*contact));
+            }
         }
         return document.finish();
     }

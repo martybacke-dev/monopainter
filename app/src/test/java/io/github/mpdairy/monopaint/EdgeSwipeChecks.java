@@ -61,7 +61,88 @@ final class EdgeSwipeChecks {
             paused[paused.length-1]=new int[]{last[0]+120,-1,-1,0};
             check(!manta(paused,paused.length),"Pausing in the lost-sample band before lifting never toggles");
         }
-        System.out.println("PASS: four exact-edge destinations, on-reach toggle, short strokes, edge taps, multi-touch, pen, cancellation, diagonal rejection and recorded Manta swipes");
+        checkCornerSwipes();
+        checkPageSwipes();
+        System.out.println("PASS: four exact-edge destinations, on-reach toggle, short strokes, edge taps, multi-touch, pen, cancellation, diagonal rejection, recorded Manta swipes, corner swipes and page swipes");
+    }
+    static void checkCornerSwipes() {
+        CornerSwipe hide=new CornerSwipe();
+        // Diagonal up-left hide triggers on reaching upper-left corner.
+        hide.startHide(false,1000,300,300,1000,24,48,64,40);
+        check(!hide.event(2,1060,1,true,180,180),"Corner hide does not fire mid-canvas");
+        check(hide.event(2,1120,1,true,40,40),"Corner hide fires on reaching upper-left corner");
+        check(!hide.event(1,1140,1,true,40,40),"Release does not fire corner hide twice");
+        // Fast exit within the lost-sample band triggers on lift.
+        hide.startHide(false,1000,300,300,1000,24,48,64,40);
+        hide.event(2,1040,1,true,150,150);
+        check(hide.event(1,1060,1,true,65,65),"Fast diagonal fling into exit band hides panels");
+        // Horizontal and vertical swipes are rejected by diagonal corner hide.
+        hide.startHide(false,1000,300,200,1000,24,48,64,40);
+        check(!hide.event(1,1100,1,true,20,200),"Horizontal swipe rejected by corner hide");
+        hide.startHide(false,1000,200,300,1000,24,48,64,40);
+        check(!hide.event(1,1100,1,true,200,20),"Vertical swipe rejected by corner hide");
+        // Short swipe and reversal are rejected.
+        hide.startHide(false,1000,300,300,1000,24,48,64,40);
+        check(!hide.event(1,1200,1,true,250,250),"Short corner swipe rejected");
+        hide.startHide(false,1000,300,300,1000,24,48,64,40);
+        hide.event(2,1040,1,true,200,200);
+        hide.event(2,1080,1,true,260,260);
+        check(!hide.event(1,1140,1,true,30,30),"Reversal rejects corner hide");
+        // Multi-finger and pen are rejected.
+        hide.startHide(false,1000,300,300,1000,24,48,64,40);
+        check(!hide.event(2,1100,2,true,30,30),"Two fingers cannot trigger corner hide");
+        hide.startHide(false,1000,300,300,1000,24,48,64,40);
+        check(!hide.event(2,1100,1,false,30,30),"Pen cannot trigger corner hide");
+        // Right-handed upper-right corner hide.
+        hide.startHide(true,1000,700,300,1000,24,48,64,40);
+        check(hide.event(2,1100,1,true,960,40),"Right-handed corner hide targets upper-right corner");
+        // Diagonal down-right show from upper-left corner.
+        CornerSwipe show=new CornerSwipe();
+        show.startShow(false,1000,50,50,1000,112,72);
+        check(show.event(2,1120,1,true,120,120),"Diagonal swipe down from upper-left restores panels");
+        show.startShow(false,1000,50,50,1000,112,72);
+        check(show.event(1,1120,1,true,95,95),"Lift at 80% travel restores panels");
+        // Starting away from the corner is rejected.
+        show.startShow(false,1000,300,300,1000,112,72);
+        check(!show.event(2,1120,1,true,420,420),"Show swipe must start near corner");
+        // Right-handed upper-right corner show.
+        show.startShow(true,1000,950,50,1000,112,72);
+        check(show.event(2,1120,1,true,880,120),"Right-handed corner show drags down-left from upper-right");
+        // Multi-finger and pen rejected on show.
+        show.startShow(false,1000,50,50,1000,112,72);
+        check(!show.event(2,1100,2,true,120,120),"Two fingers cannot trigger corner show");
+        show.startShow(false,1000,50,50,1000,112,72);
+        check(!show.event(2,1100,1,false,120,120),"Pen cannot trigger corner show");
+    }
+    static void checkPageSwipes() {
+        PageSwipe swipe=new PageSwipe();
+        // Long swipe left starting near far right -> NEXT.
+        swipe.start(100,1000,950,500,1000,180,48);
+        check(swipe.event(2,1100,1,true,700,500)==PageSwipe.NONE,"Short swipe left does not turn page");
+        check(swipe.event(2,1200,1,true,500,500)==PageSwipe.NEXT,"Long swipe left from far right turns to next page");
+        // Long swipe right starting near far left -> PREVIOUS.
+        swipe.start(100,1000,250,500,1000,180,48);
+        check(swipe.event(2,1100,1,true,500,500)==PageSwipe.NONE,"Short swipe right does not turn page");
+        check(swipe.event(2,1200,1,true,700,500)==PageSwipe.PREVIOUS,"Long swipe right from far left turns to previous page");
+        // Middle start is rejected.
+        swipe.start(100,1000,600,500,1000,180,48);
+        check(swipe.event(2,1200,1,true,150,500)==PageSwipe.NONE,"Swipe starting in middle does not turn page");
+        // Diagonal/vertical drift rejects page swipe.
+        swipe.start(100,1000,950,500,1000,180,48);
+        check(swipe.event(2,1200,1,true,500,800)==PageSwipe.NONE,"Diagonal swipe does not turn page");
+        // Reversal rejects page swipe.
+        swipe.start(100,1000,950,500,1000,180,48);
+        swipe.event(2,1080,1,true,700,500);
+        swipe.event(2,1120,1,true,780,500);
+        check(swipe.event(1,1200,1,true,450,500)==PageSwipe.NONE,"Reversal rejects page swipe");
+        // Multi-finger and pen rejected.
+        swipe.start(100,1000,950,500,1000,180,48);
+        check(swipe.event(2,1200,2,true,450,500)==PageSwipe.NONE,"Two fingers cannot turn page");
+        swipe.start(100,1000,950,500,1000,180,48);
+        check(swipe.event(2,1200,1,false,450,500)==PageSwipe.NONE,"Pen cannot turn page");
+        // Wrong direction rejected.
+        swipe.start(100,1000,950,500,1000,180,48);
+        check(swipe.event(1,1200,1,true,1050,500)==PageSwipe.NONE,"Swiping right from far right does not turn page");
     }
     /** Replays like EdgeBars on a 1920×2560, 300 dpi Manta; {@code count} truncates before lifting at the last kept sample. */
     static boolean manta(int[][] stroke,int count) {

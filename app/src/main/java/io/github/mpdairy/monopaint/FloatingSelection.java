@@ -9,8 +9,8 @@ package io.github.mpdairy.monopaint;
  * q in piece pixels.
  */
 final class FloatingSelection {
-    /** What a pen-down at a point grabs: nothing, the piece itself, its turning knob, or corner {@code SCALE + i}. */
-    static final int NONE = -1, MOVE = 0, ROTATE = 1, SCALE = 2;
+    /** What a pen-down at a point grabs: nothing, the piece itself, its turning knob, corner {@code SCALE + i}, or delete. */
+    static final int NONE = -1, MOVE = 0, ROTATE = 1, SCALE = 2, DELETE = 6;
     /** Turns within this many degrees of a quarter turn settle on it. */
     private static final double SNAP = 4;
     final int width, height;
@@ -172,9 +172,41 @@ final class FloatingSelection {
             }
         }
         float[] knob = knobAt(c, knobEdge, distance, false);
-        if (!knobInside && !turning && (knob[0] < visible[0] || knob[1] < visible[1] || knob[0] > visible[2] || knob[1] > visible[3]))
+        if (!turning && !inside(knob, visible)) {
+            int opposite = (knobEdge + 2) % 4;
+            float[] flipped = knobAt(c, opposite, distance, false);
+            if (inside(flipped, visible)) {
+                knobEdge = opposite;
+                knobInside = false;
+                return flipped;
+            }
             knobInside = true;
+        }
         return knobInside ? knobAt(c, knobEdge, distance, true) : knob;
+    }
+    private static boolean inside(float[] point, float[] visible) {
+        return point[0] >= visible[0] && point[1] >= visible[1]
+                && point[0] <= visible[2] && point[1] <= visible[3];
+    }
+    /**
+     * Trashcan delete handle beside the rotation knob along its edge tangent, flipping to the
+     * opposite side if off-screen and clamping to {@code visible} otherwise.
+     */
+    float[] trash(float[] knob, float spacing, float[] visible) {
+        if (knob == null) return null;
+        float[] c = corners();
+        int edge = (int)knob[4], next = (edge + 1) % 4;
+        float dx = c[2 * next] - c[2 * edge], dy = c[2 * next + 1] - c[2 * edge + 1];
+        float length = (float)Math.hypot(dx, dy);
+        float tx = length == 0 ? 1 : dx / length, ty = length == 0 ? 0 : dy / length;
+        float[] right = {knob[0] + tx * spacing, knob[1] + ty * spacing};
+        if (inside(right, visible)) return right;
+        float[] left = {knob[0] - tx * spacing, knob[1] - ty * spacing};
+        if (inside(left, visible)) return left;
+        return new float[]{
+                Math.max(visible[0], Math.min(visible[2], right[0])),
+                Math.max(visible[1], Math.min(visible[3], right[1]))
+        };
     }
     private float[] knobAt(float[] c, int edge, float distance, boolean inside) {
         float[] normal = outward(c, edge);
@@ -192,6 +224,11 @@ final class FloatingSelection {
         return length == 0 ? new float[]{0, -1} : new float[]{dy / length, -dx / length};
     }
 
+    /** Same as {@link #hit(float, float, float[], float)} plus the optional trashcan delete handle. */
+    int hit(float x, float y, float[] knob, float[] trash, float reach) {
+        if (trash != null && Math.hypot(x - trash[0], y - trash[1]) <= reach) return DELETE;
+        return hit(x, y, knob, reach);
+    }
     /**
      * What a pen-down at ({@code x}, {@code y}) grabs, given the knob and how far, in page
      * pixels, a handle reaches.
@@ -283,6 +320,14 @@ final class FloatingSelection {
         return Math.max(0, Math.min(255, Math.round(pigment / coverage))) << 8 | Math.min(255, a);
     }
 
+    /** Deletes everything lifted inside the lasso from the active layer as one undo step. */
+    boolean delete(ToneDocument document) {
+        if (!lifted) return false;
+        document.beginLayer();
+        for (int row = 0; row < height; row++) for (int col = 0; col < width; col++)
+            if (alpha[row * width + col] != 0) document.paintTone(cutX + col, cutY + row, 255, 0);
+        return document.finish();
+    }
     /**
      * Lays the piece on the page as one undo step: onto the active layer, which first loses
      * what was lifted, or as a new layer above it.

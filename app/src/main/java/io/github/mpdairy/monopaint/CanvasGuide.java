@@ -16,9 +16,12 @@ import java.util.function.Consumer;
  * preview path. The pixels beneath are kept to erase them again.
  */
 final class CanvasGuide {
+    static final int BADGE_ROTATE = 1, BADGE_TRASH = 2;
     /** Black line width, the white edging's width around it, and the longest stretch one saved tile spans. */
     private final float thin, wide, longest;
     private final Paint paint = new Paint();
+    private final android.graphics.Path path = new android.graphics.Path();
+    private final RectF arcBounds = new RectF();
     /** Presented pixels drawn over, in drawing order, and what was under each. */
     private final ArrayList<Rect> tiles = new ArrayList<>();
     private int[] background = new int[0];
@@ -69,6 +72,77 @@ final class CanvasGuide {
             paint.setColor(Color.BLACK); canvas.drawCircle(dots[i], dots[i+1], ring + thin / 2, paint);
             paint.setColor(Color.WHITE); canvas.drawCircle(dots[i], dots[i+1], ring, paint);
             paint.setColor(Color.BLACK); canvas.drawCircle(dots[i], dots[i+1], radius, paint);
+        }
+        for (int i = first; i < tiles.size(); i++) changed.accept(tiles.get(i));
+    }
+    /**
+     * Draws a black-and-white icon badge at (cx, cy) without antialiasing so pixels remain
+     * strictly binary for Mode.FAST_BINARY. {@link #BADGE_ROTATE} is drawn inside a circular
+     * badge; {@link #BADGE_TRASH} is drawn as a trashcan without an enclosing circle.
+     */
+    void addBadge(Bitmap target, float cx, float cy, float radius, int kind, Consumer<Rect> changed) {
+        int first = tiles.size();
+        RectF bounds = new RectF(cx - radius - wide - 1, cy - radius - wide - 1,
+                cx + radius + wide + 1, cy + radius + wide + 1);
+        keep(target, bounds);
+        Canvas canvas = new Canvas(target);
+        paint.setAntiAlias(false);
+
+        if (kind == BADGE_ROTATE) {
+            // Outer white halo + crisp black ring + white interior so the glyph reads on dark or light paint.
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.WHITE);
+            canvas.drawCircle(cx, cy, radius + thin, paint);
+            paint.setColor(Color.BLACK);
+            canvas.drawCircle(cx, cy, radius, paint);
+            paint.setColor(Color.WHITE);
+            canvas.drawCircle(cx, cy, Math.max(1f, radius - thin), paint);
+
+            paint.setColor(Color.BLACK);
+            float r = radius * 0.52f;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(2f, thin));
+            arcBounds.set(cx - r, cy - r, cx + r, cy + r);
+            // 260-degree clockwise arc ending near the top-right with an arrowhead.
+            canvas.drawArc(arcBounds, 40f, 260f, false, paint);
+            double a = Math.toRadians(300.0);
+            float tipX = cx + (float)(Math.cos(a) * r);
+            float tipY = cy + (float)(Math.sin(a) * r);
+            float head = Math.max(4f, radius * 0.34f);
+            float tx = (float)(-Math.sin(a)), ty = (float)(Math.cos(a));
+            float nx = (float)(Math.cos(a)), ny = (float)(Math.sin(a));
+            paint.setStyle(Paint.Style.FILL);
+            path.reset();
+            path.moveTo(tipX + tx * head * 0.65f, tipY + ty * head * 0.65f);
+            path.lineTo(tipX - tx * head * 0.45f + nx * head * 0.55f, tipY - ty * head * 0.45f + ny * head * 0.55f);
+            path.lineTo(tipX - tx * head * 0.45f - nx * head * 0.55f, tipY - ty * head * 0.45f - ny * head * 0.55f);
+            path.close();
+            canvas.drawPath(path, paint);
+        } else if (kind == BADGE_TRASH) {
+            float s = radius * 0.72f;
+            float lidY = cy - s * 0.55f;
+            float left = cx - s * 0.7f, right = cx + s * 0.7f, bottom = cy + s * 0.9f;
+            float handleLeft = cx - s * 0.35f, handleTop = lidY - s * 0.38f, handleRight = cx + s * 0.35f;
+            // White interior fill keeps the trashcan legible on dark paint.
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.WHITE);
+            canvas.drawRect(left, lidY, right, bottom, paint);
+            canvas.drawRect(handleLeft, handleTop, handleRight, lidY, paint);
+            // White halo pass around the outline.
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(Color.WHITE);
+            paint.setStrokeWidth(wide);
+            canvas.drawLine(cx - s * 0.95f, lidY, cx + s * 0.95f, lidY, paint);
+            canvas.drawRect(handleLeft, handleTop, handleRight, lidY, paint);
+            canvas.drawRect(left, lidY, right, bottom, paint);
+            // Black trashcan lines and vertical ribs.
+            paint.setColor(Color.BLACK);
+            paint.setStrokeWidth(Math.max(2f, thin));
+            canvas.drawLine(cx - s * 0.95f, lidY, cx + s * 0.95f, lidY, paint);
+            canvas.drawRect(handleLeft, handleTop, handleRight, lidY, paint);
+            canvas.drawRect(left, lidY, right, bottom, paint);
+            canvas.drawLine(cx - s * 0.25f, lidY + s * 0.28f, cx - s * 0.25f, bottom - s * 0.22f, paint);
+            canvas.drawLine(cx + s * 0.25f, lidY + s * 0.28f, cx + s * 0.25f, bottom - s * 0.22f, paint);
         }
         for (int i = first; i < tiles.size(); i++) changed.accept(tiles.get(i));
     }

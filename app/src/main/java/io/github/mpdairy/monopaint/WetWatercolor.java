@@ -175,7 +175,8 @@ final class WetWatercolor {
         if (wholeCanvas) hydrate(x - marginLeft, y - marginTop, x + w + marginRight, y + h + marginBottom);
         for (int row = 0; row < h; row++) for (int col = 0; col < w; col++) {
             int px = x + col, py = y + row;
-            if ((mask[row * stride + col] >>> 24) == 0 || px < 0 || py < 0
+            int alpha = mask[row * stride + col] >>> 24;
+            if (alpha == 0 || px < 0 || py < 0
                     || px >= document.width || py >= document.height) continue;
             Tile tile = tileAt(px, py);
             int index = (py % SIDE) * SIDE + px % SIDE;
@@ -183,17 +184,18 @@ final class WetWatercolor {
             if (tile.touched.get(index)) continue;
             tile.touched.set(index);
             strokePixels++;
-            float pigment = (255 - gray) * strength;
+            float effective = strength * (alpha / 255f);
+            float pigment = (255 - gray) * effective;
             if (wholeCanvas) {
                 float old = tile.pigment[index];
-                if (transparent) pigment = old + (255 - old) * (255 - gray) * strength / 510f;
-                else pigment = old + (255 - gray - old) * strength;
+                if (transparent) pigment = old + (255 - old) * (255 - gray) * effective / 510f;
+                else pigment = old + (255 - gray - old) * effective;
                 // Opaque paint starts crisp, then fades into the pigment underneath.
                 // Clear water introduces no white pigment; it only wakes diffusion.
                 tile.target[index] = old * (.6f * wetness) + pigment * (1 - .6f * wetness);
                 tile.pigment[index] = pigment;
                 clearWater(tile, index);
-                if(transparent) document.glazeTone(px,py,Math.round(255 - (255 - gray) * strength));
+                if(transparent) document.glazeTone(px,py,Math.round(255 - (255 - gray) * effective));
                 else document.paintTone(px,py,Math.round(255 - pigment));
                 composite(tile, index, px, py);
                 wake(tile);

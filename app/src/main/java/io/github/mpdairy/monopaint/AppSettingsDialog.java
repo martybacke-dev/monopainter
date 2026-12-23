@@ -10,6 +10,7 @@ import android.widget.CheckBox;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.RadioGroup;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import java.util.ArrayList;
 
@@ -25,10 +26,14 @@ final class AppSettingsDialog {
         content = new LinearLayout(app); content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20), dp(8), dp(20), dp(8));
         label("Drawing hand");
-        content.addView(SettingsForm.pair(app, "Right-handed", "Left-handed", prefs.toolboxRight(),
-                left -> { prefs.setToolboxRight(left); app.applyToolboxSide(); }));
+        RadioGroup hand = SettingsForm.pair(app, "Right-handed", "Left-handed", prefs.toolboxRight(),
+                left -> { prefs.setToolboxRight(left); app.applyToolboxSide(); });
+        Tooltips.set(hand.getChildAt(0), "settings.hand_right");
+        Tooltips.set(hand.getChildAt(1), "settings.hand_left");
+        content.addView(hand);
         Button manualRotation = new Button(app);
         manualRotation.setText(app.landscape ? "Turn to portrait" : "Turn to landscape");
+        Tooltips.set(manualRotation, "settings.rotate");
         content.addView(manualRotation);
         label("Settings text size");
         RadioGroup textSizes = SettingsForm.pair(app, "Medium", "Large", prefs.largeSettingsText(), large -> {
@@ -37,16 +42,36 @@ final class AppSettingsDialog {
         });
         textSizes.getChildAt(0).setContentDescription("Medium settings text");
         textSizes.getChildAt(1).setContentDescription("Large settings text");
+        Tooltips.set(textSizes.getChildAt(0), "settings.text_medium");
+        Tooltips.set(textSizes.getChildAt(1), "settings.text_large");
         content.addView(textSizes);
+        int tooltipSeconds = prefs.tooltipDismissSeconds(app.tooltips.catalog.defaultDismissSeconds());
+        TextView tooltipLabel = new TextView(app);
+        tooltipLabel.setText("Tooltip display\n" + tooltipSeconds + " s");
+        SeekBar tooltipBar = new SeekBar(app);
+        tooltipBar.setContentDescription("Tooltip display duration");
+        tooltipBar.setMax(TooltipCatalog.MAX_DISMISS_SECONDS - TooltipCatalog.MIN_DISMISS_SECONDS);
+        tooltipBar.setProgress(tooltipSeconds - TooltipCatalog.MIN_DISMISS_SECONDS);
+        SettingsForm.sliderRow(content, tooltipLabel, tooltipBar, prefs.largeSettingsText());
+        View tooltipRow = content.getChildAt(content.getChildCount() - 1);
+        Tooltips.set(tooltipRow, "settings.tooltip_duration");
+        Tooltips.set(tooltipBar, "settings.tooltip_duration");
+        Ui.onProgress(tooltipBar, progress -> {
+            int seconds = TooltipCatalog.MIN_DISMISS_SECONDS + progress;
+            tooltipLabel.setText("Tooltip display\n" + seconds + " s");
+            prefs.setTooltipDismissSeconds(seconds);
+        });
         CheckBox gravity = new CheckBox(app);
         gravity.setText("Watercolor uses gravity"); gravity.setContentDescription("Watercolor uses gravity");
         gravity.setChecked(prefs.wetGravity());
         gravity.setOnCheckedChangeListener((button, checked) -> prefs.setWetGravity(checked));
+        Tooltips.set(gravity, "settings.wet_gravity");
         content.addView(gravity);
         CheckBox smooth = new CheckBox(app);
         smooth.setText("Smooth brush edges (better for PNG exports; adds a tiny bit of lag)"); smooth.setContentDescription("Smooth brush edges");
         smooth.setChecked(prefs.smoothEdges());
         smooth.setOnCheckedChangeListener((button, checked) -> prefs.setSmoothEdges(checked));
+        Tooltips.set(smooth, "settings.smooth_edges");
         content.addView(smooth);
         if (Device.supernote()) screenDrawing();
         CheckBox simulate = new CheckBox(app);
@@ -54,11 +79,14 @@ final class AppSettingsDialog {
             String label = app.device.simulates.name + " Simulation Mode";
             simulate.setText(label); simulate.setContentDescription(label);
             simulate.setChecked(app.simulating());
+            Tooltips.set(simulate, "settings.simulate");
             content.addView(simulate);
         }
         label("Toolbar");
         LinearLayout toolsList = new LinearLayout(app); toolsList.setOrientation(LinearLayout.VERTICAL);
         content.addView(toolsList); renderToolbarSettings(toolsList);
+        content.addView(SettingsForm.hintText(app,
+                "Monopainter " + BuildConfig.VERSION_NAME + " (build " + BuildConfig.VERSION_CODE + ")"));
         SettingsForm.style(content, prefs.largeSettingsText());
         SettingsScroller scroll = new SettingsScroller(app, content);
         dialog = new AlertDialog.Builder(app).setTitle("Settings").setView(scroll).setPositiveButton("Done", null).create();
@@ -74,6 +102,8 @@ final class AppSettingsDialog {
                 app::setAndroidDrawing);
         drawing.getChildAt(0).setContentDescription("Fast e-ink drawing");
         drawing.getChildAt(1).setContentDescription("Standard Android drawing");
+        Tooltips.set(drawing.getChildAt(0), "settings.drawing_fast");
+        Tooltips.set(drawing.getChildAt(1), "settings.drawing_android");
         content.addView(drawing);
         String tested = app.device.firmwareTested() ? "tested on this tablet"
                 : "not yet tested on this tablet. If the screen misbehaves, try Standard Android.";
@@ -98,6 +128,7 @@ final class AppSettingsDialog {
             visible.setCompoundDrawables(icon, null, null, null); visible.setCompoundDrawablePadding(dp(12));
             visible.setPadding(dp(4), 0, dp(8), 0);
             visible.setChecked(prefs.toolbarItemVisible(key));
+            Tooltips.set(visible, "settings.toolbar_visible");
             row.addView(visible, new LinearLayout.LayoutParams(0, -1, 1));
             visible.setOnCheckedChangeListener((button, checked) -> {
                 if (!app.toolbar.setVisible(key, checked)) {
@@ -108,6 +139,7 @@ final class AppSettingsDialog {
                 ImageButton move = new ImageButton(app);
                 move.setImageResource(direction < 0 ? R.drawable.ic_move_up : R.drawable.ic_move_down);
                 move.setContentDescription("Move " + name + (direction < 0 ? " up" : " down"));
+                Tooltips.set(move, direction < 0 ? "settings.toolbar_move_up" : "settings.toolbar_move_down");
                 move.setBackgroundColor(Color.WHITE); move.setPadding(dp(12), dp(12), dp(12), dp(12));
                 Ui.setDimmed(move, index+direction >= 0 && index+direction < order.size(), .25f);
                 row.addView(move, new LinearLayout.LayoutParams(dp(48), dp(48)));

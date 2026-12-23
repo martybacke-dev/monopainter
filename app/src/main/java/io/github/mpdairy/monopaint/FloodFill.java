@@ -79,8 +79,13 @@ final class FloodFill {
     }
     private void paintAt(int x,int y) {
         if(regionOnly) return;
+        PaperTexture.Config texture = document.isMaskingTarget() ? PaperTexture.Config.NONE : document.paperTexture();
+        float contact = texture.isActive() ? texture.contact(x, y, 0.5f) : 1f;
         if(!gradient || first==target) {
-            document.paintTone(x,y,target==ToneDocument.ERASE?255:target,target==ToneDocument.ERASE?0:255);
+            if(target==ToneDocument.ERASE) {
+                if(texture.isActive()) document.eraseFromBase(x,y,contact);
+                else document.paintTone(x,y,255,0);
+            } else document.paintTone(x,y,target,Math.round(255*contact));
             return;
         }
         float offsetX=x-startX, offsetY=y-startY;
@@ -90,9 +95,9 @@ final class FloodFill {
         amount=Math.max(0,Math.min(1,amount));
         if(first==ToneDocument.ERASE || target==ToneDocument.ERASE) {
             int pigment=first==ToneDocument.ERASE?target:first;
-            int coverage=Math.round(255*(first==ToneDocument.ERASE?amount:1-amount));
+            int coverage=Math.round(255*(first==ToneDocument.ERASE?amount:1-amount)*contact);
             document.paintTone(x,y,pigment,coverage);
-        } else document.paintTone(x,y,Math.round(first+(target-first)*amount));
+        } else document.paintTone(x,y,Math.round(first+(target-first)*amount),Math.round(255*contact));
     }
     private boolean matches(int x,int y) {
         return (visited==null || !visited.get(y*document.width+x))

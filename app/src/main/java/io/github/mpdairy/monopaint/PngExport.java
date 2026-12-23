@@ -69,7 +69,9 @@ final class PngExport {
         content.setPadding(pad, Ui.dp(app, 8), pad, 0);
         RadioGroup scope = new RadioGroup(app);
         RadioButton current = new RadioButton(app); current.setText("This page (" + (book.index + 1) + ")");
+        Tooltips.set(current, "export.this_page");
         RadioButton all = new RadioButton(app); all.setText("All " + book.count() + " pages");
+        Tooltips.set(all, "export.all_pages");
         current.setId(View.generateViewId()); all.setId(View.generateViewId());
         scope.addView(current); scope.addView(all); scope.check(current.getId());
         content.addView(scope);
@@ -77,9 +79,12 @@ final class PngExport {
         String pageName = book.count() > 1 ? pageBase(defaultName, book.index) : defaultName;
         EditText name = new EditText(app); name.setSingleLine(true); name.setText(pageName);
         name.setHint("File name"); name.setContentDescription("File name"); name.setSelection(name.length());
+        Tooltips.set(name, "export.name");
         content.addView(name);
         CheckBox dots = new CheckBox(app); dots.setText("Dithered, as on screen");
-        dots.setChecked(app.prefs.exportDithered()); content.addView(dots);
+        dots.setChecked(app.prefs.exportDithered());
+        Tooltips.set(dots, "export.dithered");
+        content.addView(dots);
         // Dots look right only shown one to one, so dithered pages are sized for a screen.
         int[] page = upright(book.activePage.width, book.activePage.height);
         RadioGroup sizes = new RadioGroup(app);
@@ -88,10 +93,13 @@ final class PngExport {
             if (!java.util.Arrays.equals(preset(device.name).of(page[0], page[1]), page))
                 sizeChoice(sizes, device.name, device.name + " screen", page);
         RadioButton custom = new RadioButton(app); custom.setText("Custom size");
+        Tooltips.set(custom, "export.size_custom");
         custom.setId(View.generateViewId()); sizes.addView(custom);
         content.addView(sizes);
         LinearLayout customRow = new LinearLayout(app);
         EditText wide = sizeField("Width"), high = sizeField("Height");
+        Tooltips.set(wide, "export.size_custom");
+        Tooltips.set(high, "export.size_custom");
         TextView by = new TextView(app); by.setText(" × ");
         customRow.addView(wide); customRow.addView(by); customRow.addView(high);
         content.addView(customRow);
@@ -113,7 +121,9 @@ final class PngExport {
         dots.setOnCheckedChangeListener((box, checked) -> showSizes.run());
         sizes.setOnCheckedChangeListener((group, id) -> showSizes.run());
         TextView where = new TextView(app); content.addView(where);
-        Button change = new Button(app); change.setText("Change folder…"); content.addView(change);
+        Button change = new Button(app); change.setText("Change folder…");
+        Tooltips.set(change, "export.change_folder");
+        content.addView(change);
         Runnable describe = () -> {
             String base = base(name.getText().toString());
             where.setText("Saves to " + folder + "/" + (all.isChecked()
@@ -178,6 +188,7 @@ final class PngExport {
         RadioButton choice = new RadioButton(app); choice.setId(View.generateViewId());
         choice.setText(label + ", " + pixels[0] + " × " + pixels[1]);
         choice.setTag(key);
+        Tooltips.set(choice, "export.size_preset");
         group.addView(choice);
         return choice;
     }
@@ -303,7 +314,7 @@ final class PngExport {
     }
 
     private File plainFile(String file) throws IOException {
-        File folder = directory != null ? directory : new File(app.getExternalFilesDir(Environment.DIRECTORY_PICTURES), "MonoPaint");
+        File folder = directory != null ? directory : new File(app.getExternalFilesDir(Environment.DIRECTORY_PICTURES), BuildConfig.LIBRARY_FOLDER);
         if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("Cannot create export folder");
         return new File(folder, file);
     }

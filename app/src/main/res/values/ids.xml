@@ -1,0 +1,4 @@
+<resources>
+    <item name="tooltip_key" type="id"/>
+    <item name="tooltip_text" type="id"/>
+</resources>

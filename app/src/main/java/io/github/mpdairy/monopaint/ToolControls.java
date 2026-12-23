@@ -37,14 +37,19 @@ final class ToolControls {
         form.footprint(112, textSize);
         sizes(form, head == ToolSettings.Head.ROUND ? "diameter" : "width", ToolSettings.sizeLimit(head));
         if (head == ToolSettings.Head.FLAT) {
-            form.slider("Brush height", s -> "Height\n" + (s.headThickness == 0 ? "1 px" : s.headThickness + "% width"),
+            SeekBar height = form.slider("Brush height", s -> "Height\n" + (s.headThickness == 0 ? "1 px" : s.headThickness + "% width"),
                     s -> 0, s -> ToolSettings.MAX_FLAT_HEIGHT, s -> s.headThickness, ToolSettings::headThickness);
+            tagSlider(height, "tool_setting.brush_height");
             form.hint("1 px minimum; up to 20% of the pressure-sized width.");
         }
-        form.percent("Pressure response", "Pressure", s -> s.pressureResponse, ToolSettings::pressureResponse);
-        form.check("Oil paint mode when opaque", ToolSettings::limitsPaint, ToolSettings::oilPaint);
-        form.visibleWhen((View)form.percent("Loading speed", s -> s.loadingSpeed, ToolSettings::loadingSpeed).getParent(), ToolSettings::limitsPaint);
-        form.visibleWhen((View)form.percent("Minimum load", s -> s.minimumLoad, ToolSettings::minimumLoad).getParent(), ToolSettings::limitsPaint);
+        tagSlider(form.percent("Pressure response", "Pressure", s -> s.pressureResponse, ToolSettings::pressureResponse), "tool_setting.pressure_response");
+        Tooltips.set(form.check("Oil paint mode when opaque", ToolSettings::limitsPaint, ToolSettings::oilPaint), "tool_setting.oil_paint");
+        SeekBar loadSpeed = form.percent("Loading speed", s -> s.loadingSpeed, ToolSettings::loadingSpeed);
+        tagSlider(loadSpeed, "tool_setting.loading_speed");
+        form.visibleWhen((View)loadSpeed.getParent(), ToolSettings::limitsPaint);
+        SeekBar minLoad = form.percent("Minimum load", s -> s.minimumLoad, ToolSettings::minimumLoad);
+        tagSlider(minLoad, "tool_setting.minimum_load");
+        form.visibleWhen((View)minLoad.getParent(), ToolSettings::limitsPaint);
         form.hint("Rub your pen in the color selector to pick up more paint.");
         if (current.tool == ToolSettings.Tool.WATERCOLOR) form.hint("Black dots; white adds no ink.");
         else if (current.tool == ToolSettings.Tool.FLAT_WASH) form.hint("Even gray; darker marks stay.");
@@ -55,18 +60,18 @@ final class ToolControls {
     private static void pencil(SettingsForm form, float textSize) {
         form.footprint(84, textSize);
         sizes(form, "diameter", 128);
-        form.percent("Hardness", s -> s.hardness, ToolSettings::hardness);
+        tagSlider(form.percent("Hardness", s -> s.hardness, ToolSettings::hardness), "tool_setting.hardness");
         form.hint("Soft = darker. Hard = lighter.");
-        form.check("Broaden with tilt", s -> s.tilt, (s, tilt) -> s.options(s.tip, s.soft, tilt));
-        form.slider("Upright tip at full pressure", s -> "Upright tip\n" + s.tip + " px",
-                s -> s.minimum, s -> s.maximum, s -> s.tip, (s, tip) -> s.options(tip, s.soft, s.tilt));
+        Tooltips.set(form.check("Broaden with tilt", s -> s.tilt, (s, tilt) -> s.options(s.tip, s.soft, tilt)), "tool_setting.broaden_tilt");
+        tagSlider(form.slider("Upright tip at full pressure", s -> "Upright tip\n" + s.tip + " px",
+                s -> s.minimum, s -> s.maximum, s -> s.tip, (s, tip) -> s.options(tip, s.soft, s.tilt)), "tool_setting.upright_tip");
     }
 
     /** The eraser and airbrush share a soft round footprint sized by pressure. */
     private static void softRound(SettingsForm form, float textSize) {
         form.footprint(84, textSize);
         sizes(form, "diameter", 128);
-        form.percent("Softness", s -> s.softness, ToolSettings::softness);
+        tagSlider(form.percent("Softness", s -> s.softness, ToolSettings::softness), "tool_setting.softness");
     }
 
     private static void eraser(SettingsForm form, float textSize) {
@@ -77,34 +82,34 @@ final class ToolControls {
     private static void soften(SettingsForm form, float textSize) {
         form.footprint(84, textSize);
         sizes(form, "diameter", 128);
-        form.percent("Strength", s -> s.strength, ToolSettings::strength);
+        tagSlider(form.percent("Strength", s -> s.strength, ToolSettings::strength), "tool_setting.strength");
         form.hint("Pull shading in the direction you rub. Lower strength blends gently; repeat passes to build it up.");
     }
 
     private static void brushPen(SettingsForm form, ToolSettings current, float textSize) {
         form.footprint(84, textSize);
         sizes(form, "diameter", 128);
-        form.percent("Strength", s -> s.strength, ToolSettings::strength);
-        form.percent("Pressure response", "Pressure", s -> s.pressureResponse, ToolSettings::pressureResponse);
-        if (!current.tool.flowing) form.percent("Carry original paint", s -> s.carry, ToolSettings::carry);
+        tagSlider(form.percent("Strength", s -> s.strength, ToolSettings::strength), "tool_setting.strength");
+        tagSlider(form.percent("Pressure response", "Pressure", s -> s.pressureResponse, ToolSettings::pressureResponse), "tool_setting.pressure_response");
+        if (!current.tool.flowing) tagSlider(form.percent("Carry original paint", s -> s.carry, ToolSettings::carry), "tool_setting.carry");
         else {
             form.hint("Pressure sets the size; tilt points the way it spreads from the tip.");
-            form.check("Hold ink between strokes", ToolSettings::holdsInk, (s, holds) -> s.clearWater(!holds));
+            Tooltips.set(form.check("Hold ink between strokes", ToolSettings::holdsInk, (s, holds) -> s.clearWater(!holds)), "tool_setting.hold_ink");
             form.hint("Off: clear water only. It lifts what it touches and lets it run out through the water.");
-            form.percent("Coverage", s -> s.coverage, ToolSettings::coverage);
+            tagSlider(form.percent("Coverage", s -> s.coverage, ToolSettings::coverage), "tool_setting.coverage");
             form.hint("With opaque paint: how much of what's beneath each stroke covers with its color.");
         }
     }
 
     private static void airbrush(SettingsForm form, float textSize) {
         softRound(form, textSize);
-        form.percent("Flow", s -> s.strength, ToolSettings::strength);
+        tagSlider(form.percent("Flow", s -> s.strength, ToolSettings::strength), "tool_setting.flow");
         form.hint("Pressure sets the size. Go over an area again to build up color.");
     }
 
     private static void fill(SettingsForm form, ToolSettings current) {
         if (current.gradient == ToolSettings.Gradient.FLAT) return;
-        form.percent("Tolerance", s -> s.tolerance, ToolSettings::tolerance);
+        tagSlider(form.percent("Tolerance", s -> s.tolerance, ToolSettings::tolerance), "tool_setting.tolerance");
         form.hint(current.gradient == ToolSettings.Gradient.CIRCULAR
                 ? "Drag from center to edge, then choose a second color."
                 : "Drag along the gradient, then choose a second color.");
@@ -112,22 +117,31 @@ final class ToolControls {
 
     private static void shapes(SettingsForm form, ToolSettings current) {
         boolean line = current.shape == ToolSettings.Shape.LINE;
-        form.visibleWhen(form.radio(filled -> filled ? "Filled" : "Outline", filled -> filled ? "Filled shape" : "Outline shape",
-                s -> s.filled, ToolSettings::filled, false, true), s -> !line);
+        android.widget.RadioGroup fillChoice = form.radio(filled -> filled ? "Filled" : "Outline", filled -> filled ? "Filled shape" : "Outline shape",
+                s -> s.filled, ToolSettings::filled, false, true);
+        Tooltips.set(fillChoice.getChildAt(0), "tool_setting.shape_outline");
+        Tooltips.set(fillChoice.getChildAt(1), "tool_setting.shape_filled");
+        form.visibleWhen(fillChoice, s -> !line);
         String caption = line ? "Line width" : "Outline width";
         SeekBar width = form.slider("Shape outline width", s -> caption + "\n" + s.outlineWidth + " px",
                 s -> 1, s -> 128, s -> s.outlineWidth, ToolSettings::outlineWidth);
+        tagSlider(width, "tool_setting.outline_width");
         form.visibleWhen((View)width.getParent(), s -> line || !s.filled);
         form.hint(current.shape == ToolSettings.Shape.CIRCLE
-                ? "Start at the center · drag to set the radius · lift to finish" : "Drag to size · lift to finish");
+                ? "Start at the center · drag to set radius · adjust handles · tap outside to finish"
+                : "Drag to size · adjust handles · tap outside to finish");
     }
 
     /** Linked minimum/maximum size sliders. */
     private static void sizes(SettingsForm form, String dimension, int limit) {
-        form.slider("Minimum " + dimension, s -> "Min " + dimension + "\n" + s.minimum + " px",
-                s -> 1, s -> s.maximum, s -> s.minimum, ToolSettings::minimum);
-        form.slider("Maximum " + dimension, s -> "Max " + dimension + "\n" + s.maximum + " px",
-                s -> 2, s -> limit, s -> s.maximum, ToolSettings::size);
+        tagSlider(form.slider("Minimum " + dimension, s -> "Min " + dimension + "\n" + s.minimum + " px",
+                s -> 1, s -> s.maximum, s -> s.minimum, ToolSettings::minimum), "tool_setting.min_size");
+        tagSlider(form.slider("Maximum " + dimension, s -> "Max " + dimension + "\n" + s.maximum + " px",
+                s -> 2, s -> limit, s -> s.maximum, ToolSettings::size), "tool_setting.max_size");
+    }
+    private static void tagSlider(SeekBar bar, String key) {
+        Tooltips.set(bar, key);
+        if (bar.getParent() instanceof View) Tooltips.set((View)bar.getParent(), key);
     }
 
     /** The variant row above a tool's controls, or null for tools without variants. */
@@ -139,27 +153,37 @@ final class ToolControls {
             for (ToolSettings.Tool choice : new ToolSettings.Tool[]{ToolSettings.Tool.BRUSH_PEN, ToolSettings.Tool.WET_BRUSH_PEN}) {
                 String label = choice.flowing ? "Wet" : "Dry";
                 Button button = SettingsForm.choice(context, label, ToolIcons.of(choice), current.tool == choice, () -> pen.accept(choice));
-                button.setContentDescription(label + " brush pen"); SettingsForm.addChoice(row, button, 84);
+                button.setContentDescription(label + " brush pen");
+                Tooltips.set(button, choice.flowing ? "variant.brush_pen.wet" : "variant.brush_pen.dry");
+                SettingsForm.addChoice(row, button, 84);
             }
         } else if (current.isBrush()) {
             row.setContentDescription("Brush tips");
             for (ToolSettings.Head choice : ToolSettings.Head.values()) {
                 Button button = SettingsForm.choice(context, choice.label, ToolIcons.tip(choice), current.head == choice, () -> head.accept(choice));
-                button.setContentDescription(choice.label + " " + current.label()); SettingsForm.addChoice(row, button, 84);
+                button.setContentDescription(choice.label + " " + current.label());
+                Tooltips.set(button, choice == ToolSettings.Head.ROUND ? "variant.head.round"
+                        : choice == ToolSettings.Head.FLAT ? "variant.head.flat" : "variant.head.filbert");
+                SettingsForm.addChoice(row, button, 84);
             }
         } else if (current.tool == ToolSettings.Tool.FILL) {
             row.setBaselineAligned(false); row.setContentDescription("Fill choices");
             for (ToolSettings.Gradient type : new ToolSettings.Gradient[]{ToolSettings.Gradient.FLAT, ToolSettings.Gradient.LINEAR, ToolSettings.Gradient.CIRCULAR}) {
                 String label = type == ToolSettings.Gradient.FLAT ? "Flat fill" : type.label + " gradient";
                 Button button = SettingsForm.choice(context, label, ToolIcons.fill(type), current.gradient == type, () -> fill.accept(type));
-                button.setContentDescription(label); SettingsForm.addChoice(row, button, 112);
+                button.setContentDescription(label);
+                Tooltips.set(button, type == ToolSettings.Gradient.FLAT ? "variant.fill.flat"
+                        : type == ToolSettings.Gradient.LINEAR ? "variant.fill.linear" : "variant.fill.circular");
+                SettingsForm.addChoice(row, button, 112);
             }
         } else if (current.tool == ToolSettings.Tool.SHAPES) {
             row.setContentDescription("Shape choices");
             for (ToolSettings.Shape choice : ToolSettings.Shape.values()) {
                 Button button = SettingsForm.choice(context, choice.label, ToolIcons.shape(choice),
                         current.shape == choice && shapeChosen, () -> shape.accept(choice));
-                button.setContentDescription(choice.label + " shape"); SettingsForm.addChoice(row, button, 84);
+                button.setContentDescription(choice.label + " shape");
+                Tooltips.set(button, "variant.shape." + choice.name().toLowerCase(java.util.Locale.ROOT));
+                SettingsForm.addChoice(row, button, 84);
             }
         } else return null;
         return row;

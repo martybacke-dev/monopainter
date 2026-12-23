@@ -5,6 +5,7 @@ import java.util.Arrays;
 public final class SelectionChecks {
     public static void main(String[] args) {
         liftAndMove(); unmovedPlacesNothing(); loopShape(); quarterTurn(); scaleHoldsCorner(); handles();
+        deleteSelection();
         importAsLayer(); importOntoLayer(); emptyLoop(); importedGrays();
         System.out.println("Selection checks passed");
     }
@@ -96,9 +97,12 @@ public final class SelectionChecks {
         check(piece.hit(55, 50, knob, 4) == FloatingSelection.MOVE, "Inside moves");
         check(piece.hit(5, 5, knob, 4) == FloatingSelection.NONE, "Outside finishes");
         FloatingSelection top = FloatingSelection.lift(square(), box(30, 20, 50, 23), 4);
-        float[] inside = top.knob(0, -1, 30, new float[]{0, 0, 120, 100});
-        check(inside[1] > 20 && inside[1] < 23 && inside[0] == 40 && inside[5] == 1, "Knob moves inside a piece whose top edge is at the top of the screen");
-        check(top.knob(0, -1, 30, new float[]{0, -100, 120, 100})[5] == 1, "Once inside, the knob stays inside");
+        float[] flipped = top.knob(0, -1, 30, new float[]{0, 0, 120, 100});
+        check(flipped[1] > 23 && flipped[0] == 40 && flipped[5] == 0, "Knob flips to the opposite edge when room exists there");
+        FloatingSelection tight = FloatingSelection.lift(square(), box(30, 20, 50, 23), 4);
+        float[] inside = tight.knob(0, -1, 30, new float[]{0, 15, 120, 30});
+        check(inside[1] > 20 && inside[1] < 23 && inside[0] == 40 && inside[5] == 1, "Knob moves inside only when both opposite edges are off-screen");
+        check(tight.knob(0, -1, 30, new float[]{0, -100, 120, 100})[5] == 1, "Once inside, the knob stays inside");
         // A turn that carries the knob off the screen leaves it under the pen until the pen lifts.
         FloatingSelection middle = FloatingSelection.lift(square(), box(0, 0, 120, 100), 4);
         float[] screen = {25, 0, 120, 100};
@@ -108,7 +112,23 @@ public final class SelectionChecks {
         float[] turned = middle.knob(0, -1, 8, screen);
         check(turned[5] == 0 && turned[0] < 25, "Knob stays outside during a turn");
         middle.release();
-        check(middle.knob(0, -1, 8, screen)[5] == 1, "Knob moves inside once the turn ends");
+        check(middle.knob(0, -1, 8, screen)[0] > middle.centerX, "Knob flips to opposite edge once the turn ends");
+    }
+    private static void deleteSelection() {
+        ToneDocument doc = square();
+        doc.addLayer(); doc.begin(); doc.paintTone(35, 25, 10); doc.finish();
+        doc.selectLayer(0);
+        byte[] before = doc.snapshot();
+        FloatingSelection piece = FloatingSelection.lift(doc, box(10, 10, 70, 60), 4);
+        float[] knob = piece.knob(0, -1, 10, new float[]{0, 0, 120, 100});
+        float[] trash = piece.trash(knob, 20, new float[]{0, 0, 120, 100});
+        check(trash != null && piece.hit(trash[0], trash[1], knob, trash, 6) == FloatingSelection.DELETE, "Trashcan hits DELETE");
+        check(piece.delete(doc), "Delete clears lifted pixels");
+        check(doc.opacity(35, 25) == 0 && doc.opacity(49, 39) == 0, "Active layer artwork inside lasso is deleted");
+        doc.selectLayer(1);
+        check(doc.opacity(35, 25) == 255, "Other layers are untouched");
+        doc.selectLayer(0);
+        check(doc.undo() && Arrays.equals(before, doc.snapshot()), "One undo restores deleted selection");
     }
     private static void importAsLayer() {
         ToneDocument doc = square();

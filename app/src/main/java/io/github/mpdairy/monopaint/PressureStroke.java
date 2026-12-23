@@ -38,7 +38,7 @@ final class PressureStroke implements DrawingStroke {
     private final boolean flowingGlaze;
     /** Which end of a brush pen's head, along its heading, its shaft leans toward: +1 or -1. */
     private float shaftSide = 1;
-    private float previousX, previousY, previousRadius, previousAngle, previousPull;
+    private float previousX, previousY, previousRadius, previousAngle, previousPull, previousPressure;
     /** Which side of a crescent head leads the stroke: +1, -1, or 0 until the pen first moves. */
     private float lead;
     private boolean started, dabbed;
@@ -124,9 +124,11 @@ final class PressureStroke implements DrawingStroke {
             x += reach * (float)Math.cos(Math.toRadians(heading));
             y += reach * (float)Math.sin(Math.toRadians(heading));
         }
+        float normalizedPressure = Math.max(0f, Math.min(1f, (pressure - .05f) / .40f));
         // Tilt supplies heading only; pressure alone selects the head size.
         if (!started) {
             previousX = x; previousY = y; previousRadius = radius; previousAngle = angle; previousPull = pull;
+            previousPressure = normalizedPressure;
             started = true;
         }
         double travel = Math.hypot(x - previousX, y - previousY)
@@ -144,23 +146,25 @@ final class PressureStroke implements DrawingStroke {
         }
         if (BrushStamp.crescent(settings) && lead == 0) {
             // A crescent waits for a direction instead of stamping a whole oval where the pen lands.
-        } else if(sweep || batchFlat && steps>1) batch(x,y,radius,turn,steps);
+        } else if(sweep || batchFlat && steps>1) batch(x,y,radius,turn,steps,(previousPressure+normalizedPressure)*.5f);
         else for (int i = 1; i <= steps; i++) {
             float t = (float)i / steps;
             // A narrower, lighter stroke spends its paint more slowly.
             if (load != null) load.travel(stepDistance * (previousRadius + (radius - previousRadius) * t) * 2 / maximum);
             dab(previousX + (x - previousX) * t, previousY + (y - previousY) * t,
-                    previousRadius + (radius - previousRadius) * t, previousAngle + turn * t, previousPull + (pull - previousPull) * t);
+                    previousRadius + (radius - previousRadius) * t, previousAngle + turn * t,
+                    previousPull + (pull - previousPull) * t, previousPressure + (normalizedPressure - previousPressure) * t);
         }
         // Keep the head frame continuous across the 180-degree boundary.
         previousX = x; previousY = y; previousRadius = radius; previousAngle += turn; previousPull = pull;
+        previousPressure = normalizedPressure;
     }
     /**
      * Dry flat stamps are idempotent: union them before copying pixels into the document.
      * Smooth strokes union every head, starting each run from the previous stamp so runs
      * overlap, and the brush spends a run's paint at once.
      */
-    private void batch(float x,float y,float radius,float turn,int steps) {
+    private void batch(float x,float y,float radius,float turn,int steps,float pressure) {
         float distance=(float)Math.hypot(x-previousX,y-previousY);
         int chunk=Math.max(1,(int)Math.floor(64*steps/Math.max(1,distance)));
         if(sweep)dabbed=true;
@@ -195,10 +199,10 @@ final class PressureStroke implements DrawingStroke {
             if(sweep)canvas.drawPath(outline,paint);
             int cropX=Math.max(0,(int)Math.floor(l)-1),cropY=Math.max(0,(int)Math.floor(t)-1);
             int w=Math.min(side,(int)Math.ceil(r)+1)-cropX,h=Math.min(side,(int)Math.ceil(bottom)+1)-cropY;
-            if(w>0 && h>0)applyMask(left+cropX,top+cropY,cropX,cropY,w,h,1,hits);
+            if(w>0 && h>0)applyMask(left+cropX,top+cropY,cropX,cropY,w,h,1,hits,pressure);
         }
     }
-    private void dab(float x, float y, float radius, float angle, float pull) {
+    private void dab(float x, float y, float radius, float angle, float pull, float pressure) {
         float extent = BrushStamp.extent(settings, radius);
         int left = (int)Math.floor(x - extent) - 1, top = (int)Math.floor(y - extent) - 1;
         int w = Math.min(side, (int)Math.ceil(x + extent) + 1 - left);
@@ -219,7 +223,7 @@ final class PressureStroke implements DrawingStroke {
             if(w<=0||h<=0)return;
             left+=cropX;top+=cropY;
         }
-        applyMask(left,top,cropX,cropY,w,h,pull,null);
+        applyMask(left,top,cropX,cropY,w,h,pull,null,pressure);
     }
     /** @param hits null, or the buffer for a run drawn with {@link #hitPaint}, whose alpha counts stamps */
     /** Opaque paint makes a wet brush pen's water carry its shade, covering what it lands on: the ink it holds, or else the selected one. -1 for clear water. */
@@ -227,11 +231,21 @@ final class PressureStroke implements DrawingStroke {
         if (transparent || !settings.tool.flowing) return -1;
         return ink == null ? gray : Math.round(255 * (1 - ink.fullness()));
     }
-    private void applyMask(int left,int top,int cropX,int cropY,int w,int h,float pull,byte[] hits) {
+    private void applyMask(int left,int top,int cropX,int cropY,int w,int h,float pull,byte[] hits,float pressure) {
         mask.getPixels(pixels, 0, w, cropX, cropY, w, h);
         if (hits != null) for (int i = 0; i < w * h; i++) {
             hits[i] = (byte)(pixels[i] >>> 24);
             if (pixels[i] != 0) pixels[i] = 0xFF000000;
+        }
+        PaperTexture.Config texture = document.isMaskingTarget() ? PaperTexture.Config.NONE : document.paperTexture();
+        if (texture.isActive()) {
+            for (int row = 0; row < h; row++) for (int col = 0; col < w; col++) {
+                int i = row * w + col, a = pixels[i] >>> 24;
+                if (a == 0) continue;
+                int modulated = texture.modulate(a, left + col, top + row, pressure);
+                pixels[i] = modulated << 24;
+                if (hits != null && modulated == 0) hits[i] = 0;
+            }
         }
         if(erasing || settings.tool==ToolSettings.Tool.ERASER) document.eraseMask(pixels,w,left,top,w,h);
         else if (wet != null && settings.tool.water) wet.waterMask(pixels, w, left, top, w, h, pull, settings.tool.flowing, settings.carry / 100f, ink, cover(), settings.coverage / 100f);
@@ -258,6 +272,6 @@ final class PressureStroke implements DrawingStroke {
     @Override public boolean holdsWetPaint() { return wet != null && flowingGlaze; }
     @Override public boolean finish() {
         // A crescent tapped without moving still leaves its sliver.
-        if (started && !dabbed) { lead = 1; dab(previousX, previousY, previousRadius, previousAngle, previousPull); }
+        if (started && !dabbed) { lead = 1; dab(previousX, previousY, previousRadius, previousAngle, previousPull, previousPressure); }
         mask.recycle(); return wet == null ? document.finish() : wet.finishStroke(); }
 }

@@ -36,8 +36,8 @@ final class LayersPanel {
         TextView hint = SettingsForm.hintText(app, "Top layers cover the ones below. Tap a name to draw on it.");
         hint.setPadding(dp(8), 0, dp(8), dp(8)); rows.addView(hint);
         LinearLayout actions = new LinearLayout(app); rows.addView(actions);
-        action(actions, "Add layer", () -> { change(document::addLayer); reopen(); }, document.layerCount() < ToneDocument.MAX_LAYERS);
-        action(actions, "Done", this::dismiss, true);
+        Tooltips.set(action(actions, "Add layer", () -> { change(document::addLayer); reopen(); }, document.layerCount() < ToneDocument.MAX_LAYERS), "layers.add");
+        Tooltips.set(action(actions, "Done", this::dismiss, true), "layers.done");
         ScrollView list = new ScrollView(app);
         LinearLayout items = new LinearLayout(app); items.setOrientation(LinearLayout.VERTICAL); list.addView(items);
         rows.addView(list, new LinearLayout.LayoutParams(-1, dp(document.layerCount()*56)));
@@ -47,11 +47,16 @@ final class LayersPanel {
         editing.setTextSize(14); editing.setTextColor(Color.BLACK); editing.setPadding(dp(8), dp(8), 0, 0); rows.addView(editing);
         addOpacity(rows, active);
         LinearLayout order = new LinearLayout(app); rows.addView(order);
-        action(order, "Move up", () -> { change(() -> document.moveLayer(document.activeLayer()+1)); reopen(); }, active+1 < document.layerCount());
-        action(order, "Move down", () -> { change(() -> document.moveLayer(document.activeLayer()-1)); reopen(); }, active > 0);
+        Tooltips.set(action(order, "Move up", () -> { change(() -> document.moveLayer(document.activeLayer()+1)); reopen(); }, active+1 < document.layerCount()), "layers.move_up");
+        Tooltips.set(action(order, "Move down", () -> { change(() -> document.moveLayer(document.activeLayer()-1)); reopen(); }, active > 0), "layers.move_down");
         LinearLayout manage = new LinearLayout(app); rows.addView(manage);
-        action(manage, "Rename", this::rename, true);
-        action(manage, "Delete", this::delete, document.layerCount() > 1);
+        Tooltips.set(action(manage, "Rename", this::rename, true), "layers.rename");
+        Tooltips.set(action(manage, "Delete", this::delete, document.layerCount() > 1), "layers.delete");
+        LinearLayout surface = new LinearLayout(app); rows.addView(surface);
+        Tooltips.set(action(surface, "Paper: " + document.paperTexture().type.label, () -> {
+            dismiss();
+            new PaperTextureDialog(app);
+        }, true), "layers.paper");
         SettingsForm.style(rows, app.prefs.largeSettingsText());
 
         ScrollView scroll = new ScrollView(app); scroll.addView(rows);
@@ -89,14 +94,15 @@ final class LayersPanel {
         name.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
         app.toolbar.markActive(name, selected);
         name.setOnClickListener(v -> { change(() -> document.selectLayer(index)); dismiss(); });
+        Tooltips.set(name, "layers.select");
         row.addView(name, new LinearLayout.LayoutParams(0, dp(52), 1));
         ToolButton visible = new ToolButton(app, app); visible.press.feedback = app.layerFeedback; visible.iconHalf = 16;
+        Tooltips.set(visible, "layers.visibility");
         visible.setBackgroundColor(Color.WHITE); visible.setPadding(dp(10), dp(10), dp(10), dp(10));
         Runnable describe = () -> {
             boolean shown = document.layerVisible(index);
             visible.iconOnly(shown ? R.drawable.ic_layer_visible : R.drawable.ic_layer_hidden);
             visible.setContentDescription((shown ? "Hide " : "Show ") + document.layerName(index));
-            visible.setTooltipText(visible.getContentDescription());
             name.setContentDescription(document.layerName(index) + (selected ? ", selected" : "") + ", " + (shown ? "visible" : "hidden"));
         };
         describe.run();
@@ -112,6 +118,8 @@ final class LayersPanel {
         SeekBar opacity = new SeekBar(app); opacity.setContentDescription("Layer opacity");
         opacity.setMax(100); opacity.setProgress(document.layerOpacity(active));
         SettingsForm.sliderRow(rows, label, opacity, app.prefs.largeSettingsText());
+        Tooltips.set(rows.getChildAt(rows.getChildCount() - 1), "layers.opacity");
+        Tooltips.set(opacity, "layers.opacity");
         // One undo step per drag: apply the opacity when the pen lifts.
         opacity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int value, boolean user) { label.setText("Opacity\n" + value + "%"); }
@@ -126,12 +134,13 @@ final class LayersPanel {
         button.setText(label); button.setAllCaps(false);
         return button;
     }
-    private void action(LinearLayout row, String label, Runnable action, boolean enabled) {
+    private ToolButton action(LinearLayout row, String label, Runnable action, boolean enabled) {
         ToolButton button = textButton(label);
         button.setTextSize(14); button.setPadding(dp(4), 0, dp(4), 0);
         button.setContentDescription(label); button.setEnabled(enabled);
         button.setOnClickListener(v -> action.run());
         row.addView(button, new LinearLayout.LayoutParams(0, dp(48), 1));
+        return button;
     }
     private void rename() {
         dismiss();

@@ -30,9 +30,12 @@ final class Toolbar {
 
     private final PaintActivity app;
     final ToolRail toolRail;
+    /** Portrait container holding the scrollable tool rail and pinned page number at the bottom. */
+    final LinearLayout sidePanel;
     /** Portrait column and landscape row that scroll the rail. */
     final ScrollView toolScroll;
     final HorizontalScrollView landscapeTools;
+    final TextView sidePageLabel;
     final PresetDragHandler presetDrag = new PresetDragHandler();
     /** Selectable buttons by key: {@code tool:<TOOL>} for built-ins, the preset ID for favorites. */
     final Map<String, ToolButton> selectionButtons = new LinkedHashMap<>();
@@ -46,8 +49,25 @@ final class Toolbar {
         this.app = app;
         toolRail = new ToolRail(app); toolRail.setOrientation(LinearLayout.VERTICAL);
         toolScroll = new ScrollView(app); toolScroll.addView(toolRail);
+        sidePageLabel = new TextView(app);
+        sidePageLabel.setText("Pg 1");
+        sidePageLabel.setTextColor(Color.BLACK);
+        sidePageLabel.setTextSize(14);
+        sidePageLabel.setTypeface(null, android.graphics.Typeface.BOLD);
+        sidePageLabel.setGravity(Gravity.CENTER);
+        sidePageLabel.setPadding(app.dp(2), app.dp(6), app.dp(2), app.dp(8));
+        sidePageLabel.setContentDescription("Page 1");
+        sidePanel = new LinearLayout(app);
+        sidePanel.setOrientation(LinearLayout.VERTICAL);
+        sidePanel.setBackgroundColor(Color.WHITE);
+        sidePanel.addView(toolScroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        sidePanel.addView(sidePageLabel, new LinearLayout.LayoutParams(-1, -2));
         landscapeTools = new HorizontalScrollView(app);
         toolScroll.setOnDragListener(presetDrag); landscapeTools.setOnDragListener(presetDrag);
+    }
+    void updatePageLabel(int pageNumber) {
+        sidePageLabel.setText("Pg " + pageNumber);
+        sidePageLabel.setContentDescription("Page " + pageNumber);
     }
     private int dp(float value) { return app.dp(value); }
     private boolean landscape() { return app.landscape; }
@@ -159,11 +179,13 @@ final class Toolbar {
     }
     private void addLayers() {
         layersButton = railButton("Layers", R.drawable.ic_layers, () -> app.showLayers(layersButton));
+        Tooltips.set(layersButton, "toolbar.layers");
         layersButton.selectionOutline = true; layersButton.press.feedback = app.selectionFeedback;
         markActive(layersButton, false);
     }
     private void addZoom() {
         zoomButton = railButton("Zoom", R.drawable.ic_zoom, app::toggleNavigationLock);
+        Tooltips.set(zoomButton, "toolbar.zoom");
         zoomButton.setOnTouchListener(new ZoomButtonTouch(app,zoomButton));
         zoomButton.iconHalf = 16;
         zoomButton.overlay = (canvas, button) -> drawLock(canvas, button, app.navigationLocked);
@@ -192,15 +214,22 @@ final class Toolbar {
         ToolButton button = selectable(key, remembered.label(), ToolIcons.of(remembered), settings, () -> {
             library().select(chosen(tool)); refreshToolSelection(); app.saveToolState();
         });
+        Tooltips.set(button, toolTooltipKey(tool));
         presentTool(button, remembered, null);
-        button.setOnLongClickListener(v -> {
-            if (!app.busy()) {
-                app.setPickingShade(false); app.pad.finishStroke();
-                if (!selectedKey().equals(key)) { library().select(chosen(tool)); refreshToolSelection(); app.saveToolState(); }
-                if (settings) app.showToolSettings();
-            }
-            return true;
-        });
+    }
+    private static String toolTooltipKey(ToolSettings.Tool tool) {
+        switch (tool) {
+            case BRUSH: case WATERCOLOR: case WET_WATERCOLOR: case FLAT_WASH: return "tool.brush";
+            case BRUSH_PEN: case WET_BRUSH_PEN: return "tool.brush_pen";
+            case PENCIL: return "tool.pencil";
+            case AIRBRUSH: return "tool.airbrush";
+            case FILL: return "tool.fill";
+            case SHAPES: return "tool.shapes";
+            case ERASER: return "tool.eraser";
+            case SOFTEN: return "tool.soften";
+            case LASSO: return "tool.lasso";
+            default: return null;
+        }
     }
     private void addPreset(ToolLibrary.Preset preset) {
         ToolButton button = selectable(preset.id, preset.name, ToolIcons.of(preset.settings), true, () -> {
@@ -245,6 +274,9 @@ final class Toolbar {
         }
         int number = library().presetNumber(preset.id);
         if (button.presetNumber != number) { button.presetNumber = number; button.invalidate(); }
+        String baseTip = app.tooltips == null ? null : app.tooltips.catalog.text("toolbar.preset");
+        String header = preset.name + " (" + settings.description() + ")";
+        Tooltips.setDynamic(button, baseTip == null ? header : header + "\n" + baseTip);
         button.setContentDescription(preset.name + ", " + settings.description() + ", favorite " + number
                 + ". Tap to select; tap again for settings. Hold and drag to reorder.");
     }
@@ -257,7 +289,9 @@ final class Toolbar {
 
     void refreshZoom() {
         if (zoomButton == null) return;
-        String caption = (app.pad == null ? 100 : app.pad.viewport.percent()) + "%";
+        int pct = app.pad == null ? 100 : app.pad.viewport.percent();
+        int deg = app.pad == null ? 0 : app.pad.viewport.degrees();
+        String caption = deg == 0 ? pct + "%" : pct + "% " + deg + "°";
         if (caption.equals(zoomButton.caption)) return;
         Runnable change = () -> { zoomButton.caption = caption; describeNavigation(); };
         if (app.pad != null && app.pad.navigating && zoomButton.getWidth() > 0) app.selectionFeedback.update(zoomButton, change);
@@ -265,7 +299,9 @@ final class Toolbar {
     }
     void describeNavigation() {
         if (zoomButton == null) return;
-        zoomButton.setContentDescription("Zoom " + zoomButton.caption + ". Zoom and pan "
+        int deg = app.pad == null ? 0 : app.pad.viewport.degrees();
+        String rot = deg == 0 ? "" : ", rotated " + deg + " degrees";
+        zoomButton.setContentDescription("Zoom " + zoomButton.caption + rot + ". Zoom, pan and rotation "
                 + (app.navigationLocked ? "locked. Tap to unlock." : "unlocked. Tap to lock.")
                 + " Double-tap for 100 percent.");
     }
@@ -303,6 +339,7 @@ final class Toolbar {
         block.setMargins(dp(2), dp(2), dp(2), dp(2));
         toolRail.addView(sidebarPalette, block);
         ToolButton settings = app.iconButton("Palette settings", R.drawable.ic_palette, app::paletteSettings);
+        Tooltips.set(settings, "toolbar.palette");
         settings.settingsArrow = app.getDrawable(R.drawable.ic_chevron);
         markActive(settings, false);
         sidebarPalette.addView(settings, new LinearLayout.LayoutParams(dp(landscape ? 44 : 60), dp(landscape ? 60 : 44)));
@@ -319,6 +356,7 @@ final class Toolbar {
             sidebarPalette.addView(pair, new LinearLayout.LayoutParams(dp(landscape ? 40 : 60), dp(landscape ? 60 : 40)));
             for (int j = i; j < Math.min(i+2, shades.size()); j++) {
                 PaletteSwatch swatch = new PaletteSwatch(app, shades.get(j), false);
+                Tooltips.set(swatch, "toolbar.palette_swatch");
                 sidebarSwatches.add(swatch); describe(swatch, j);
                 swatch.setOnTouchListener((v, event) -> { app.paintRub.track(event); return false; });
                 swatch.setOnClickListener(v -> {
@@ -359,12 +397,15 @@ final class Toolbar {
                 if (app.busy() || !(event.getLocalState() instanceof ToolButton)) return false;
                 ToolButton button = (ToolButton)event.getLocalState();
                 if (button.presetId == null || button.getParent() != toolRail) return false;
-                source = button; source.setAlpha(.4f); return true;
+                source = button; source.setAlpha(.4f);
+                if (app.tooltips != null) app.tooltips.onPresetDragStarted(button);
+                return true;
             }
             if (source == null || event.getLocalState() != source) return false;
             switch (event.getAction()) {
                 case DragEvent.ACTION_DRAG_ENTERED:
                 case DragEvent.ACTION_DRAG_LOCATION:
+                    if (app.tooltips != null) app.tooltips.onPresetDragMoved();
                     pointerY = landscape() ? event.getX() : event.getY(); updateTarget();
                     toolRail.removeCallbacks(this);
                     scrollStep = pointerY < dp(48) ? -dp(12)
@@ -379,6 +420,7 @@ final class Toolbar {
                     library().moveBefore(source.presetId, beforeId);
                     app.saveToolState(); rebuildTools(); return true;
                 case DragEvent.ACTION_DRAG_ENDED:
+                    if (app.tooltips != null) app.tooltips.onPresetDragEnded();
                     reset(); return true;
                 default: return true;
             }

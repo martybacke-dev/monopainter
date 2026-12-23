@@ -4,11 +4,12 @@ cd "$(dirname "$0")/.."
 test_classes=$(mktemp -d)
 trap 'rm -rf "$test_classes"' EXIT
 javac -d "$test_classes" \
-  app/src/main/java/io/github/mpdairy/monopaint/{GrayPalette,DotPattern,ToneDocument,DocumentCodec,DrawingBook,BookCodec,DrawingFiles,RecoveryCodec,ToolSettings,ToolLibrary,BrushDirection,BristleTexture,WetWatercolor,WetWorkBudget,FloodFill,ToneDabs,DrawingStroke,ToolStroke,ShapeStroke,ShapeGeometry,DirtyRegions,PaintLoad,BrushInk,WatercolorWash,FloatingSelection}.java \
-  app/src/test/java/io/github/mpdairy/monopaint/{LayerChecks,MaskChecks,DocumentChecks,ToolChecks,BookChecks,DrawingFilesChecks,BristleChecks,WetWatercolorChecks,FlatWashChecks,CanvasPaintChecks,GradientFillChecks,AirbrushChecks,EraseChecks,ShapeChecks,PaintLoadChecks,CanvasSizeChecks,SelectionChecks}.java
+  app/src/main/java/io/github/mpdairy/monopaint/{GrayPalette,DotPattern,PaperTexture,ToneDocument,DocumentCodec,PageStore,PagePresets,DrawingBook,BookCodec,DrawingFiles,RecoveryCodec,ToolSettings,ToolLibrary,BrushDirection,BristleTexture,WetWatercolor,WetWorkBudget,FloodFill,ToneDabs,DrawingStroke,ToolStroke,ShapeStroke,ShapeGeometry,FloatingShape,DirtyRegions,PaintLoad,BrushInk,WatercolorWash,FloatingSelection}.java \
+  app/src/test/java/io/github/mpdairy/monopaint/{LayerChecks,MaskChecks,DocumentChecks,PaperTextureChecks,ToolChecks,BookChecks,DrawingFilesChecks,BristleChecks,WetWatercolorChecks,FlatWashChecks,CanvasPaintChecks,GradientFillChecks,AirbrushChecks,EraseChecks,ShapeChecks,FloatingShapeChecks,PaintLoadChecks,CanvasSizeChecks,SelectionChecks}.java
 javac -d "$test_classes" app/src/main/java/io/github/mpdairy/monopaint/RotationSuggestion.java app/src/test/java/io/github/mpdairy/monopaint/RotationSuggestionChecks.java
 java -cp "$test_classes" io.github.mpdairy.monopaint.RotationSuggestionChecks
 java -cp "$test_classes" io.github.mpdairy.monopaint.DocumentChecks
+java -cp "$test_classes" io.github.mpdairy.monopaint.PaperTextureChecks
 java -cp "$test_classes" io.github.mpdairy.monopaint.ToolChecks
 java -cp "$test_classes" io.github.mpdairy.monopaint.BristleChecks
 java -cp "$test_classes" io.github.mpdairy.monopaint.BookChecks
@@ -29,6 +30,7 @@ javac -d "$test_classes" app/src/main/java/io/github/mpdairy/monopaint/CanvasVie
 java -cp "$test_classes" io.github.mpdairy.monopaint.ViewportChecks
 
 java -cp "$test_classes" io.github.mpdairy.monopaint.ShapeChecks
+java -cp "$test_classes" io.github.mpdairy.monopaint.FloatingShapeChecks
 java -cp "$test_classes" io.github.mpdairy.monopaint.SelectionChecks
 
 java -cp "$test_classes" io.github.mpdairy.monopaint.PaintLoadChecks
@@ -39,8 +41,11 @@ java -cp "$test_classes" io.github.mpdairy.monopaint.ExportSizeChecks
 javac -d "$test_classes" app/src/main/java/io/github/mpdairy/monopaint/MultiFingerTap.java app/src/test/java/io/github/mpdairy/monopaint/MultiFingerTapChecks.java
 java -cp "$test_classes" io.github.mpdairy.monopaint.MultiFingerTapChecks
 
-javac -d "$test_classes" app/src/main/java/io/github/mpdairy/monopaint/EdgeSwipe.java app/src/test/java/io/github/mpdairy/monopaint/EdgeSwipeChecks.java
+javac -d "$test_classes" app/src/main/java/io/github/mpdairy/monopaint/{EdgeSwipe,CornerSwipe,PageSwipe}.java app/src/test/java/io/github/mpdairy/monopaint/EdgeSwipeChecks.java
 java -cp "$test_classes" io.github.mpdairy.monopaint.EdgeSwipeChecks
 
 javac -d "$test_classes" app/src/test/java/io/github/mpdairy/monopaint/DeviceChecks.java
 java -cp "$test_classes" io.github.mpdairy.monopaint.DeviceChecks
+
+javac -d "$test_classes" app/src/main/java/io/github/mpdairy/monopaint/TooltipCatalog.java app/src/test/java/io/github/mpdairy/monopaint/TooltipCatalogChecks.java
+java -cp "$test_classes" io.github.mpdairy.monopaint.TooltipCatalogChecks

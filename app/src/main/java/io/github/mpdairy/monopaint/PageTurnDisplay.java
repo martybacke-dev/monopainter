@@ -14,8 +14,9 @@ final class PageTurnDisplay implements AutoCloseable {
     private final Session display;
     private final Rect bounds, covered;
 
-    PageTurnDisplay(View owner,Bitmap before,Matrix bitmapToView,View overlay) {
+    PageTurnDisplay(View owner,Bitmap before,Matrix bitmapToView,Rect visible,View overlay) {
         bounds=new Rect(0,0,before.getWidth(),before.getHeight());
+        if(visible!=null && !bounds.intersect(visible)) bounds.setEmpty();
         covered=new Rect();
         if(overlay!=null) {
             Matrix toScreen=new Matrix(bitmapToView);

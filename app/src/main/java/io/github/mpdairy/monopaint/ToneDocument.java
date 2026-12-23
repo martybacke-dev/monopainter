@@ -11,7 +11,9 @@ import java.util.Map;
  * Display dithering is derived from these tones. Confined to its owner thread. */
 final class ToneDocument {
     static final int MAX_LAYERS = 8;
-    static final int MAX_PIXELS = 1920 * 2560;
+    static final int MAX_SIDE = 4096;
+    /** Maximum page area in pixels (3000 × 4000 = 12 MP). Easy to lower here if needed for performance. */
+    static final int MAX_PIXELS = 3000 * 4000;
     private static final int TILE = 64;
     private static final int HISTORY_BYTES = 32 * 1024 * 1024;
     int width, height;
@@ -36,8 +38,28 @@ final class ToneDocument {
     private boolean maskTarget;
     /** The layer {@link #tones} and {@link #alpha} belong to: the active one, or the mask during a masking gesture. */
     private Layer bound;
+    /** Surface grain this page's drawing tools interact with; locked once any mark is made. */
+    private PaperTexture.Config paperTexture = PaperTexture.Config.NONE;
     private long revision;
     long revision() { return revision; }
+    PaperTexture.Config paperTexture() { return paperTexture; }
+    /** True while no layer has any marks and no masking fluid is on the page. */
+    boolean isBlank() {
+        if (hasMask()) return false;
+        for (Layer layer : layers) for (byte a : layer.alpha) if (a != 0) return false;
+        return true;
+    }
+    /** Sets this page's paper texture; only allowed while the page is blank. */
+    void setPaperTexture(PaperTexture.Config config) {
+        idle();
+        if (config == null) throw new IllegalArgumentException("Invalid paper texture");
+        if (paperTexture.equals(config)) return;
+        if (!isBlank()) throw new IllegalStateException("Paper texture cannot be changed after drawing on this page.");
+        paperTexture = config;
+        revision++;
+    }
+    /** Whether the current gesture is painting/erasing masking fluid rather than artwork. */
+    boolean isMaskingTarget() { return maskTarget; }
     static final class Layer {
         String name;
         boolean visible;
@@ -55,10 +77,12 @@ final class ToneDocument {
         final ArrayList<Layer> layers = new ArrayList<>();
         /** The masking fluid, or null when the page has none. */
         final Layer mask;
+        final PaperTexture.Config paperTexture;
         Snapshot(ToneDocument document) {
             width=document.width; height=document.height; active=document.active;
             for(Layer layer:document.layers) layers.add(layer.copy());
             mask=document.hasMask()?document.mask.copy():null;
+            paperTexture=document.paperTexture;
         }
     }
     Snapshot layerSnapshot() { return new Snapshot(this); }
@@ -156,7 +180,7 @@ final class ToneDocument {
         idle();
         if (left<0 || top<0 || right<0 || bottom<0) throw new IllegalArgumentException("Canvas margins cannot be negative");
         long w=(long)width+left+right, h=(long)height+top+bottom;
-        if(w>4096 || h>4096) throw new IllegalArgumentException("This canvas is too large to expand further.");
+        if(w>MAX_SIDE || h>MAX_SIDE) throw new IllegalArgumentException("This canvas is too large to expand further.");
         validateSize((int)w,(int)h);
         if(w==width && h==height)return;
         StackState old=new StackState(this);
@@ -209,6 +233,8 @@ final class ToneDocument {
     private final LinkedHashMap<Integer, byte[]> before = new LinkedHashMap<>();
     private final ArrayDeque<Edit> undo = new ArrayDeque<>(), redo = new ArrayDeque<>();
     private int historyBytes;
+    int historyBytes() { return historyBytes; }
+    long layerMemoryBytes() { return (long)width * height * (layers.size() + (hasMask() ? 1 : 0)) * 2L; }
     private boolean editing;
     private int left, top, right, bottom;
 
@@ -228,19 +254,23 @@ final class ToneDocument {
     ToneDocument(int width,int height,ArrayList<Layer> source,int active) { this(width,height,source,active,null); }
     /** @param mask the page's masking fluid, or null */
     ToneDocument(int width,int height,ArrayList<Layer> source,int active,Layer mask) {
+        this(width,height,source,active,mask,PaperTexture.Config.NONE);
+    }
+    ToneDocument(int width,int height,ArrayList<Layer> source,int active,Layer mask,PaperTexture.Config paperTexture) {
         validateSize(width,height); this.width=width; this.height=height;
         if(source.isEmpty()||source.size()>MAX_LAYERS) throw new IllegalArgumentException("Invalid layer count");
+        if(paperTexture==null) throw new IllegalArgumentException("Invalid paper texture");
         ArrayList<Layer> all=new ArrayList<>(source); if(mask!=null) all.add(mask);
         for(Layer layer:all)
             if(layer.tones.length!=width*height||layer.alpha.length!=width*height) throw new IllegalArgumentException("Invalid layer pixels");
-        layers.addAll(source); this.mask=mask;
+        layers.addAll(source); this.mask=mask; this.paperTexture=paperTexture;
         selectLayer(active); captured=new boolean[columns()*((height+TILE-1)/TILE)]; clearDirty();
     }
     static void validateSize(int width, int height) {
         if (!validSize(width, height)) throw new IllegalArgumentException("Invalid canvas size");
     }
     static boolean validSize(int width, int height) {
-        return width > 0 && height > 0 && width <= 4096 && height <= 4096 && (long)width * height <= MAX_PIXELS;
+        return width > 0 && height > 0 && width <= MAX_SIDE && height <= MAX_SIDE && (long)width * height <= MAX_PIXELS;
     }
     private static byte[] paper(int width, int height) {
         validateSize(width, height);

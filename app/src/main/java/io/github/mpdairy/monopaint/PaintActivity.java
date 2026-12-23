@@ -76,6 +76,9 @@ public final class PaintActivity extends Activity implements ControlHost {
 
     // Layout
     LinearLayout root, body, palette, headerControls, leftHeader, rightHeader, menuControls;
+    android.widget.FrameLayout stage, canvasFrame;
+    View canvasSpacer;
+    TextView rotationBadge;
     QuarterTurnLayout paletteFrame, orientationFrame;
     PanelPreviewLayout previewFrame;
     DrawingPad pad;
@@ -112,6 +115,7 @@ public final class PaintActivity extends Activity implements ControlHost {
     /** Rubbing in the color bar or palette loads a brush with limited paint. */
     final PaintRub paintRub = new PaintRub(this::loadPaint);
     final SelectionFeedback layerFeedback = new SelectionFeedback();
+    TooltipController tooltips;
 
     @Override protected void attachBaseContext(Context base) {
         Configuration configuration = new Configuration(base.getResources().getConfiguration());
@@ -125,6 +129,8 @@ public final class PaintActivity extends Activity implements ControlHost {
         device = Device.current(this);
         preferences = getSharedPreferences(PaintPreferences.FILE, MODE_PRIVATE);
         prefs = new PaintPreferences(preferences);
+        tooltips = new TooltipController(this);
+        Tooltips.attach(tooltips);
         FastEink.setEnabled(!prefs.androidDrawing());
         noticeUntestedFirmware();
         navigationLocked = prefs.navigationLocked();
@@ -136,21 +142,47 @@ public final class PaintActivity extends Activity implements ControlHost {
         store = new DocumentStore(DrawingStorage.appPrivate(this), DrawingStorage.recovery(this));
 
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.WHITE);
+        root.setBackgroundColor(Color.TRANSPARENT);
         buildHeader();
         paletteFrame = new QuarterTurnLayout(this); paletteFrame.addView(palette);
+        paletteFrame.setBackgroundColor(Color.WHITE); paletteFrame.setClickable(true);
         root.addView(paletteFrame);
         body = new LinearLayout(this);
+        body.setBackgroundColor(Color.TRANSPARENT);
         toolbar = new Toolbar(this);
-        body.addView(toolbar.toolScroll, new LinearLayout.LayoutParams(dp(64), -1));
+        toolbar.sidePanel.setClickable(true);
+        toolbar.landscapeTools.setBackgroundColor(Color.WHITE); toolbar.landscapeTools.setClickable(true);
+        body.addView(toolbar.sidePanel, new LinearLayout.LayoutParams(dp(64), -1));
         toolbar.rebuildTools();
         fullscreen = new FullscreenController(this);
         edgeBars = new EdgeBars(this);
-        pad = new DrawingPad(this); body.addView(pad, new LinearLayout.LayoutParams(0, -1, 1));
+        pad = new DrawingPad(this);
+        canvasFrame = new android.widget.FrameLayout(this);
+        canvasFrame.addView(pad, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        rotationBadge = new TextView(this);
+        rotationBadge.setTextColor(Color.BLACK);
+        rotationBadge.setTextSize(15);
+        rotationBadge.setTypeface(null, Typeface.BOLD);
+        rotationBadge.setPadding(dp(10), dp(6), dp(10), dp(6));
+        rotationBadge.setBackground(Ui.outline(dp(2), Color.BLACK, dp(8)));
+        rotationBadge.setVisibility(View.GONE);
+        rotationBadge.setContentDescription("Canvas rotation. Tap to reset to 0 degrees.");
+        rotationBadge.setOnClickListener(v -> { if (!busy()) pad.resetRotation(); });
+        android.widget.FrameLayout.LayoutParams badgeParams = new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        badgeParams.setMargins(dp(12), dp(12), dp(12), dp(12));
+        canvasFrame.addView(rotationBadge, badgeParams);
+        canvasSpacer = new View(this);
+        canvasSpacer.setClickable(false);
+        canvasSpacer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        body.addView(canvasSpacer, new LinearLayout.LayoutParams(0, -1, 1));
         root.addView(body, new LinearLayout.LayoutParams(-1, 0, 1));
+        stage = new android.widget.FrameLayout(this);
+        stage.setBackgroundColor(Color.WHITE);
+        stage.addView(canvasFrame, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        stage.addView(root, new android.widget.FrameLayout.LayoutParams(-1, -1));
         orientationFrame = new QuarterTurnLayout(this);
-        orientationFrame.addView(root);
-        orientationFrame.afterLayout = () -> { pad.disconnectDisplay(); pad.updateViewport(); pad.post(pad::connectDisplay); };
+        orientationFrame.addView(stage);
+        orientationFrame.afterLayout = () -> { positionRotationBadge(); pad.disconnectDisplay(); pad.updateViewport(); pad.post(pad::connectDisplay); };
         previewFrame = new PanelPreviewLayout(this);
         previewFrame.addView(orientationFrame);
         previewFrame.setRotationHint(rotateButton, menuButton, dp(48), dp(8));
@@ -165,6 +197,48 @@ public final class PaintActivity extends Activity implements ControlHost {
         });
         if (DrawingStorage.sharedAllowed(this)) loadDrawing();
         else root.post(this::askForSharedStorage);
+    }
+
+    /** Keeps the floating rotation badge clear of visible control panels. */
+    void positionRotationBadge() {
+        if (rotationBadge == null) return;
+        boolean colors = fullscreen == null || fullscreen.colorsVisible();
+        boolean tools = fullscreen == null || fullscreen.toolsVisible();
+        int topInset = landscape ? (tools ? dp(64) : 0) : (colors ? dp(48) : 0);
+        int leftInset = landscape ? (colors && !toolboxRight ? dp(48) : 0) : (tools && !toolboxRight ? dp(64) : 0);
+        int rightInset = landscape ? (colors && toolboxRight ? dp(48) : 0) : (tools && toolboxRight ? dp(64) : 0);
+        int m = dp(12);
+        android.widget.FrameLayout.LayoutParams bp = (android.widget.FrameLayout.LayoutParams)rotationBadge.getLayoutParams();
+        bp.gravity = Gravity.TOP | (toolboxRight && !landscape ? Gravity.START : Gravity.END);
+        bp.setMargins(leftInset + m, topInset + m, rightInset + m, m);
+        rotationBadge.setLayoutParams(bp);
+    }
+    /** Updates the floating canvas rotation badge; visible whenever the canvas is rotated off 0°. */
+    void updateRotationBadge() {
+        if (rotationBadge == null || pad == null) return;
+        int deg = pad.viewport.degrees();
+        boolean show = deg != 0;
+        if (!show) {
+            if (rotationBadge.getVisibility() == View.VISIBLE) {
+                RectF area = Popups.bounds(root, rotationBadge);
+                rotationBadge.setVisibility(View.GONE);
+                if (area.width() > 0 && area.height() > 0) pad.eraseFastInk(area);
+            }
+            return;
+        }
+        String label = "↺ " + deg + "°";
+        if (rotationBadge.getVisibility() != View.VISIBLE) {
+            rotationBadge.setText(label);
+            rotationBadge.setVisibility(View.VISIBLE);
+        } else if (!label.equals(rotationBadge.getText().toString())) {
+            if (pad.navigating && rotationBadge.getWidth() > 0) selectionFeedback.update(rotationBadge, () -> rotationBadge.setText(label));
+            else rotationBadge.setText(label);
+        }
+    }
+    /** Re-presents the visible rotation badge on top of direct e-ink navigation frames. */
+    void refreshRotationBadgeDirect() {
+        if (rotationBadge == null || rotationBadge.getVisibility() != View.VISIBLE || rotationBadge.getWidth() <= 0) return;
+        selectionFeedback.update(rotationBadge, () -> {});
     }
 
     /** Moves the library to shared storage when allowed, then restores the working drawing. */
@@ -206,6 +280,7 @@ public final class PaintActivity extends Activity implements ControlHost {
 
         menuButton = new PageActionButton(this, this, true);
         menuButton.setImageResource(R.drawable.ic_menu); menuButton.setContentDescription("File menu");
+        Tooltips.set(menuButton, "header.menu");
         menuButton.setOnClickListener(v -> {
             if (busy()) return;
             pad.finishStroke(); setPickingShade(false);
@@ -213,26 +288,33 @@ public final class PaintActivity extends Activity implements ControlHost {
         });
         menuControls = new LinearLayout(this);
         menuControls.addView(menuButton, new LinearLayout.LayoutParams(dp(48), dp(48)));
-        headerAction("Undo", R.drawable.ic_undo, this::undo);
-        headerAction("Redo", R.drawable.ic_redo, () -> history(pad.document::redo));
+        Tooltips.set(headerAction("Undo", R.drawable.ic_undo, this::undo), "header.undo");
+        Tooltips.set(headerAction("Redo", R.drawable.ic_redo, () -> history(pad.document::redo)), "header.redo");
         leftHeader.addView(menuControls);
 
         rotateButton = pageAction("Rotate", R.drawable.ic_rotate, () -> rotationPrompt.accept(), false);
+        Tooltips.set(rotateButton, "header.rotate");
         rotateButton.setBackground(Ui.outline(dp(2), Color.BLACK, dp(8))); rotateButton.setStateListAnimator(null);
         rotateButton.setVisibility(View.INVISIBLE);
 
         headerControls = new LinearLayout(this);
         previousPage = headerPageButton("Previous page", R.drawable.ic_previous, () -> changePage(book.index()-1));
+        Tooltips.set(previousPage, "header.previous_page");
         pageNumber = new PageLabel(this, this); pageNumber.setOnClickListener(v -> showPageOverview());
+        Tooltips.set(pageNumber, "header.page_number");
         pageNumber.setTextSize(15); pageNumber.setTypeface(null, Typeface.BOLD);
         pageNumber.setGravity(Gravity.CENTER); headerControls.addView(pageNumber, new LinearLayout.LayoutParams(dp(76), dp(48)));
         nextPage = headerPageButton("Next page", R.drawable.ic_chevron, () -> changePage(book.index()+1));
+        Tooltips.set(nextPage, "header.next_page");
         pageMenuButton = headerPageButton("Page actions", R.drawable.ic_page, this::showPageMenu);
+        Tooltips.set(pageMenuButton, "header.page_actions");
         pagesButton = new PageActionButton(this, this, true); pagesButton.setImageResource(R.drawable.ic_pages);
         pagesButton.setContentDescription("Pages");
+        Tooltips.set(pagesButton, "header.pages_compact");
         pagesButton.setOnClickListener(v -> { if (!busy()) showPagePanel(); });
 
         maskButton = colorBarButton(colors, "Masking fluid", R.drawable.ic_masking_fluid, 32, this::toggleMaskingFluid);
+        Tooltips.set(maskButton, "header.masking_fluid");
         maskButton.setOnTouchListener(new MaskPeelTouch(this, maskButton));
         maskButton.markerBelow = true;
         // The droplet and its wetness slider make one square, turned upright in landscape
@@ -245,25 +327,32 @@ public final class PaintActivity extends Activity implements ControlHost {
         // No icon resource: the droplet is solid while Watercolor mode is on, and dashed while it is off.
         watercolorButton.iconOnly(new DropletIcon(false), new DropletIcon(true));
         watercolorButton.setContentDescription("Watercolor mode. Transparent brushes, shapes and flat fills paint watercolor. While wet paint is moving, tap to dry it.");
+        Tooltips.set(watercolorButton, "header.watercolor");
         watercolorButton.iconHalf = 18;
         wetDroplet = new WetDroplet(this, watercolorButton);
         wetnessBar = new WetnessBar(this);
+        Tooltips.set(wetnessBar, "header.wetness");
         wetPair.addView(wetnessBar, new LinearLayout.LayoutParams(dp(16), dp(48)));
         eyedropperButton = colorBarButton(colors, "Pick color from canvas", R.drawable.ic_eyedropper, () -> {
             setPickingShade(!pickingShade);
             if (pickingShade) pad.dryWet();
         });
+        Tooltips.set(eyedropperButton, "header.eyedropper");
         eyedropperButton.markerBelow = true;
         eyedropperButton.setOnTouchListener((view, event) -> {
             if (event.getActionMasked() == MotionEvent.ACTION_DOWN) hideGradientHint();
             return false;
         });
         shadePicker = new ShadePicker(this);
+        Tooltips.set(shadePicker, "header.shade_picker");
         colors.addView(shadePicker, new LinearLayout.LayoutParams(0, dp(48), 1));
         eraseButton = colorBarButton(colors, "Erase with current tool", R.drawable.ic_eraser, this::toggleEraseMode);
+        Tooltips.set(eraseButton, "header.erase_mode");
         eraseButton.markerBelow = true;
         transparentButton = colorBarButton(colors, "Transparent paint", R.drawable.ic_transparent, () -> setTransparentPaint(true));
+        Tooltips.set(transparentButton, "header.transparent");
         opaqueButton = colorBarButton(colors, "Opaque paint", R.drawable.ic_opaque, () -> setTransparentPaint(false));
+        Tooltips.set(opaqueButton, "header.opaque");
         refreshPaintModes(); setMaskingFluid(paint.maskingFluid);
         rightHeader.addView(headerControls);
     }
@@ -365,6 +454,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         updatePageRow(pageNumber, previousPage, nextPage, index, count);
         if (pagesButton != null) pagesButton.setContentDescription("Pages. Page " + (index+1) + " of " + count);
         if (popupPageNumber != null) updatePageRow(popupPageNumber, popupPrevious, popupNext, index, count);
+        if (toolbar != null) toolbar.updatePageLabel(index + 1);
     }
     private void updatePageRow(TextView label, View previous, View next, int index, int count) {
         label.setText((index+1) + " / " + count); label.setContentDescription("Page " + (index+1) + " of " + count + ". Show all pages");
@@ -375,7 +465,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         if (replacement == null) { pad.replace(null); return; }
         pad.finishStroke(); book = replacement; pad.showPage(book.current()); updatePages(); pad.post(fullscreen::pageChanged);
     }
-    private void changePage(int index) {
+    void changePage(int index) {
         if (busy() || index < 0 || index >= book.count()) return;
         pad.finishStroke(); pad.dryWet();
         try { book.select(index); pad.showPage(book.current()); updatePages(); recovery(); fullscreen.pageChanged(); }
@@ -400,9 +490,12 @@ public final class PaintActivity extends Activity implements ControlHost {
         if (!beginPagePanel()) return;
         LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_HORIZONTAL);
         popupPrevious = pageAction("Previous page", R.drawable.ic_previous, () -> changePage(book.index()-1), false);
+        Tooltips.set(popupPrevious, "header.previous_page");
         popupNext = pageAction("Next page", R.drawable.ic_chevron, () -> changePage(book.index()+1), false);
+        Tooltips.set(popupNext, "header.next_page");
         popupPageNumber = new TextView(this); popupPageNumber.setTextSize(15); popupPageNumber.setTextColor(Color.BLACK);
         popupPageNumber.setOnClickListener(v -> showPageOverview());
+        Tooltips.set(popupPageNumber, "header.page_number");
         popupPageNumber.setTypeface(null, Typeface.BOLD); popupPageNumber.setGravity(Gravity.CENTER);
         row.addView(popupPrevious, new LinearLayout.LayoutParams(dp(48), dp(48)));
         row.addView(popupPageNumber, new LinearLayout.LayoutParams(dp(76), dp(48)));
@@ -427,16 +520,16 @@ public final class PaintActivity extends Activity implements ControlHost {
         showPagePanel(pageMenuButton, column, dp(48), 5*dp(48));
     }
     private void addPageItem(LinearLayout menu) {
-        pageMenuItem(menu, "Add page", R.drawable.ic_new, this::addPage, book.count() < DrawingBook.MAX_PAGES);
+        Tooltips.set(pageMenuItem(menu, "Add page", R.drawable.ic_new, this::addPage, book.count() < DrawingBook.MAX_PAGES), "page.add");
     }
     /** Adds the actions that change the current page; deleting it, which can't be undone, asks first. */
     private void addPageChanges(LinearLayout menu) {
-        pageMenuItem(menu, "Duplicate page", R.drawable.ic_pages, this::duplicatePage, book.count() < DrawingBook.MAX_PAGES);
-        pageMenuItem(menu, "Delete page", R.drawable.ic_page_delete, () -> confirmPageAction(
+        Tooltips.set(pageMenuItem(menu, "Duplicate page", R.drawable.ic_pages, this::duplicatePage, book.count() < DrawingBook.MAX_PAGES), "page.duplicate");
+        Tooltips.set(pageMenuItem(menu, "Delete page", R.drawable.ic_page_delete, () -> confirmPageAction(
                 "Delete page " + (book.index()+1) + "?", "You can't undo this.",
-                "Delete", this::deletePage), book.count() > 1);
-        pageMenuItem(menu, "Clear page", R.drawable.ic_page_clear, this::clearPage, true);
-        pageMenuItem(menu, "Clear current layer", R.drawable.ic_layer_clear, this::clearLayer, true);
+                "Delete", this::deletePage), book.count() > 1), "page.delete");
+        Tooltips.set(pageMenuItem(menu, "Clear page", R.drawable.ic_page_clear, this::clearPage, true), "page.clear");
+        Tooltips.set(pageMenuItem(menu, "Clear current layer", R.drawable.ic_layer_clear, this::clearLayer, true), "page.clear_layer");
     }
     private View pageMenuItem(LinearLayout menu, String name, int icon, Runnable action, boolean enabled) {
         // Like the page row, act while the panel is open so page artwork reaches the panel at once.
@@ -519,6 +612,7 @@ public final class PaintActivity extends Activity implements ControlHost {
 
     /** Lays the screen out for the current rotation and drawing hand. */
     void applyToolboxSide() {
+        if (tooltips != null) tooltips.dismiss();
         edgeBars.reset();
         closePagePanel(); closePaletteEditor();
         dismiss(filePopup); dismiss(layersPopup);
@@ -542,12 +636,13 @@ public final class PaintActivity extends Activity implements ControlHost {
                 new LinearLayout.LayoutParams(landscape ? dp(48) : -1, landscape ? -1 : dp(48)));
         body.setLayoutParams(new LinearLayout.LayoutParams(landscape ? 0 : -1, landscape ? -1 : 0, 1));
         body.setOrientation(landscape ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-        body.removeView(toolbar.toolScroll); body.removeView(toolbar.landscapeTools);
+        body.removeView(toolbar.sidePanel); body.removeView(toolbar.landscapeTools);
         toolbar.orient(landscape);
         // Both drawing hands keep tools above the canvas in either landscape direction.
         if (landscape) body.addView(toolbar.landscapeTools, 0, new LinearLayout.LayoutParams(-1, dp(64)));
-        else body.addView(toolbar.toolScroll, right ? body.getChildCount() : 0, new LinearLayout.LayoutParams(dp(64), -1));
-        pad.setLayoutParams(new LinearLayout.LayoutParams(landscape ? -1 : 0, landscape ? 0 : -1, 1));
+        else body.addView(toolbar.sidePanel, right ? body.getChildCount() : 0, new LinearLayout.LayoutParams(dp(64), -1));
+        canvasSpacer.setLayoutParams(new LinearLayout.LayoutParams(landscape ? -1 : 0, landscape ? 0 : -1, 1));
+        positionRotationBadge();
         arrangeHeader(right);
         toolbar.rebuildTools();
         fullscreen.applyVisibility();
@@ -576,6 +671,7 @@ public final class PaintActivity extends Activity implements ControlHost {
     /** Turns the app to a quarter turn from the tablet's natural portrait. */
     void requestQuarter(int quarter) {
         if (busy()) return;
+        if (tooltips != null) tooltips.dismiss();
         pad.suspend();
         dismiss(toolPicker);
         toolbar.presetDrag.reset(); rotationPrompt.hide();
@@ -618,7 +714,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         if (!Device.supernote() || device.firmwareTested() || prefs.androidDrawing()
                 || Device.firmware().equals(prefs.untestedFirmwareNoticed())) return;
         prefs.setUntestedFirmwareNoticed(Device.firmware());
-        message("MonoPaint hasn't been tested on this firmware. If the screen misbehaves, "
+        message("Monopainter hasn't been tested on this firmware. If the screen misbehaves, "
                 + "choose Standard Android drawing in Settings.");
     }
     /** Switches between fast e-ink and Android drawing (Settings' Screen drawing). */
@@ -651,6 +747,7 @@ public final class PaintActivity extends Activity implements ControlHost {
             if (Ui.closesPanel(paletteEditor.openedByFinger, event)) closePaletteEditor();
             dismissingTouch = true; return true;
         }
+        if (tooltips != null && tooltips.onTouch(previewFrame, event, root)) return true;
         // Android treats ORIENTATION as radians when it transforms a View's events.
         // Retain the firmware's original signed-degree tilt axes before that happens.
         MotionEvent previous = physicalPenEvent; physicalPenEvent = event;
@@ -663,12 +760,14 @@ public final class PaintActivity extends Activity implements ControlHost {
     private static void dismiss(PopupWindow popup) { if (popup != null) popup.dismiss(); }
     /** Closes every panel and popup and leaves the eyedropper. */
     void dismissPanels() {
+        if (tooltips != null) tooltips.dismiss();
         closePagePanel(); closePaletteEditor(); setPickingShade(false);
         dismiss(filePopup); dismiss(layersPopup); dismiss(toolPicker);
     }
     /** Whether a panel or prompt covers the canvas, so direct presentation must pause. */
     boolean canvasCovered() {
-        return rotateButton.getVisibility() == View.VISIBLE || pagePanel != null || pageOverview != null || paletteEditor != null;
+        return rotateButton.getVisibility() == View.VISIBLE || pagePanel != null || pageOverview != null || paletteEditor != null
+                || (tooltips != null && tooltips.isShowing());
     }
     /** Shows a popup beside a toolbar control, fitted inside the canvas area. */
     void showBesideTool(PopupWindow popup, View content, View anchor, int preferredWidthDp) {
@@ -704,16 +803,17 @@ public final class PaintActivity extends Activity implements ControlHost {
     AlertDialog appSettings() { closePagePanel(); return new AppSettingsDialog(this).dialog; }
 
     private void fileMenu(View anchor) {
-        String[] names = {"New painting", "Open painting", "Save painting as…", "Import image…", "Export PNG…", "Fullscreen…", "Settings"};
+        String[] names = {"New painting", "Open painting", "Save painting as…", "Import image…", "Export PNG…", "About painting", "Fullscreen…", "Settings"};
+        String[] tooltipKeys = {"menu.new", "menu.open", "menu.save_as", "menu.import_image", "menu.export_png", "menu.about_painting", "menu.fullscreen", "menu.settings"};
         int[] icons = {R.drawable.ic_new, R.drawable.ic_open, R.drawable.ic_save, R.drawable.ic_import, R.drawable.ic_export,
-                R.drawable.ic_zoom, R.drawable.ic_settings};
-        Runnable[] actions = {() -> settleChanges("starting a new painting", this::startNewDrawing),
+                R.drawable.ic_page, R.drawable.ic_zoom, R.drawable.ic_settings};
+        Runnable[] actions = {() -> settleChanges("starting a new painting", this::promptNewDrawing),
                 () -> settleChanges("opening another painting", this::openDrawing), this::saveDrawingAs, this::importImage,
-                this::exportPng, () -> fullscreen.showModes(), this::appSettings};
-        menu(anchor, names, icons, actions);
+                this::exportPng, () -> AboutPaintingDialog.show(this), () -> fullscreen.showModes(), this::appSettings};
+        menu(anchor, names, icons, actions, tooltipKeys);
     }
     /** A list of labeled rows below the hamburger; tapping one closes the list and runs its action. */
-    private void menu(View anchor, String[] names, int[] icons, Runnable[] actions) {
+    private void menu(View anchor, String[] names, int[] icons, Runnable[] actions, String[] tooltipKeys) {
         closePagePanel();
         dismiss(filePopup); dismiss(layersPopup);
         LinearLayout rows = new LinearLayout(this); rows.setOrientation(LinearLayout.VERTICAL);
@@ -722,6 +822,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         for (int i = 0; i < names.length; i++) {
             Runnable action = actions[i];
             TextView row = new TextView(this); row.setText(names[i]); row.setTextColor(Color.BLACK);
+            if (tooltipKeys != null && i < tooltipKeys.length) Tooltips.set(row, tooltipKeys[i]);
             row.setBackground(Ui.outline(dp(1), Color.BLACK, 0));
             row.setTextSize(16); row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(16), dp(12), dp(16), dp(12)); row.setMinHeight(dp(52));
@@ -754,9 +855,9 @@ public final class PaintActivity extends Activity implements ControlHost {
         catch (IllegalStateException | IllegalArgumentException error) { message(error.getMessage()); }
     }
     interface HistoryStep { boolean apply(); }
-    /** Undoes the last change; a floating selection is dropped instead, putting back what it lifted. */
+    /** Undoes the last change; a floating selection or shape is dropped instead. */
     void undo() {
-        if (pad.cancelSelection()) return;
+        if (pad.cancelSelection() || pad.cancelShape()) return;
         history(pad.document::undo);
     }
     void history(HistoryStep step) {
@@ -876,6 +977,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         if (!beginPagePanel()) return null;
         LinearLayout column = new LinearLayout(this);
         View peel = pageMenuItem(column, "Peel off masking fluid", R.drawable.ic_peel, this::peelMask, pad.document.hasMask());
+        Tooltips.set(peel, "header.peel_mask");
         showPagePanel(maskButton, column, dp(48), dp(48));
         return peel;
     }
@@ -1040,9 +1142,9 @@ public final class PaintActivity extends Activity implements ControlHost {
     }
     private void askForSharedStorage(int drawings) {
         if (destroyed) return;
-        String risk = drawings == 0 ? "Right now MonoPaint keeps paintings inside the app, where uninstalling or reinstalling it erases them."
+        String risk = drawings == 0 ? "Right now Monopainter keeps paintings inside the app, where uninstalling or reinstalling it erases them."
                 : (drawings == 1 ? "1 saved painting is" : drawings + " saved paintings are")
-                        + " stored inside MonoPaint, where uninstalling or reinstalling it erases them.";
+                        + " stored inside Monopainter, where uninstalling or reinstalling it erases them.";
         String move = drawings == 0 ? "so paintings are kept in " + DrawingStorage.SHARED_NAME + " instead, where Files shows them. "
                         + "Paintings from an earlier install there will open again."
                 : "to move them, and the painting you're working on, to " + DrawingStorage.SHARED_NAME + ", where they're safe and Files shows them.";
@@ -1058,7 +1160,29 @@ public final class PaintActivity extends Activity implements ControlHost {
         super.onRequestPermissionsResult(request, permissions, results);
         if (request == SHARED_STORAGE) loadDrawing();
     }
-    private void startNewDrawing() { loading = false; pad.replace(null); drawingName = ""; recovery(); }
+    /** Full device screen dimensions in portrait document axes, including space behind control bars. */
+    int[] screenPageSize() {
+        Device layout = layoutDevice();
+        if (layout.panelWidth > 0 && layout.panelHeight > 0) return new int[]{layout.panelWidth, layout.panelHeight};
+        int rw = root != null ? root.getWidth() : 0, rh = root != null ? root.getHeight() : 0;
+        if (rw > 0 && rh > 0) return new int[]{Math.min(rw, rh), Math.max(rw, rh)};
+        int pw = pad != null ? pad.getWidth() : 0, ph = pad != null ? pad.getHeight() : 0;
+        return new int[]{Math.max(1, landscape ? ph : pw), Math.max(1, landscape ? pw : ph)};
+    }
+    private void promptNewDrawing() {
+        NewPaintingDialog.show(this, this::startNewDrawing);
+    }
+    private void startNewDrawing() {
+        int[] size = screenPageSize();
+        startNewDrawing(size[0], size[1]);
+    }
+    private void startNewDrawing(int width, int height) {
+        loading = false;
+        ToneDocument page = new ToneDocument(width, height);
+        PaperTexture.Config defaultTexture = prefs.defaultPaperTexture();
+        if (defaultTexture.isActive()) page.setPaperTexture(defaultTexture);
+        pad.replace(page); drawingName = ""; recovery();
+    }
     /**
      * Runs {@code then}, which replaces the open drawing, once its changes are saved: a named
      * painting saves to its own file, and an unnamed one, kept only in the recovery file, asks
@@ -1168,6 +1292,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         if (pad != null) { pad.updateViewport(); pad.post(pad::connectDisplay); }
     }
     @Override protected void onPause() {
+        if (tooltips != null) tooltips.dismiss();
         if (edgeBars != null) edgeBars.reset();
         if (fullscreen != null) fullscreen.dismiss();
         if (pageOverview != null) pageOverview.dismiss();
@@ -1188,6 +1313,7 @@ public final class PaintActivity extends Activity implements ControlHost {
     }
     @Override protected void onDestroy() {
         destroyed = true;
+        if (tooltips != null) { tooltips.dismiss(); Tooltips.detach(tooltips); }
         if (rotationPrompt != null) rotationPrompt.orientationSensor.disable();
         selectionFeedback.close();
         layerFeedback.close();

@@ -21,6 +21,8 @@ final class DocumentStore {
      * conflict copies and broken temporary files there until autosave failed.
      */
     private final File recovery;
+    private final File recoveryIndex;
+    final PageStore pageStore;
     // Keep one process-wide queue: a recreated Activity must read after the
     // previous Activity's pending atomic save, not race it with a new worker.
     private static final ExecutorService IO = Executors.newSingleThreadExecutor();
@@ -30,6 +32,10 @@ final class DocumentStore {
     /** A store for the drawing library in {@code library}, autosaving to {@code recovery} (see {@link DrawingStorage}). */
     DocumentStore(File library, File recovery) {
         files = new DrawingFiles(library); this.recovery = recovery;
+        File parent = recovery.getParentFile();
+        this.recoveryIndex = new File(parent, "_recovery.idx");
+        this.pageStore = new PageStore(new File(parent, "working_pages"));
+        PageStore.setDefault(this.pageStore);
         IO.execute(this::upgradeLegacyNames);
     }
     /** Runs on {@link #IO} before anything else reads the library; a failure leaves the old names readable by retrying next time. */
@@ -54,7 +60,7 @@ final class DocumentStore {
                     next = pending; pending = null;
                     if (next == null) { scheduled = false; return; }
                 }
-                try { write("_recovery", next); result.complete(null, null); }
+                try { writeRecovery(next); result.complete(null, null); }
                 catch (Exception e) { result.complete(null, e); }
             }
         });
@@ -90,7 +96,12 @@ final class DocumentStore {
         IO.execute(() -> {
             try {
                 AtomicFile atomic = new AtomicFile(file(name));
-                try (FileInputStream input = atomic.openRead()) { result.complete(BookCodec.read(input), null); }
+                File base = atomic.getBaseFile();
+                if (base.isFile() && !new File(base.getPath() + ".bak").isFile()) {
+                    result.complete(BookCodec.open(base, pageStore), null);
+                } else {
+                    try (FileInputStream input = atomic.openRead()) { result.complete(BookCodec.read(input), null); }
+                }
             } catch (Exception e) { result.complete(null, e); }
         });
     }
@@ -105,6 +116,15 @@ final class DocumentStore {
     void recover(Result<RecoveryCodec.Recovered> result) {
         IO.execute(() -> {
             try {
+                AtomicFile indexAtomic = new AtomicFile(recoveryIndex);
+                if (exists(indexAtomic.getBaseFile())) {
+                    try (FileInputStream input = indexAtomic.openRead()) {
+                        result.complete(RecoveryCodec.readIndex(input, pageStore), null);
+                        return;
+                    } catch (Exception ignored) {
+                        // Fall through to legacy _recovery if index is damaged.
+                    }
+                }
                 AtomicFile atomic = new AtomicFile(recovery);
                 if (!exists(atomic.getBaseFile())) { result.complete(null, null); return; }
                 try (FileInputStream input = atomic.openRead()) { result.complete(RecoveryCodec.read(input), null); }
@@ -210,6 +230,16 @@ final class DocumentStore {
             if (!Arrays.equals(bytes, new AtomicFile(destination).readFully()))
                 throw new IOException("The moved copy of " + DrawingFiles.child(path, name) + " did not match; the original was kept");
             source.delete();
+        }
+    }
+    private void writeRecovery(Snapshot snapshot) throws IOException {
+        java.util.Set<String>[] keep = new java.util.Set[]{null};
+        write(new AtomicFile(recoveryIndex), output -> keep[0] = RecoveryCodec.writeIndex(output, snapshot.book, snapshot.path, pageStore));
+        // Clean up legacy single-file recovery once incremental recovery succeeds.
+        if (recovery.isFile()) recovery.delete();
+        // Prune orphaned page files not referenced by this recovery snapshot (keeping any files still referenced by pending snapshots).
+        synchronized (this) {
+            if (pending == null && keep[0] != null) pageStore.prune(keep[0]);
         }
     }
     private void write(String name, Snapshot snapshot) throws IOException {

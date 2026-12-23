@@ -27,6 +27,7 @@ final class FullscreenController {
                 : (mode==0?3:mode==3?0:mode==2?1:2));
     }
     void applyVisibility() {
+        app.toolbar.sidePanel.setVisibility(toolsVisible()?View.VISIBLE:View.GONE);
         app.toolbar.toolScroll.setVisibility(toolsVisible()?View.VISIBLE:View.GONE);
         app.toolbar.landscapeTools.setVisibility(toolsVisible()?View.VISIBLE:View.GONE);
         app.paletteFrame.setVisibility(colorsVisible()?View.VISIBLE:View.GONE);
@@ -36,60 +37,43 @@ final class FullscreenController {
         app.edgeBars.reset();
         dismiss(); app.dismissPanels(); app.hideGradientHint();
         app.pad.suspend();
-        final DrawingBook source=app.book;
-        final ToneDocument page=app.pad.document;
-        RectF old=Popups.bounds(app.root,app.pad);
-        float scale=app.pad.viewport.scale(),x=app.pad.viewport.x,y=app.pad.viewport.y;
+        // Record areas covered by bars that are about to hide so e-ink refreshes them cleanly.
+        RectF hidingTools = toolsVisible() && !(next==0 || next==3)
+                ? Popups.bounds(app.root, app.landscape ? app.toolbar.landscapeTools : app.toolbar.sidePanel) : new RectF();
+        RectF hidingColors = colorsVisible() && !(next==0 || next==1)
+                ? Popups.bounds(app.root, app.paletteFrame) : new RectF();
         mode=next; changing=true;
-        app.pad.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+        app.canvasSpacer.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
             @Override public void onLayoutChange(View v,int l,int t,int r,int b,int ol,int ot,int or,int ob) {
-                app.pad.removeOnLayoutChangeListener(this);
-                RectF now=Popups.bounds(app.root,app.pad);
-                app.pad.viewport.hold(scale,x+old.left-now.left,y+old.top-now.top);
-                app.pad.canvasResized(); changing=false;
-                app.pad.post(() -> { if(app.book==source && app.pad.document==page)pageChanged(); });
+                app.canvasSpacer.removeOnLayoutChangeListener(this);
+                changing=false;
+                app.positionRotationBadge();
+                if(!hidingTools.isEmpty()) app.pad.eraseFastInk(hidingTools);
+                if(!hidingColors.isEmpty()) app.pad.eraseFastInk(hidingColors);
+                app.pad.invalidate();
+                app.pad.post(app.pad::connectDisplay);
             }
         });
         applyVisibility(); app.root.requestLayout();
     }
     void pageChanged() {
-        if(mode==0 || changing || app.busy() || !app.resumed || dialog!=null)return;
-        if(app.book.canvasChoice()==0)showCanvasChoice();
-        else if(app.book.canvasChoice()==2)expand(false);
+        // Every new painting is already at least the full device screen size (including behind the
+        // control panels), so hiding panels never needs to prompt to expand the canvas.
     }
     void dismiss() { if(dialog!=null) { AlertDialog old=dialog; dialog=null; old.dismiss(); } }
     void showModes() {
         if(app.busy())return;
         dismiss(); app.pad.suspend();
         LinearLayout panel=panel();
-        addChoice(panel,0,"All controls","Show tools and colors",() -> setMode(0));
-        addChoice(panel,1,"Colors only","Hide the tools",() -> setMode(1));
-        addChoice(panel,5,"Tools only","Hide the color bar",() -> setMode(3));
-        addChoice(panel,2,"Canvas only","Hide the tools and colors",() -> setMode(2));
+        addChoice(panel,0,"All controls","Show tools and colors","fullscreen.all",() -> setMode(0));
+        addChoice(panel,1,"Colors only","Hide the tools","fullscreen.colors_only",() -> setMode(1));
+        addChoice(panel,5,"Tools only","Hide the color bar","fullscreen.tools_only",() -> setMode(3));
+        addChoice(panel,2,"Canvas only","Hide the tools and colors","fullscreen.canvas_only",() -> setMode(2));
         show("Fullscreen",panel);
     }
-    void showCanvasChoice() {
-        if(app.busy() || dialog!=null)return;
-        app.pad.suspend();
-        DrawingBook source=app.book; ToneDocument page=app.pad.document; int index=source.index();
-        LinearLayout panel=panel();
-        TextView note=new TextView(app); note.setText("Just this page. Other pages stay the same.");
-        note.setTextColor(Color.BLACK); note.setTextSize(16); note.setPadding(app.dp(8),0,app.dp(8),app.dp(12)); panel.addView(note);
-        addChoice(panel,3,"Keep canvas size","More room to pan and zoom",() -> {
-            if(app.book!=source || source.index()!=index || app.pad.document!=page)return;
-            source.setCanvasChoice(1); app.recovery();
-        });
-        addChoice(panel,4,"Expand canvas","Add blank margins. Keep artwork the same size.",() -> {
-            if(app.book!=source || source.index()!=index || app.pad.document!=page)return;
-            if(expand(true)) { source.setCanvasChoice(2); app.recovery(); }
-        });
-        show("Page "+(index+1)+" — use the extra space?",panel);
-    }
-    /**
-     * Gives a page set to Expand canvas all the screen it would have with every bar hidden, now,
-     * so a picture fitted to the page fills the screen once the bars are gone.
-     */
-    void expandChosenCanvas() { if(app.book.canvasChoice()==2) expand(false); }
+    void showCanvasChoice() { }
+    /** Legacy hook kept for older callers; new paintings already fill at least the full screen. */
+    void expandChosenCanvas() { }
     private boolean expand(boolean explain) {
         app.pad.finishStroke(); app.pad.dryWet();
         // Include all hidden margins in the page's own coordinates, in every app rotation.
@@ -130,8 +114,9 @@ final class FullscreenController {
         dialog=shown;
         shown.setOnDismissListener(d -> { if(dialog==shown)dialog=null; app.pad.post(app.pad::connectDisplay); });
     }
-    private void addChoice(LinearLayout panel,int picture,String title,String detail,Runnable action) {
+    private void addChoice(LinearLayout panel,int picture,String title,String detail,String tooltipKey,Runnable action) {
         LinearLayout row=new LinearLayout(app); row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        Tooltips.set(row,tooltipKey);
         row.setPadding(app.dp(8),app.dp(12),app.dp(8),app.dp(12));
         row.setBackground(Ui.outline(app.dp(1),Color.BLACK,0));
         row.addView(new ChoicePicture(picture),new LinearLayout.LayoutParams(app.dp(112),app.dp(104)));

@@ -22,6 +22,20 @@ final class PaintPreferences {
     void setToolboxRight(boolean value) { setFlag("toolbox_right", value); }
     boolean largeSettingsText() { return flag("large_settings_text", false); }
     void setLargeSettingsText(boolean value) { setFlag("large_settings_text", value); }
+    /** How long a tooltip stays visible after releasing the pen or finger, in seconds. */
+    int tooltipDismissSeconds(int fallbackSeconds) {
+        int clampedFallback = Math.max(TooltipCatalog.MIN_DISMISS_SECONDS,
+                Math.min(TooltipCatalog.MAX_DISMISS_SECONDS, fallbackSeconds));
+        int saved = store.getInt("tooltip_dismiss_seconds", clampedFallback);
+        return Math.max(TooltipCatalog.MIN_DISMISS_SECONDS, Math.min(TooltipCatalog.MAX_DISMISS_SECONDS, saved));
+    }
+    void setTooltipDismissSeconds(int seconds) {
+        int clamped = Math.max(TooltipCatalog.MIN_DISMISS_SECONDS, Math.min(TooltipCatalog.MAX_DISMISS_SECONDS, seconds));
+        store.edit().putInt("tooltip_dismiss_seconds", clamped).apply();
+    }
+    int tooltipDismissMs(int fallbackMs) {
+        return tooltipDismissSeconds(Math.max(1, Math.round(fallbackMs / 1000f))) * 1000;
+    }
     /** Preview a smaller tablet's layout (on a Manta, the Nomad's). The key predates other tablets. */
     boolean simulateSmallerPanel() { return flag("nomad_mode", false); }
     void setSimulateSmallerPanel(boolean value) { setFlag("nomad_mode", value); }
@@ -31,6 +45,21 @@ final class PaintPreferences {
     /** Dry brush strokes anti-alias their edges, for cleaner exports. */
     boolean smoothEdges() { return flag("smooth_edges", false); }
     void setSmoothEdges(boolean value) { setFlag("smooth_edges", value); }
+    /** Default paper texture for new blank drawings; None by default. */
+    PaperTexture.Config defaultPaperTexture() {
+        String name = store.getString("paper_texture", PaperTexture.Type.NONE.name());
+        PaperTexture.Type type;
+        try { type = PaperTexture.Type.valueOf(name); }
+        catch (IllegalArgumentException unknown) { type = PaperTexture.Type.NONE; }
+        int strength = Math.max(0, Math.min(100, store.getInt("paper_texture_strength", PaperTexture.DEFAULT_STRENGTH)));
+        int scale = Math.max(PaperTexture.MIN_SCALE, Math.min(PaperTexture.MAX_SCALE, store.getInt("paper_texture_scale", PaperTexture.DEFAULT_SCALE)));
+        return new PaperTexture.Config(type, strength, scale);
+    }
+    void setDefaultPaperTexture(PaperTexture.Config config) {
+        store.edit().putString("paper_texture", config.type.name())
+                .putInt("paper_texture_strength", config.strength)
+                .putInt("paper_texture_scale", config.scale).apply();
+    }
     /** Draw through Android instead of MonoPaint's fast e-ink path, for firmware that breaks it. */
     boolean androidDrawing() { return flag("android_drawing", false); }
     void setAndroidDrawing(boolean value) { setFlag("android_drawing", value); }
@@ -52,6 +81,14 @@ final class PaintPreferences {
     /** Dithered PNG size: "page", a Supernote's name to fill its screen, or "custom:" and a width. */
     String exportSize() { return store.getString("export_size", "page"); }
     void setExportSize(String size) { store.edit().putString("export_size", size).apply(); }
+    /** Last chosen preset key in the New Painting dialog ("screen" on first use). */
+    String newPagePreset() { return store.getString("new_page_preset", PagePresets.KEY_SCREEN); }
+    void setNewPagePreset(String key) { store.edit().putString("new_page_preset", key).apply(); }
+    int newPageCustomWidth(int fallback) { return store.getInt("new_page_custom_w", fallback); }
+    int newPageCustomHeight(int fallback) { return store.getInt("new_page_custom_h", fallback); }
+    void setNewPageCustom(int width, int height) {
+        store.edit().putInt("new_page_custom_w", width).putInt("new_page_custom_h", height).apply();
+    }
     boolean navigationLocked() { return flag("navigation_locked", true); }
     void setNavigationLocked(boolean value) { setFlag("navigation_locked", value); }
     /** Whether the user has picked a shape, so Shapes shows that shape's icon. */

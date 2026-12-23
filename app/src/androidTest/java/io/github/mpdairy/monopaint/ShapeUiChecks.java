@@ -206,7 +206,7 @@ final class ShapeUiChecks {
                 check(Arrays.equals(originalPage,DrawingBook.encode(recovered.book.current())),"Saved original page and layers unchanged");
                 DrawingBook.Snapshot saved=recovered.book.snapshot();
                 for(int i=0;i<saved.pages.size();i++)if(i!=saved.index)
-                    check(Arrays.equals(originalPages.pages.get(i),saved.pages.get(i)),"Other saved pages unchanged");
+                    check(Arrays.equals(originalPages.pages.get(i).toBytes(),saved.pages.get(i).toBytes()),"Other saved pages unchanged");
                 report.append("PASS: Restored drawing destination, every page/layer, and page ").append(saved.index+1).append(" of ").append(saved.pages.size()).append(" verified from saved recovery.\n");
             }
         }

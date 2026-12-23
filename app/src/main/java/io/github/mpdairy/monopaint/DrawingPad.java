@@ -97,7 +97,13 @@ final class DrawingPad extends View {
 
     // Shapes
     private ShapePreview shapeStroke;
-    private float shapeX, shapeY;
+    private ToolSettings shapeSettings;
+    private float shapeStartX, shapeStartY, shapeX, shapeY;
+    /** A newly drawn shape awaiting size/position/rotation adjustment before commit, or null. */
+    private FloatingShape floatingShape;
+    private int shapeHandle = FloatingShape.NONE;
+    /** Ignore stray EMR pen-lift bounce taps briefly after releasing a shape handle. */
+    private long shapeReleaseUntil;
     /** This gesture's shape or flat fill is laid as a watercolor wash: see {@link WatercolorWash}. */
     private boolean washing;
 
@@ -142,7 +148,11 @@ final class DrawingPad extends View {
     private long lastNavigationFrame, lastNavigationRasterNanos, lastNavigationPresentNanos;
     private int navigationFrameCount;
     private final Runnable navigationFrame = this::drawNavigationFrame;
-    private float fingerX, fingerY, fingerSpan;
+    private float fingerX, fingerY, fingerSpan, fingerAngle;
+    private long navStartTime;
+    private float navStartSpan, navStartAngle, navMaxRotDelta;
+    private float navStartScale, navStartX, navStartY, navStartViewportAngle;
+    private boolean navWasQuickFitted;
     /** Fingers are ignored until this time after the pen was last near the screen. */
     private long penGuardUntil;
 
@@ -158,9 +168,13 @@ final class DrawingPad extends View {
         return (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_POINTER_UP)
                 && event.getPointerId(event.getActionIndex()) == pointer;
     }
-    /** Page size for a new blank page that fills this view in the current orientation. */
+    /** Page size for a new blank page: full device screen size, including behind the control bars. */
     private ToneDocument blankPage() {
-        return new ToneDocument(app.landscape ? getHeight() : getWidth(), app.landscape ? getWidth() : getHeight());
+        int[] size = app.screenPageSize();
+        ToneDocument page = new ToneDocument(size[0], size[1]);
+        PaperTexture.Config defaultTexture = app.prefs.defaultPaperTexture();
+        if (defaultTexture.isActive()) page.setPaperTexture(defaultTexture);
+        return page;
     }
 
     // Pages and rasters
@@ -196,24 +210,23 @@ final class DrawingPad extends View {
         pageRotation = app.appRotation;
         boolean swapped = pageRotation == Surface.ROTATION_90 || pageRotation == Surface.ROTATION_270;
         viewport.configure(getWidth(), getHeight(), swapped ? height : width, swapped ? width : height);
-        // An expanded page fills the screen; open it at 100% under the bars, not shrunk beside them.
-        if (viewport.opening() && viewport.fitScale < 1 && homeOnScreen()) viewport.openActualSize(app.prefs.toolboxRight());
+        viewport.opening();
         float scale = viewport.scale();
-        place(pageToView, scale, viewport.x, viewport.y);
+        place(pageToView, scale, viewport.x, viewport.y, viewport.angle);
         pageToView.invert(viewToPage);
         unscaledPage = pageRotation == Surface.ROTATION_0 && pageToView.isIdentity();
         boolean wasScaled = viewportBitmap != null;
         // Keep one screen-sized raster and presenter throughout a pinch, including
         // its fitted endpoints. Changing format on each crossing stalls the gesture.
-        boolean scaled = navigating || viewport.zoom != 1 || scale != 1 || viewport.x != 0 || viewport.y != 0;
+        boolean scaled = navigating || viewport.zoom != 1 || scale != 1 || viewport.x != 0 || viewport.y != 0 || viewport.isRotated();
         if (viewportBitmap != null && (!scaled || viewportBitmap.bitmap.getWidth() != getWidth()
                 || viewportBitmap.bitmap.getHeight() != getHeight())) { viewportBitmap.close(); viewportBitmap = null; }
         if (scaled && viewportBitmap == null) viewportBitmap = new ViewportBitmap(getWidth(), getHeight());
         if (wasScaled != scaled) renderAll();
         else if (viewportBitmap != null) { viewportBitmap.update(display, pageToView, null); redrawGuide(); }
-        pending.clear(); app.toolbar.refreshZoom();
+        pending.clear(); app.toolbar.refreshZoom(); app.updateRotationBadge();
     }
-    private void place(Matrix transform, float scale, float x, float y) {
+    private void place(Matrix transform, float scale, float x, float y, float angle) {
         int width = display.getWidth(), height = display.getHeight();
         transform.reset();
         // Cancel our own UI rotation for the artwork; Android stays in portrait.
@@ -221,12 +234,13 @@ final class DrawingPad extends View {
         else if (pageRotation == Surface.ROTATION_180) { transform.setRotate(180); transform.postTranslate(width, height); }
         else if (pageRotation == Surface.ROTATION_270) { transform.setRotate(90); transform.postTranslate(height, 0); }
         transform.postScale(scale, scale);
+        if (angle != 0) transform.postRotate(angle);
         transform.postTranslate(x, y);
     }
     /** The page at 100%, where its artwork sat when the page began; see {@link #actualSize}. */
     Matrix homeToView() {
         Matrix home = new Matrix();
-        place(home, 1, viewport.homeX(app.prefs.toolboxRight()), viewport.homeY());
+        place(home, 1, viewport.homeX(app.prefs.toolboxRight()), viewport.homeY(), 0);
         return home;
     }
     /** The whole screen, bars included, in this view's coordinates. */
@@ -251,6 +265,8 @@ final class DrawingPad extends View {
     void fitPage() { endNavigation(); viewport.reset(); viewportChanged(); }
     /** Reset scale and pan together, returning the artwork to where the page began. */
     void actualSize() { endNavigation(); viewport.actualSize(app.prefs.toolboxRight()); viewportChanged(); }
+    /** Reset canvas rotation back to 0 degrees while keeping zoom and view center. */
+    void resetRotation() { endNavigation(); viewport.resetRotation(); viewportChanged(); }
     /** Starts a new book from this page, or from a blank page when null. */
     void replace(ToneDocument replacement) {
         suspend();
@@ -271,7 +287,7 @@ final class DrawingPad extends View {
                 && viewport.untouched() && app.resumed && hasWindowFocus() && !isLayoutRequested()
                 && !app.root.isLayoutRequested() && !app.previewFrame.isLayoutRequested()
                 && app.rotateButton.getVisibility() != View.VISIBLE) {
-            try { turn = new PageTurnDisplay(this, presented(), viewportBitmap == null ? pageToView : new Matrix(), app.pagePanel); }
+            try { turn = new PageTurnDisplay(this, presented(), viewportBitmap == null ? pageToView : new Matrix(), presentedVisibleBounds(), app.pagePanel); }
             catch (RuntimeException | LinkageError error) { Log.w(ProbeActivity.TAG, "Page update uses Android display", error); }
         }
         boolean presented = false;
@@ -290,6 +306,22 @@ final class DrawingPad extends View {
     }
     /** The raster shown on screen: the page itself, or the zoomed view of it. */
     private Bitmap presented() { return viewportBitmap == null ? display : viewportBitmap.bitmap; }
+    /** Uncovered canvas bounds in {@link #presented()} coordinates so direct e-ink never paints over visible control bars. */
+    Rect presentedVisibleBounds() {
+        Bitmap source = presented();
+        if (source == null) return new Rect();
+        Rect full = new Rect(0, 0, source.getWidth(), source.getHeight());
+        if (app.canvasSpacer == null || app.canvasSpacer.getWidth() <= 0 || app.canvasSpacer.getHeight() <= 0) return full;
+        RectF spacer = Popups.bounds(this, app.canvasSpacer);
+        if (viewportBitmap == null) {
+            Matrix inv = new Matrix();
+            if (pageToView.invert(inv)) inv.mapRect(spacer);
+        }
+        Rect visible = new Rect((int)Math.ceil(spacer.left), (int)Math.ceil(spacer.top),
+                (int)Math.floor(spacer.right), (int)Math.floor(spacer.bottom));
+        if (!visible.intersect(full)) visible.setEmpty();
+        return visible;
+    }
     private void renderAll() {
         if (display == null) return;
         display.eraseColor(Color.WHITE);
@@ -300,6 +332,7 @@ final class DrawingPad extends View {
         }
         pending.clear();
         if (selectionPreview != null) selectionPreview.showAll(display, viewportBitmap != null);
+        if (floatingShape != null && shapeStroke != null) shapeStroke.showAll(floatingShape, display, viewportBitmap != null);
         if (viewportBitmap != null) viewportBitmap.update(display, pageToView, null);
         redrawGuide();
     }
@@ -345,14 +378,19 @@ final class DrawingPad extends View {
         queueView(viewportBitmap == null ? pageArea : viewportBitmap.update(display, pageToView, pageArea));
     }
     private void render(Rect dirty) {
-        int count = dirty.width() * dirty.height();
+        int width = dirty.width();
+        int strip = Math.min(dirty.height(), 64);
+        int count = width * strip;
         if (renderPixels.length < count) renderPixels = new int[count];
-        if (viewportBitmap == null) document.render(renderPixels, dirty.left, dirty.top, dirty.width(), dirty.height());
-        else for (int y = dirty.top, i = 0; y < dirty.bottom; y++) for (int x = dirty.left; x < dirty.right; x++) {
-            int hatch = document.maskHatch(x, y), tone = hatch >= 0 ? hatch : document.compositeTone(x, y);
-            renderPixels[i++] = Color.rgb(tone, tone, tone);
+        for (int top = dirty.top; top < dirty.bottom; top += strip) {
+            int h = Math.min(strip, dirty.bottom - top);
+            if (viewportBitmap == null) document.render(renderPixels, dirty.left, top, width, h);
+            else for (int y = top, i = 0; y < top + h; y++) for (int x = dirty.left; x < dirty.right; x++) {
+                int hatch = document.maskHatch(x, y), tone = hatch >= 0 ? hatch : document.compositeTone(x, y);
+                renderPixels[i++] = Color.rgb(tone, tone, tone);
+            }
+            display.setPixels(renderPixels, 0, width, dirty.left, top, width, h);
         }
-        display.setPixels(renderPixels, 0, dirty.width(), dirty.left, dirty.top, dirty.width(), dirty.height());
     }
     @Override protected void onDraw(Canvas canvas) {
         drawCount++;
@@ -379,6 +417,7 @@ final class DrawingPad extends View {
         if (showsGradientGuide()) drawGradientGuide();
         else if (lassoCount > 0) { eraseGuide(); lassoShown = 0; drawLasso(); }
         else if (selection != null) drawSelectionFrame();
+        else if (floatingShape != null) drawShapeFrame();
         else eraseGuide();
     }
     /** Restores the pixels under the guide and queues them. */
@@ -459,7 +498,7 @@ final class DrawingPad extends View {
         RectF mapped = new RectF(fastInk); fromPanel.mapRect(mapped);
         Rect area = new Rect(); mapped.roundOut(area);
         Bitmap source = presented();
-        if (!area.intersect(0, 0, source.getWidth(), source.getHeight())) { fastInk.setEmpty(); return; }
+        if (!area.intersect(presentedVisibleBounds())) { fastInk.setEmpty(); return; }
         flush(true);
         // Forced: the software pixels are unchanged, only the panel's are stale.
         if (direct.refresh(source, area) == Session.BUSY) { postDelayed(this::refreshFastInk, 8); return; }
@@ -503,10 +542,12 @@ final class DrawingPad extends View {
         removeCallbacks(retry);
         if (direct == null) { invalidate(); pending.clear(); return; }
         Session target = previewDirect != null ? previewDirect : direct;
+        Rect clip = presentedVisibleBounds();
         try {
             while (!pending.isEmpty()) {
                 int[] patch = pending.first();
                 presenting.set(patch[0], patch[1], patch[2], patch[3]);
+                if (!presenting.intersect(clip)) { pending.removeFirst(); continue; }
                 int result = target.present(presented(), presenting);
                 lastPresent = SystemClock.uptimeMillis();
                 if (result == Session.BUSY) {
@@ -538,7 +579,7 @@ final class DrawingPad extends View {
         if (app.pickingShade || pickPointer != -1) { sampleShadeGesture(event); return true; }
         if (hasGradient()) return true;
         if (fillGesture) { continueFillGesture(event); return true; }
-        if (shapeStroke != null) { continueShape(event); return true; }
+        if (shapeStroke != null && (floatingShape == null || shapeHandle != FloatingShape.NONE)) { continueShape(event); return true; }
         if (lassoCount > 0 || selectionHandle != FloatingSelection.NONE) { continueSelection(event); return true; }
         long inputStart = System.nanoTime();
         long eventAge = Math.max(0, SystemClock.uptimeMillis() - event.getEventTime());
@@ -561,7 +602,7 @@ final class DrawingPad extends View {
         renderDirty(); flush(false);
         if (drawingInput) wetBudget.input(System.nanoTime() - inputStart, eventAge, SystemClock.uptimeMillis());
         scheduleWet();
-        if (action == MotionEvent.ACTION_CANCEL || pointerUp(event, pointer)) finishStroke();
+        if (stroke != null && (action == MotionEvent.ACTION_CANCEL || pointerUp(event, pointer))) finishStroke();
         return true;
     }
     /**
@@ -572,9 +613,20 @@ final class DrawingPad extends View {
         pagePoint(event.getX(index), event.getY(index));
         if (selection != null) {
             float[] knob = selectionKnob();
-            int handle = selection.hit(samplePoint[0], samplePoint[1], knob, dp(24) / pageScale());
+            float[] trash = selectionTrash(knob);
+            int handle = selection.hit(samplePoint[0], samplePoint[1], knob, trash, dp(24) / pageScale());
+            if (handle == FloatingSelection.DELETE) { deleteSelection(); return false; }
             if (handle != FloatingSelection.NONE) { grabSelection(event, index, handle); return true; }
             placeSelection();
+        }
+        if (floatingShape != null) {
+            float[] knob = shapeKnob();
+            int handle = floatingShape.hit(samplePoint[0], samplePoint[1], knob, dp(24) / pageScale());
+            if (handle >= 0) { grabShape(event, index, handle); return true; }
+            // Ignore brief EMR nib-bounce taps on pen-up.
+            if (SystemClock.uptimeMillis() < shapeReleaseUntil) return false;
+            commitShape();
+            return false;
         }
         if (samplePoint[0] < 0 || samplePoint[1] < 0
                 || samplePoint[0] >= document.width || samplePoint[1] >= document.height) return false;
@@ -647,6 +699,12 @@ final class DrawingPad extends View {
         // The page stays device-relative, as do Supernote's signed tilt-degree axes.
         // Transform positions only; treating ORIENTATION as Android azimuth corrupts tilt.
         if (landscapeTilt) { float panelX = tiltX; tiltX = -tiltY; tiltY = panelX; }
+        if (viewport.isRotated()) {
+            double rad = Math.toRadians(-viewport.angle);
+            float c = (float)Math.cos(rad), s = (float)Math.sin(rad);
+            float rx = tiltX * c - tiltY * s, ry = tiltX * s + tiltY * c;
+            tiltX = rx; tiltY = ry;
+        }
         stroke.sample(samplePoint[0], samplePoint[1], pressure, tiltX, tiltY);
     }
 
@@ -657,7 +715,10 @@ final class DrawingPad extends View {
         if (lassoCount > 0) { lassoCount = 0; endPenPreview(); eraseGuide(); flush(true); }
         if (selectionHandle != FloatingSelection.NONE) releaseSelection();
         placeSelection();
-        if (shapeStroke != null) {
+        if (floatingShape != null) {
+            if (shapeHandle != FloatingShape.NONE) releaseShape();
+            commitShape();
+        } else if (shapeStroke != null) {
             removeCallbacks(previewFrame); previewFrameScheduled = false;
             renderShape(shapeStroke.cancel(display, viewportBitmap != null)); shapeStroke = null; pointer = -1;
             endFastPreview(); getParent().requestDisallowInterceptTouchEvent(false);
@@ -698,34 +759,109 @@ final class DrawingPad extends View {
 
     private void beginShape(ToolSettings settings, int shade) {
         renderDirty();
-        shapeX = samplePoint[0]; shapeY = samplePoint[1];
+        shapeSettings = settings;
+        shapeStartX = shapeX = samplePoint[0]; shapeStartY = shapeY = samplePoint[1];
         shapeStroke = new ShapePreview(document, settings, shade, shapeX, shapeY);
         beginFastPreview(); drawPreviewFrame();
     }
+    private void grabShape(MotionEvent event, int index, int handle) {
+        pointer = event.getPointerId(index);
+        getParent().requestDisallowInterceptTouchEvent(true);
+        shapeHandle = handle; grabX = dragX = samplePoint[0]; grabY = dragY = samplePoint[1];
+        floatingShape.grab(handle);
+        beginFastPreview();
+    }
+    private void releaseShape() {
+        floatingShape.release(); shapeHandle = FloatingShape.NONE;
+        shapeReleaseUntil = SystemClock.uptimeMillis() + 200;
+        removeCallbacks(previewFrame); previewFrameScheduled = false;
+        pointer = -1; endFastPreview(); getParent().requestDisallowInterceptTouchEvent(false);
+        eraseGuide(); drawShapeFrame(); flush(true);
+    }
     private void continueShape(MotionEvent event) {
         int action = event.getActionMasked(), index = event.findPointerIndex(pointer);
-        if (action == MotionEvent.ACTION_CANCEL || index < 0) { finishStroke(); return; }
+        if (action == MotionEvent.ACTION_CANCEL || index < 0) {
+            if (floatingShape != null) releaseShape(); else finishStroke();
+            return;
+        }
         boolean up = pointerUp(event, pointer);
         if (action == MotionEvent.ACTION_MOVE || up) {
             pagePoint(event.getX(index), event.getY(index));
-            shapeX = samplePoint[0]; shapeY = samplePoint[1];
+            if (floatingShape != null) { dragX = samplePoint[0]; dragY = samplePoint[1]; }
+            else { shapeX = samplePoint[0]; shapeY = samplePoint[1]; }
             if (!up) schedulePreviewFrame();
         }
         if (!up) return;
-        drawPreviewFrame(); endFastPreview();
+        drawPreviewFrame();
+        if (floatingShape != null) { releaseShape(); return; }
+        FloatingShape floated = FloatingShape.fromDrag(shapeSettings, document.width, document.height,
+                shapeStartX, shapeStartY, shapeX, shapeY);
+        pointer = -1; endFastPreview(); getParent().requestDisallowInterceptTouchEvent(false);
+        if (floated == null) {
+            renderShape(shapeStroke.cancel(display, viewportBitmap != null)); shapeStroke = null; washing = false;
+            flush(true);
+            return;
+        }
+        floatingShape = floated;
+        shapeReleaseUntil = SystemClock.uptimeMillis() + 200;
+        eraseGuide(); drawShapeFrame(); flush(true);
+    }
+    /** Renders the floating shape onto the page as one undo step. */
+    private void commitShape() {
+        if (floatingShape == null || shapeStroke == null) return;
+        removeCallbacks(previewFrame); previewFrameScheduled = false;
+        eraseGuide();
+        floatingShape = null; shapeHandle = FloatingShape.NONE;
         if (washing) {
             int[] spans = shapeStroke.spans();
-            renderShape(shapeStroke.cancel(display, viewportBitmap != null)); shapeStroke = null; pointer = -1;
-            getParent().requestDisallowInterceptTouchEvent(false);
+            renderShape(shapeStroke.cancel(display, viewportBitmap != null)); shapeStroke = null; washing = false;
             wash(() -> WatercolorWash.spans(wet, spans, document.width, document.height, app.paint.gray));
             return;
         }
-        boolean changed = shapeStroke.finish(); shapeStroke = null; pointer = -1;
-        // The committed geometry matches the preview exactly; keep its native raster,
-        // unless masking fluid kept the shape from some of it, or the shape was masking fluid.
-        if (document.hasMask()) { renderDirty(); flush(true); } else document.clearDirty();
-        getParent().requestDisallowInterceptTouchEvent(false);
+        boolean changed = shapeStroke.finish(); shapeStroke = null;
+        if (document.hasMask() || document.paperTexture().isActive()) { renderDirty(); flush(true); }
+        else { document.clearDirty(); flush(true); }
         if (changed) app.recovery();
+    }
+    /** Drops a floating shape without committing it; false when none is floating. */
+    boolean cancelShape() {
+        if (floatingShape == null || shapeStroke == null) return false;
+        if (shapeHandle != FloatingShape.NONE) {
+            shapeHandle = FloatingShape.NONE; pointer = -1; endFastPreview();
+            getParent().requestDisallowInterceptTouchEvent(false);
+        }
+        removeCallbacks(previewFrame); previewFrameScheduled = false;
+        eraseGuide();
+        renderShape(shapeStroke.cancel(display, viewportBitmap != null));
+        shapeStroke = null; floatingShape = null; washing = false;
+        flush(true);
+        return true;
+    }
+    private float[] shapeKnob() {
+        if (floatingShape == null || floatingShape.isLine()) return null;
+        float[] up = {0, -1};
+        viewToPage.mapVectors(up);
+        RectF visible = new RectF(0, 0, getWidth(), getHeight());
+        viewToPage.mapRect(visible);
+        if (!visible.intersect(0, 0, document.width, document.height)) visible.set(0, 0, document.width, document.height);
+        float margin = dp(14) / pageScale();
+        visible.inset(Math.min(margin, visible.width() / 2), Math.min(margin, visible.height() / 2));
+        return floatingShape.knob(up[0], up[1], dp(40) / pageScale(), new float[]{visible.left, visible.top, visible.right, visible.bottom});
+    }
+    private void drawShapeFrame() {
+        if (floatingShape == null || presented() == null) return;
+        if (floatingShape.isLine()) {
+            float[] ends = presentedPoints(floatingShape.endpoints(), 2);
+            guide.add(presented(), ends, 2, false, ends, dp(6), this::queueView);
+            return;
+        }
+        float[] corners = presentedPoints(floatingShape.corners(), 4), knob = shapeKnob();
+        guide.add(presented(), corners, 4, true, corners, dp(5), this::queueView);
+        if (knob != null) {
+            float[] stem = presentedPoints(new float[]{knob[2], knob[3], knob[0], knob[1]}, 2);
+            guide.add(presented(), stem, 2, false, null, 0, this::queueView);
+            guide.addBadge(presented(), stem[2], stem[3], dp(13), CanvasGuide.BADGE_ROTATE, this::queueView);
+        }
     }
     /** Coalesces queued moves into one preview frame per display frame. */
     private void schedulePreviewFrame() {
@@ -737,8 +873,13 @@ final class DrawingPad extends View {
         removeCallbacks(previewFrame); previewFrameScheduled = false;
         // Budget from frame start; rendering time must not add another full-frame delay.
         lastPreviewFrame = SystemClock.uptimeMillis();
-        if (shapeStroke != null) renderShape(shapeStroke.preview(shapeX, shapeY, display, viewportBitmap != null));
-        else if (showsGradientGuide()) drawGradientGuide();
+        if (shapeStroke != null && floatingShape == null) renderShape(shapeStroke.preview(shapeX, shapeY, display, viewportBitmap != null));
+        else if (shapeStroke != null && shapeHandle != FloatingShape.NONE) {
+            eraseGuide();
+            floatingShape.drag(shapeHandle, grabX, grabY, dragX, dragY);
+            renderShape(shapeStroke.preview(floatingShape, display, viewportBitmap != null));
+            drawShapeFrame();
+        } else if (showsGradientGuide()) drawGradientGuide();
         else if (lassoCount > 0) drawLasso();
         else if (selectionHandle != FloatingSelection.NONE) {
             selection.drag(selectionHandle, grabX, grabY, dragX, dragY); showSelection();
@@ -759,17 +900,23 @@ final class DrawingPad extends View {
     boolean hasSelection() { return selection != null; }
     /** How many view pixels a page pixel spans. */
     private float pageScale() { return pageToView.mapRadius(1); }
-    /** The selection's turning knob, beside the edge facing the top of the screen, and on it. */
-    private float[] selectionKnob() {
-        float[] up = {0, -1};
-        viewToPage.mapVectors(up);
-        // The page area on screen, less room for the knob's own dot.
+    /** The visible page rectangle in page coordinates, inset for handle badges. */
+    private float[] visiblePageArea() {
         RectF visible = new RectF(0, 0, getWidth(), getHeight());
         viewToPage.mapRect(visible);
         if (!visible.intersect(0, 0, document.width, document.height)) visible.set(0, 0, document.width, document.height);
-        float margin = dp(14) / pageScale();
+        float margin = dp(18) / pageScale();
         visible.inset(Math.min(margin, visible.width() / 2), Math.min(margin, visible.height() / 2));
-        return selection.knob(up[0], up[1], dp(40) / pageScale(), new float[]{visible.left, visible.top, visible.right, visible.bottom});
+        return new float[]{visible.left, visible.top, visible.right, visible.bottom};
+    }
+    /** The selection's turning knob, beside the edge facing the top of the screen (or flipped opposite). */
+    private float[] selectionKnob() {
+        float[] up = {0, -1};
+        viewToPage.mapVectors(up);
+        return selection.knob(up[0], up[1], dp(40) / pageScale(), visiblePageArea());
+    }
+    private float[] selectionTrash(float[] knob) {
+        return selection.trash(knob, dp(44) / pageScale(), visiblePageArea());
     }
     /** Ends the pen's hold on the canvas after a lasso loop or selection drag. */
     private void endPenPreview() {
@@ -853,13 +1000,29 @@ final class DrawingPad extends View {
         if (!dirty.isEmpty()) queue(dirty);
         drawSelectionFrame();
     }
-    /** Outlines the piece, with a dot on each corner to scale it and a knob to turn it. */
+    /** Outlines the piece, with corner dots, a rotate-arrow badge, and a trashcan delete badge. */
     private void drawSelectionFrame() {
         if (selection == null || presented() == null) return;
         float[] corners = presentedPoints(selection.corners(), 4), knob = selectionKnob();
+        float[] trash = selectionTrash(knob);
         guide.add(presented(), corners, 4, true, corners, dp(5), this::queueView);
         float[] stem = presentedPoints(new float[]{knob[2], knob[3], knob[0], knob[1]}, 2);
-        guide.add(presented(), stem, 2, false, new float[]{stem[2], stem[3]}, dp(8), this::queueView);
+        guide.add(presented(), stem, 2, false, null, 0, this::queueView);
+        guide.addBadge(presented(), stem[2], stem[3], dp(13), CanvasGuide.BADGE_ROTATE, this::queueView);
+        if (trash != null) {
+            float[] trashPt = presentedPoints(trash, 1);
+            guide.addBadge(presented(), trashPt[0], trashPt[1], dp(13), CanvasGuide.BADGE_TRASH, this::queueView);
+        }
+    }
+    /** Deletes everything lifted inside the lasso from the active layer as one undo step. */
+    private void deleteSelection() {
+        if (selection == null) return;
+        FloatingSelection piece = selection; Rect area = endSelection();
+        boolean changed;
+        try { changed = piece.delete(document); }
+        catch (IllegalStateException error) { changed = false; app.message(error.getMessage()); }
+        renderArea(area); renderDirty(); flush(true);
+        if (changed) app.recovery();
     }
     /** Lays the floating piece on the page as one undo step. */
     void placeSelection() {
@@ -1078,6 +1241,10 @@ final class DrawingPad extends View {
         if (action == MotionEvent.ACTION_POINTER_UP) {
             // Require a fresh two-finger gesture after either tracked finger lifts.
             if (event.getPointerId(index) == fingerA || event.getPointerId(index) == fingerB) {
+                if (navigating && tryQuickPinch(event.getEventTime())) {
+                    touchBlocked = true;
+                    return true;
+                }
                 touchBlocked = true; endNavigation();
             }
             return true;
@@ -1089,7 +1256,11 @@ final class DrawingPad extends View {
             fingerA = event.getPointerId(0); fingerB = event.getPointerId(1);
             fingerX = (event.getX(0)+event.getX(1))/2; fingerY = (event.getY(0)+event.getY(1))/2;
             fingerSpan = (float)Math.hypot(event.getX(1)-event.getX(0), event.getY(1)-event.getY(0));
+            fingerAngle = (float)Math.toDegrees(Math.atan2(event.getY(1)-event.getY(0), event.getX(1)-event.getX(0)));
             if (fingerSpan < dp(24)) { touchBlocked = true; fingerA = fingerB = -1; return true; }
+            navStartTime = event.getEventTime(); navStartSpan = fingerSpan; navStartAngle = fingerAngle; navMaxRotDelta = 0;
+            navStartScale = viewport.scale(); navStartX = viewport.x; navStartY = viewport.y;
+            navStartViewportAngle = viewport.angle; navWasQuickFitted = viewport.isQuickFitted();
             disconnectDisplay(); navigating = true;
             updateViewport(); connectDisplay();
             getParent().requestDisallowInterceptTouchEvent(true); return true;
@@ -1100,8 +1271,11 @@ final class DrawingPad extends View {
             float x = (event.getX(a)+event.getX(b))/2, y = (event.getY(a)+event.getY(b))/2;
             float span = (float)Math.hypot(event.getX(b)-event.getX(a), event.getY(b)-event.getY(a));
             if (span < dp(24)) return true;
-            viewport.gesture(span/fingerSpan, fingerX, fingerY, x, y);
-            fingerX = x; fingerY = y; fingerSpan = span;
+            float angle = (float)Math.toDegrees(Math.atan2(event.getY(b)-event.getY(a), event.getX(b)-event.getX(a)));
+            float deltaDeg = CanvasViewport.normalizeAngle(angle - fingerAngle);
+            navMaxRotDelta = Math.max(navMaxRotDelta, Math.abs(CanvasViewport.normalizeAngle(angle - navStartAngle)));
+            viewport.gesture(span/fingerSpan, deltaDeg, fingerX, fingerY, x, y);
+            fingerX = x; fingerY = y; fingerSpan = span; fingerAngle = angle;
             if (!navigationFrameScheduled) {
                 navigationFrameScheduled = true;
                 postDelayed(navigationFrame, Math.max(0, 16-(SystemClock.uptimeMillis()-lastNavigationFrame)));
@@ -1109,12 +1283,26 @@ final class DrawingPad extends View {
         }
         return true;
     }
+    private boolean tryQuickPinch(long eventTime) {
+        long dt = eventTime - navStartTime;
+        float ratio = navStartSpan > 0 ? fingerSpan / navStartSpan : 1f;
+        boolean quick = dt >= 0 && dt <= 300 && navMaxRotDelta < 18f
+                && (navWasQuickFitted ? (ratio <= 0.78f || ratio >= 1.28f) : (ratio <= 0.72f));
+        if (!quick) return false;
+        if (!navWasQuickFitted) viewport.restore(navStartScale, navStartX, navStartY, navStartViewportAngle);
+        if (!viewport.quickPinchToggle(navWasQuickFitted)) return false;
+        removeCallbacks(navigationFrame); navigationFrameScheduled = false;
+        navigating = false; fingerA = fingerB = -1;
+        getParent().requestDisallowInterceptTouchEvent(false);
+        viewportChanged();
+        return true;
+    }
     void endNavigation() {
         fingerA = fingerB = -1;
         if (!navigating) return;
         if (navigationFrameScheduled) drawNavigationFrame();
         navigating = false; getParent().requestDisallowInterceptTouchEvent(false);
-        if (viewport.zoom == 1 && viewport.scale() == 1) {
+        if (viewport.zoom == 1 && viewport.scale() == 1 && !viewport.isRotated()) {
             disconnectDisplay(); updateViewport(); invalidate();
         }
         if (direct == null) post(this::connectDisplay); else scheduleWet();
@@ -1130,6 +1318,7 @@ final class DrawingPad extends View {
         // Keep Android's retained drawing commands current without requesting a
         // compositor frame for every finger movement on the direct display path.
         if (direct != null) app.selectionFeedback.retainForNextDraw(this, new Rect(0, 0, getWidth(), getHeight()));
+        app.refreshRotationBadgeDirect();
         lastNavigationRasterNanos = rendered-began;
         lastNavigationPresentNanos = System.nanoTime()-rendered;
         navigationFrameCount++;

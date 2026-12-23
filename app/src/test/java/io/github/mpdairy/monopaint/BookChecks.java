@@ -48,7 +48,8 @@ public final class BookChecks {
         packedPageReuse();
         duplicate();
         delete();
-        System.out.println("PASS: blank pages, duplicated and deleted pages, navigation/cache, isolated clear, recent undo, immutable ZIP saves, legacy import and damaged-archive rejection");
+        diskOffloadAndPresets();
+        System.out.println("PASS: blank pages, duplicated and deleted pages, navigation/cache, isolated clear, recent undo, immutable ZIP saves, legacy import, disk offloading, presets, and damaged-archive rejection");
     }
     private static void duplicate() throws Exception {
         DrawingBook book=new DrawingBook(new ToneDocument(41,23));
@@ -116,6 +117,47 @@ public final class BookChecks {
         ByteArrayOutputStream saved=new ByteArrayOutputStream();BookCodec.write(saved,stable);
         check(BookCodec.read(new ByteArrayInputStream(saved.toByteArray())).current().tone(3,3)==255,
                 "Reused compressed snapshot stays immutable after later edits");
+    }
+    private static void diskOffloadAndPresets() throws Exception {
+        java.util.List<PagePresets.Preset> manta=PagePresets.forScreen(1920,2560);
+        check(manta.size()>=3,"Manta has screen, intermediate, and largest presets");
+        check(manta.get(0).width==1920 && manta.get(0).height==2560,"Screen preset matches Manta");
+        check(manta.get(manta.size()-1).width==3000 && manta.get(manta.size()-1).height==4000,"Largest preset is 3000x4000");
+        check(PagePresets.validate(1920,2560,1920,2560)==null,"Screen size valid");
+        check(PagePresets.validate(1919,2560,1920,2560)!=null,"Smaller than screen rejected");
+        check(PagePresets.validate(3000,4000,1920,2560)==null,"12 MP max valid");
+        check(PagePresets.validate(4000,4000,1920,2560)!=null,"Above 12 MP rejected");
+
+        File dir=java.nio.file.Files.createTempDirectory("mp_pagestore").toFile();
+        try {
+            PageStore store=new PageStore(new File(dir,"pages"));
+            DrawingBook book=new DrawingBook(new ToneDocument(97,61),store);
+            mark(book.current(),5,5,40);
+            for(int i=1;i<10;i++) { book.addPage(); mark(book.current(),i,i,50+i); }
+            book.select(0);
+            check(book.current().tone(5,5)==40,"Disk-backed page 0 retained");
+            // O(1) incremental recovery round-trip
+            ByteArrayOutputStream idx=new ByteArrayOutputStream();
+            java.util.Set<String> keep=RecoveryCodec.writeIndex(idx,book.snapshot(),"test/book",store);
+            check(keep.size()==10,"All 10 pages referenced on disk");
+            RecoveryCodec.Recovered rec=RecoveryCodec.readIndex(new ByteArrayInputStream(idx.toByteArray()),store);
+            check(rec.path.equals("test/book") && rec.book.count()==10 && rec.book.index()==0,"Incremental recovery restores metadata");
+            check(rec.book.current().tone(5,5)==40,"Active page restored from disk");
+            rec.book.select(7); check(rec.book.current().tone(7,7)==57,"Inactive page restored on demand");
+            // File-based BookCodec.open round-trip
+            File zipFile=new File(dir,"painting.mpaint");
+            try(FileOutputStream out=new FileOutputStream(zipFile)) { BookCodec.write(out,rec.book.snapshot()); }
+            DrawingBook reopened=BookCodec.open(zipFile,store);
+            check(reopened.count()==10 && reopened.index()==7 && reopened.current().tone(7,7)==57,"ZipFile open restores active page");
+            reopened.select(0); check(reopened.current().tone(5,5)==40,"ZipFile open restores inactive page");
+        } finally {
+            deleteTree(dir);
+        }
+    }
+    private static void deleteTree(File f) {
+        File[] children=f.listFiles();
+        if(children!=null) for(File c:children) deleteTree(c);
+        f.delete();
     }
     private static void mark(ToneDocument d,int x,int y,int gray){d.begin();d.setTone(x,y,gray);d.finish();}
     private static void reject(byte[] data) throws Exception {

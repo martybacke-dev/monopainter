@@ -4,8 +4,77 @@ User-facing changes since the last release. Add an entry under **Unreleased**
 with each change; when cutting a release, turn that section into
 `dist/RELEASE_NOTES.md` and retitle it with the new version.
 
-## 0.99 (Unreleased)
+## 0.6.1 (Unreleased)
 
+- **Full-screen canvas independent of control panels**: The canvas now always
+  spans the full tablet screen behind the top and side control bars, so initial
+  page sizing, fit-to-screen, zooming, and rotation never shift or resize when
+  panels are shown or hidden.
+- **About painting**: Added **Menu → About painting** to view the current
+  painting's canvas size, page count, layers, paper texture, zoom/rotation, and
+  RAM/disk memory usage.
+
+## 0.6
+
+- **Variable page resolution for new paintings**: Starting a new painting now
+  lets you choose the page size from presets spanning your tablet's full screen
+  size (smallest allowed, including the space behind the control bars) up to
+  **3000 × 4000 (12 MP)**, or enter a custom width and height. All pages added
+  to a painting inherit its size, and your last chosen size becomes the default.
+- **No more "Expand canvas?" prompt in fullscreen**: Because every new painting
+  already covers at least the full device screen behind the control panels,
+  hiding the bars simply reveals the rest of the page without prompting to
+  expand it.
+- **Free two-finger canvas rotation with degree badge**: With Zoom unlocked,
+  twist two fingers to rotate the canvas to any angle (with soft snapping at
+  0°, 90°, 180°, and −90°) while brushes and pen tilt stay aligned. A floating
+  rotation badge (e.g. `↺ 24°`) appears in the canvas corner—even with panels
+  hidden—and tapping it snaps back to 0°; the Zoom button also shows the
+  current angle.
+- **Quick-pinch fit toggle**: With Zoom unlocked, a quick inward pinch snaps
+  the whole page to fit the view at 0°; another quick pinch jumps right back to
+  your previous zoom, pan, and rotation without changing panel visibility.
+- **Disk-backed multi-page storage**: Inactive pages in multi-page paintings
+  are now offloaded to private storage rather than held in memory, and
+  per-stroke recovery saves only the active page—keeping large, high-resolution
+  multi-page books fast and responsive from 1 page up to 100 pages.
+
+## 0.5
+
+- **Cleaner Lasso trash icon**: The delete trashcan beside the Lasso rotate
+  handle is now drawn as a crisp standalone trashcan without an enclosing
+  circle.
+- **Diagonal corner swipe for panels**: Swipe diagonally up toward the
+  upper-left corner (upper-right when the toolbar is on the right) with one
+  finger to hide both the tool and color panels at once; swipe diagonally down
+  from that corner to bring them both back.
+- **Swipe to turn pages**: Make a long one-finger horizontal swipe across the
+  canvas to turn pages like a book—start near the far right and swipe left for
+  the next page, or start near the far left and swipe right for the previous
+  page.
+- **Page number in the side panel**: The current page (`Pg X`) is now shown
+  at the bottom of the side toolbar and hides along with it.
+- **Hold-to-view tooltips**: Press and hold any button, tool, slider, menu
+  item, or dialog control for one second to see a concise description of what
+  it does without activating it. After you lift your pen or finger, the tooltip
+  stays visible for 5 seconds (adjustable from 1 to 15 seconds in **Settings →
+  Tooltip display**).
+- **Adjustable shapes & Lasso improvements**: Shapes now mirror the Lasso
+  controls (drag anywhere inside to move, corner dots to resize, curved-arrow
+  rotate handle). If the rotate handle would go off-screen, it flips to the
+  opposite side of the shape or selection. The Lasso now also includes a
+  trashcan icon beside the rotate handle—tap it to delete everything inside
+  the loop as one undoable step.
+- **Paper and canvas textures**: Open **Layers → Paper** on a blank page to
+  choose **Cold-Press Paper**, **Rough Watercolor**, **Canvas Weave**, or
+  **Laid Paper** (with adjustable Strength and Scale) and try it live in the
+  interactive sample box before drawing. Every drawing tool interacts with the
+  surface tooth—light pressure skims the peaks and firmer pressure fills the
+  valleys—while blank paper stays crisp white. Each page remembers its own
+  texture once drawing begins, and you can also set a default texture for new
+  drawings inside the dialog.
+- Renamed the app to **Monopainter** and added the version and build number in
+  **Settings**.
 - New **Lasso** tool: draw a loop around part of the current layer to pick it
   up, then drag inside it to move it, drag a corner dot to resize it, or drag
   the round knob to turn it. The knob turns with the piece, so it stays under

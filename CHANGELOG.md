@@ -53,6 +53,11 @@ with each change; when cutting a release, turn that section into
   lanes), dry-media **Grain** (clumped charcoal/chalk texture), and airbrush
   **Scatter** and **Spacing** (for grain shaders, stipple, spray, and
   splatter).
+- **Cross Hatch 1 & Cross Hatch 2 brushes**: Added two new hatching pattern
+  brushes under **Airbrush, Stipple & Texture** — **Cross Hatch 1** (alternating
+  criss-cross diagonal hatch bands) and **Cross Hatch 2** (4-line parallel
+  hatching ribbon that follows your stroke). Adjusting **Thickness** scales both
+  the line width and the spacing between hatch lines together.
 - **Pixel-hugging marching-ants Lasso selection**: Drawing a Lasso loop now
   shows a crisp dashed line, and lifting a selection wraps its outline tightly
   around the actual artwork (including multiple separated pieces) instead of a

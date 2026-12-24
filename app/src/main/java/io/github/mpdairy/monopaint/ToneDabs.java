@@ -134,5 +134,106 @@ final class ToneDabs {
             else doc.pencilTone(x,y,gray,alpha,.25f+.75f*bite);
         }
     }
+    /**
+     * Stamps a diagonal bundle of 6 thin tapered hatch lines scaled to {@code diameter}.
+     * Alternating {@code angle} between successive stamps creates a woven crosshatch band.
+     */
+    static void crossHatch1(ToneDocument doc, float cx, float cy, float diameter, float angle, float flow, int gray, int seed) {
+        int lines = 6;
+        float halfSpan = diameter * 0.48f;
+        float spacing = (2f * halfSpan) / (lines - 1);
+        float halfWidth = Math.max(0.55f, diameter * 0.022f);
+        float baseHalfLen = diameter * 0.56f;
+        float cs = (float)Math.cos(angle), sn = (float)Math.sin(angle);
+        float nx = -sn, ny = cs;
+        for (int k = 0; k < lines; k++) {
+            float norm = (k / (float)(lines - 1)) * 2f - 1f;
+            float jOff = (hatchHash(seed, k, 1) - 0.5f) * 0.24f * spacing;
+            float jShift = (hatchHash(seed, k, 2) - 0.5f) * 0.20f * baseHalfLen;
+            float jLen = 0.88f + 0.22f * hatchHash(seed, k, 3) - 0.10f * Math.abs(norm);
+            float jAng = (hatchHash(seed, k, 4) - 0.5f) * (float)Math.toRadians(7.0);
+            float off = -halfSpan + k * spacing + jOff;
+            float lx = cx + nx * off + cs * jShift;
+            float ly = cy + ny * off + sn * jShift;
+            float la = angle + jAng;
+            taperedLine(doc, lx, ly, (float)Math.cos(la), (float)Math.sin(la),
+                    Math.max(2f, baseHalfLen * jLen), halfWidth, flow, gray);
+        }
+    }
+    /**
+     * Stamps a ribbon of 4 parallel tapered lines aligned with the stroke direction {@code angle}.
+     * Line thickness and inter-line spacing both scale proportionally with {@code diameter}.
+     */
+    static void crossHatch2(ToneDocument doc, float cx, float cy, float diameter, float angle, float flow, int gray, int seed) {
+        int lines = 4;
+        float halfSpan = diameter * 0.39f;
+        float spacing = (2f * halfSpan) / (lines - 1);
+        float halfWidth = Math.max(0.65f, diameter * 0.056f);
+        float halfLen = Math.max(2.5f, diameter * 0.68f);
+        float cs = (float)Math.cos(angle), sn = (float)Math.sin(angle);
+        float nx = -sn, ny = cs;
+        for (int k = 0; k < lines; k++) {
+            float jOff = (hatchHash(seed, k, 5) - 0.5f) * 0.12f * spacing;
+            float jShift = (hatchHash(seed, k, 6) - 0.5f) * 0.10f * halfLen;
+            float jAng = (hatchHash(seed, k, 7) - 0.5f) * (float)Math.toRadians(3.5);
+            float off = -halfSpan + k * spacing + jOff;
+            float lx = cx + nx * off + cs * jShift;
+            float ly = cy + ny * off + sn * jShift;
+            float la = angle + jAng;
+            taperedLine(doc, lx, ly, (float)Math.cos(la), (float)Math.sin(la),
+                    halfLen, halfWidth, flow, gray);
+        }
+    }
+    /** Draws one rotated, end-tapered line segment using exact per-row span intersection. */
+    private static void taperedLine(ToneDocument doc, float cx, float cy, float tx, float ty,
+                                    float halfLen, float halfWidth, float flow, int gray) {
+        if (flow <= 0.001f || halfLen <= 0.25f) return;
+        float nx = -ty, ny = tx;
+        float padW = halfWidth + 0.5f;
+        float extentY = Math.abs(ty) * halfLen + Math.abs(ny) * padW + 1f;
+        int top = Math.max(0, (int)Math.floor(cy - extentY));
+        int bottom = Math.min(doc.height, (int)Math.ceil(cy + extentY));
+        if (top >= bottom) return;
+        PaperTexture.Config texture = doc.isMaskingTarget() ? PaperTexture.Config.NONE : doc.paperTexture();
+        boolean textured = texture.isActive();
+        for (int y = top; y < bottom; y++) {
+            float dy = y + 0.5f - cy;
+            float dxMin = -1e9f, dxMax = 1e9f;
+            if (Math.abs(tx) > 1e-4f) {
+                float a = (-halfLen - dy * ty) / tx, b = (halfLen - dy * ty) / tx;
+                dxMin = Math.max(dxMin, Math.min(a, b));
+                dxMax = Math.min(dxMax, Math.max(a, b));
+            } else if (Math.abs(dy * ty) > halfLen) continue;
+            if (Math.abs(nx) > 1e-4f) {
+                float a = (-padW - dy * ny) / nx, b = (padW - dy * ny) / nx;
+                dxMin = Math.max(dxMin, Math.min(a, b));
+                dxMax = Math.min(dxMax, Math.max(a, b));
+            } else if (Math.abs(dy * ny) > padW) continue;
+            if (dxMin > dxMax) continue;
+            int x0 = Math.max(0, (int)Math.floor(cx + dxMin - 0.5f));
+            int x1 = Math.min(doc.width, (int)Math.ceil(cx + dxMax + 0.5f));
+            for (int x = x0; x < x1; x++) {
+                float dx = x + 0.5f - cx;
+                float u = dx * tx + dy * ty;
+                float au = Math.abs(u);
+                if (au >= halfLen) continue;
+                float v = dx * nx + dy * ny;
+                float taper = Math.min(1f, (1f - au / halfLen) / 0.22f);
+                float w = halfWidth * taper;
+                float edge = Math.max(0f, Math.min(1f, w + 0.5f - Math.abs(v)));
+                if (edge <= 0.001f) continue;
+                float contact = textured ? texture.contact(x, y, 0.7f) : 1f;
+                float alpha = Math.min(1f, edge * flow * contact);
+                if (alpha <= 0.001f) continue;
+                if (gray == ToneDocument.ERASE) doc.eraseTone(x, y, alpha);
+                else doc.sprayTone(x, y, gray, alpha);
+            }
+        }
+    }
+    private static float hatchHash(int a, int b, int seed) {
+        int h = a * 0x1f123bb5 + b * 0x05491333 + seed * 0x27d4eb2d;
+        h ^= h >>> 16; h *= 0x45d9f3b; h ^= h >>> 16;
+        return (h & 65535) / 65535f;
+    }
     private ToneDabs() {}
 }

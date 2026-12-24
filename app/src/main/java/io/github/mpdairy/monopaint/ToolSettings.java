@@ -75,7 +75,13 @@ final class ToolSettings {
         final String label;
         Shape(String label) { this.label=label; }
     }
+    enum Pattern {
+        NONE("None"), CROSS_HATCH_1("Cross hatch 1"), CROSS_HATCH_2("Cross hatch 2");
+        final String label;
+        Pattern(String label) { this.label = label; }
+    }
     final Shape shape;
+    final Pattern pattern;
     final boolean filled;
     final int outlineWidth;
     /** How far the brush pen pushes the paint it picks up along the stroke, 0–100. */
@@ -115,11 +121,11 @@ final class ToolSettings {
                 DEFAULT_PRESSURE_RESPONSE, Head.ROUND, 0, 0, DEFAULT_HEAD_THICKNESS, Gradient.LINEAR, Shape.LINE, false, 3, 0, UNLIMITED_PAINT, DEFAULT_LOADING_SPEED, DEFAULT_MINIMUM_LOAD);
     }
     ToolSettings(Tool tool, int minimum, int maximum, int tip, int softness, boolean tilt, int hardness, int tolerance, int strength, int pressureResponse, Head head, int angle, int bristles, int headThickness, Gradient gradient, Shape shape, boolean filled, int outlineWidth, int carry, int paintLoad, int loadingSpeed, int minimumLoad) {
-        this(tool, minimum, maximum, tip, softness, tilt, hardness, tolerance, strength, pressureResponse, head, angle, bristles, headThickness, gradient, shape, filled, outlineWidth, carry, paintLoad, loadingSpeed, minimumLoad, false, DEFAULT_COVERAGE, 0, 0, 0);
+        this(tool, minimum, maximum, tip, softness, tilt, hardness, tolerance, strength, pressureResponse, head, angle, bristles, headThickness, gradient, shape, filled, outlineWidth, carry, paintLoad, loadingSpeed, minimumLoad, false, DEFAULT_COVERAGE, 0, 0, 0, Pattern.NONE);
     }
-    private ToolSettings(Tool tool, int minimum, int maximum, int tip, int softness, boolean tilt, int hardness, int tolerance, int strength, int pressureResponse, Head head, int angle, int bristles, int headThickness, Gradient gradient, Shape shape, boolean filled, int outlineWidth, int carry, int paintLoad, int loadingSpeed, int minimumLoad, boolean clearWater, int coverage, int grain, int scatter, int spacing) {
-        if(shape==null || outlineWidth<1 || outlineWidth>128) throw new IllegalArgumentException("Invalid shape settings");
-        this.shape=shape; this.filled=filled; this.outlineWidth=outlineWidth; this.carry=carry; this.paintLoad=paintLoad; this.loadingSpeed=loadingSpeed; this.minimumLoad=minimumLoad;
+    private ToolSettings(Tool tool, int minimum, int maximum, int tip, int softness, boolean tilt, int hardness, int tolerance, int strength, int pressureResponse, Head head, int angle, int bristles, int headThickness, Gradient gradient, Shape shape, boolean filled, int outlineWidth, int carry, int paintLoad, int loadingSpeed, int minimumLoad, boolean clearWater, int coverage, int grain, int scatter, int spacing, Pattern pattern) {
+        if(shape==null || pattern==null || outlineWidth<1 || outlineWidth>128) throw new IllegalArgumentException("Invalid shape settings");
+        this.shape=shape; this.pattern=pattern; this.filled=filled; this.outlineWidth=outlineWidth; this.carry=carry; this.paintLoad=paintLoad; this.loadingSpeed=loadingSpeed; this.minimumLoad=minimumLoad;
         this.clearWater = clearWater && tool.flowing; this.coverage = coverage;
         this.grain = grain; this.scatter = scatter; this.spacing = spacing;
         if (coverage < 0 || coverage > 100 || grain < 0 || grain > 100 || scatter < 0 || scatter > 100 || spacing < 0 || spacing > 100)
@@ -137,7 +143,7 @@ final class ToolSettings {
     }
     private ToolSettings(Values v) {
         this(v.tool, v.minimum, v.maximum, v.tip, v.softness, v.tilt, v.hardness, v.tolerance, v.strength, v.pressureResponse,
-                v.head, v.angle, v.bristles, v.headThickness, v.gradient, v.shape, v.filled, v.outlineWidth, v.carry, v.paintLoad, v.loadingSpeed, v.minimumLoad, v.clearWater, v.coverage, v.grain, v.scatter, v.spacing);
+                v.head, v.angle, v.bristles, v.headThickness, v.gradient, v.shape, v.filled, v.outlineWidth, v.carry, v.paintLoad, v.loadingSpeed, v.minimumLoad, v.clearWater, v.coverage, v.grain, v.scatter, v.spacing, v.pattern);
     }
     /** First-install settings; the toolbar's tools were tuned by hand on a Manta. */
     static ToolSettings defaults(Tool tool) {
@@ -167,14 +173,14 @@ final class ToolSettings {
 
     /** Mutable copy used to derive a changed, validated settings object. */
     private static final class Values {
-        Tool tool; Head head; Gradient gradient; Shape shape;
+        Tool tool; Head head; Gradient gradient; Shape shape; Pattern pattern;
         int minimum, maximum, tip, softness, hardness, tolerance, strength, pressureResponse, angle, bristles, headThickness, outlineWidth, carry, paintLoad, loadingSpeed, minimumLoad, coverage, grain, scatter, spacing;
         boolean tilt, filled, clearWater;
     }
     private interface Change { void apply(Values values); }
     private ToolSettings with(Change change) {
         Values v = new Values();
-        v.tool = tool; v.head = head; v.gradient = gradient; v.shape = shape;
+        v.tool = tool; v.head = head; v.gradient = gradient; v.shape = shape; v.pattern = pattern;
         v.minimum = minimum; v.maximum = maximum; v.tip = tip; v.softness = softness; v.hardness = hardness;
         v.tolerance = tolerance; v.strength = strength; v.pressureResponse = pressureResponse; v.angle = angle;
         v.bristles = bristles; v.headThickness = headThickness; v.outlineWidth = outlineWidth;
@@ -229,6 +235,7 @@ final class ToolSettings {
     ToolSettings grain(int value) { return with(v -> v.grain = value); }
     ToolSettings scatter(int value) { return with(v -> v.scatter = value); }
     ToolSettings spacing(int value) { return with(v -> v.spacing = value); }
+    ToolSettings pattern(Pattern value) { return with(v -> v.pattern = value); }
     /** The wet brush pen, unless it lays {@link #clearWater}: it holds the ink it is dipped in or soaks up between strokes. */
     boolean holdsInk() { return tool.flowing && !clearWater; }
     /** Turns limited paint on with a moderate load, or off. */
@@ -305,7 +312,7 @@ final class ToolSettings {
     @Override public boolean equals(Object other) {
         if (!(other instanceof ToolSettings)) return false;
         ToolSettings s = (ToolSettings)other;
-        return tool == s.tool && minimum == s.minimum && maximum == s.maximum && tip == s.tip && softness == s.softness && tilt == s.tilt && hardness == s.hardness && tolerance == s.tolerance && strength == s.strength && pressureResponse == s.pressureResponse && head == s.head && angle == s.angle && bristles == s.bristles && headThickness == s.headThickness && gradient == s.gradient && shape == s.shape && filled == s.filled && outlineWidth == s.outlineWidth && carry == s.carry && paintLoad == s.paintLoad && loadingSpeed == s.loadingSpeed && minimumLoad == s.minimumLoad && clearWater == s.clearWater && coverage == s.coverage && grain == s.grain && scatter == s.scatter && spacing == s.spacing;
+        return tool == s.tool && minimum == s.minimum && maximum == s.maximum && tip == s.tip && softness == s.softness && tilt == s.tilt && hardness == s.hardness && tolerance == s.tolerance && strength == s.strength && pressureResponse == s.pressureResponse && head == s.head && angle == s.angle && bristles == s.bristles && headThickness == s.headThickness && gradient == s.gradient && shape == s.shape && pattern == s.pattern && filled == s.filled && outlineWidth == s.outlineWidth && carry == s.carry && paintLoad == s.paintLoad && loadingSpeed == s.loadingSpeed && minimumLoad == s.minimumLoad && clearWater == s.clearWater && coverage == s.coverage && grain == s.grain && scatter == s.scatter && spacing == s.spacing;
     }
-    @Override public int hashCode() { return java.util.Objects.hash(tool, minimum, maximum, tip, softness, tilt, hardness, tolerance, strength, pressureResponse, head, angle, bristles, headThickness, gradient, shape, filled, outlineWidth, carry, paintLoad, loadingSpeed, minimumLoad, clearWater, coverage, grain, scatter, spacing); }
+    @Override public int hashCode() { return java.util.Objects.hash(tool, minimum, maximum, tip, softness, tilt, hardness, tolerance, strength, pressureResponse, head, angle, bristles, headThickness, gradient, shape, pattern, filled, outlineWidth, carry, paintLoad, loadingSpeed, minimumLoad, clearWater, coverage, grain, scatter, spacing); }
 }

@@ -27,7 +27,7 @@ final class ToolControls {
             case PENCIL: pencil(form, textSize); break;
             case ERASER: eraser(form, textSize); break;
             case SOFTEN: soften(form, textSize); break;
-            case AIRBRUSH: airbrush(form, textSize); break;
+            case AIRBRUSH: airbrush(form, current, textSize, monoline); break;
             case BRUSH_PEN: case WET_BRUSH_PEN: brushPen(form, current, textSize); break;
             case FILL: fill(form, current); break;
             case SHAPES: shapes(form, current); break;
@@ -127,7 +127,22 @@ final class ToolControls {
         }
     }
 
-    private static void airbrush(SettingsForm form, float textSize) {
+    private static void airbrush(SettingsForm form, ToolSettings current, float textSize, boolean monoline) {
+        if (current.pattern != ToolSettings.Pattern.NONE) {
+            form.footprint(84, textSize);
+            if (monoline) {
+                tagSlider(form.slider("Thickness",
+                        s -> String.format(java.util.Locale.US, "Thickness\n%d px (%.1f mm)", s.maximum, s.maximum / 11.811f),
+                        s -> 8, s -> 128, s -> s.maximum,
+                        (s, v) -> s.size(v).minimum(v)), "tool_setting.max_size");
+            } else {
+                sizes(form, "thickness", 128);
+            }
+            tagSlider(form.percent("Flow", s -> s.strength, ToolSettings::strength), "tool_setting.flow");
+            tagSlider(form.percent("Spacing", s -> s.spacing, ToolSettings::spacing), "tool_setting.spacing");
+            form.hint("Thickness scales both line width and hatch spacing.");
+            return;
+        }
         softRound(form, textSize);
         tagSlider(form.percent("Flow", s -> s.strength, ToolSettings::strength), "tool_setting.flow");
         tagSlider(form.percent("Scatter", s -> s.scatter, ToolSettings::scatter), "tool_setting.scatter");

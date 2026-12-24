@@ -12,13 +12,14 @@ public final class BrushSystemChecks {
         testSlotCountResizePreservesHiddenSlots();
         testDeleteFallback();
         testNewEngineExtensionsAndFixedAngle();
+        testCrossHatchBrushes();
         testCodecRoundTripAndCorruption();
         System.out.println("Brush system checks passed");
     }
 
     private static void testCatalogDefaultsAndFavorites() {
         BrushCatalog catalog = new BrushCatalog();
-        check(catalog.entries().size() == 42, "Should seed 42 built-in brushes (30 curated + 4 Note + 8 Legacy), got " + catalog.entries().size());
+        check(catalog.entries().size() == 44, "Should seed 44 built-in brushes (32 curated + 4 Note + 8 Legacy), got " + catalog.entries().size());
         check(catalog.categories().size() == 8
                         && catalog.categories().get(0).equals(BrushCatalog.CATEGORY_INKING)
                         && catalog.categories().get(1).equals(BrushCatalog.CATEGORY_DRY_MEDIA)
@@ -34,7 +35,7 @@ public final class BrushSystemChecks {
         check(catalog.inCategory(BrushCatalog.CATEGORY_MARKERS).size() == 4, "Markers & Highlighters should have 4 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_PAINT).size() == 5, "Paint & Bristle should have 5 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_WATERCOLOR).size() == 4, "Watercolor & Washes should have 4 brushes");
-        check(catalog.inCategory(BrushCatalog.CATEGORY_TEXTURE).size() == 5, "Airbrush, Stipple & Texture should have 5 brushes");
+        check(catalog.inCategory(BrushCatalog.CATEGORY_TEXTURE).size() == 7, "Airbrush, Stipple & Texture should have 7 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_SUPERNOTE_NOTE).size() == 4, "Supernote Note category should have 4 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_LEGACY).size() == 8, "Legacy category should have 8 brushes");
         check(catalog.favorites().isEmpty(), "No favorites initially");
@@ -258,6 +259,48 @@ public final class BrushSystemChecks {
         return maxY < minY ? 0 : (maxY - minY);
     }
 
+    private static void testCrossHatchBrushes() {
+        BrushCatalog catalog = new BrushCatalog();
+        BrushCatalog.BrushEntry ch1 = catalog.require(BrushCatalog.ID_TEX_CROSS_HATCH_1);
+        BrushCatalog.BrushEntry ch2 = catalog.require(BrushCatalog.ID_TEX_CROSS_HATCH_2);
+        check(ch1.category.equals(BrushCatalog.CATEGORY_TEXTURE) && ch1.settings.pattern == ToolSettings.Pattern.CROSS_HATCH_1 && ch1.monoline,
+                "Cross Hatch 1 registered under Airbrush, Stipple & Texture");
+        check(ch2.category.equals(BrushCatalog.CATEGORY_TEXTURE) && ch2.settings.pattern == ToolSettings.Pattern.CROSS_HATCH_2 && ch2.monoline,
+                "Cross Hatch 2 registered under Airbrush, Stipple & Texture");
+
+        // Verify both patterns render inked pixels with gaps (not a solid block) and scale with thickness.
+        int[] ch1Small = renderHorizontal(ch1.settings.size(24).minimum(24));
+        int[] ch1Large = renderHorizontal(ch1.settings.size(80).minimum(80));
+        check(ch1Small[0] > 40 && ch1Small[1] > 40, "Cross Hatch 1 small draws distinct hatched ink and gaps");
+        check(ch1Large[2] > ch1Small[2] + 20, "Cross Hatch 1 vertical span grows with thickness");
+
+        int[] ch2Small = renderHorizontal(ch2.settings.size(20).minimum(20));
+        int[] ch2Large = renderHorizontal(ch2.settings.size(72).minimum(72));
+        check(ch2Small[0] > 40 && ch2Small[1] > 40, "Cross Hatch 2 small draws parallel lines with gaps");
+        check(ch2Large[2] > ch2Small[2] + 20, "Cross Hatch 2 vertical span and line spacing grow with thickness");
+    }
+
+    /** Returns {inkedPixels, gapPixelsInsideVerticalSpan, verticalSpan} for a horizontal stroke. */
+    private static int[] renderHorizontal(ToolSettings settings) {
+        ToneDocument doc = new ToneDocument(220, 140);
+        DrawingStroke stroke = new ToolStroke(doc, settings, 0, false);
+        for (int x = 30; x <= 190; x += 8) stroke.sample(x, 70f, 0.35f, 0f, 0f);
+        stroke.finish();
+        int minY = 140, maxY = -1, inked = 0;
+        for (int y = 0; y < doc.height; y++) {
+            for (int x = 50; x < 170; x++) {
+                if (doc.compositeTone(x, y) < 200) {
+                    inked++;
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+        int span = maxY >= minY ? (maxY - minY + 1) : 0;
+        int gaps = span * 120 - inked;
+        return new int[]{inked, gaps, span};
+    }
+
     private static void testCodecRoundTripAndCorruption() throws Exception {
         BrushCatalog catalog = new BrushCatalog();
         catalog.setFavorite(BrushCatalog.ID_FILBERT_BRUSH, true);
@@ -266,6 +309,7 @@ public final class BrushSystemChecks {
         BrushCatalog.BrushEntry customCharcoal = catalog.copy(BrushCatalog.ID_DRY_CHARCOAL, "My Charcoal");
         BrushCatalog.BrushEntry customChisel = catalog.copy(BrushCatalog.ID_MARKER_CHISEL, "My Chisel");
         BrushCatalog.BrushEntry customDip = catalog.copy(BrushCatalog.ID_INK_DIP, "My Dip");
+        BrushCatalog.BrushEntry customHatch = catalog.copy(BrushCatalog.ID_TEX_CROSS_HATCH_1, "My Hatch");
         BrushCatalog.BrushEntry needle = catalog.require(BrushCatalog.ID_NOTE_NEEDLE_PEN);
         needle.noteProfile.selectPreset(0);
         needle.noteProfile.stepWidth(1); // 0.1 -> 0.2
@@ -291,6 +335,9 @@ public final class BrushSystemChecks {
         BrushCatalog.BrushEntry decDip = decoded.catalog.require(customDip.id);
         check(decDip.smoothEdges && decDip.directionalCalligraphy,
                 "Codec v4 preserves smoothEdges and directionalCalligraphy");
+        BrushCatalog.BrushEntry decHatch = decoded.catalog.require(customHatch.id);
+        check(decHatch.settings.pattern == ToolSettings.Pattern.CROSS_HATCH_1 && decHatch.monoline,
+                "Codec preserves Cross Hatch pattern and monoline flag");
         BrushCatalog.BrushEntry decodedNeedle = decoded.catalog.require(BrushCatalog.ID_NOTE_NEEDLE_PEN);
         check(decodedNeedle.noteProfile.activeIndex() == 0
                         && decodedNeedle.noteProfile.activeWidthTenths() == 2

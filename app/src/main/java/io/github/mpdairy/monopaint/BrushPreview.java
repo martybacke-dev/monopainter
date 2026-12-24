@@ -45,6 +45,7 @@ final class BrushPreview {
                 + settings.minimum + ":" + settings.maximum + ":" + settings.headThickness + ":"
                 + settings.angle + ":" + settings.tilt + ":" + settings.bristles + ":"
                 + settings.grain + ":" + settings.scatter + ":" + settings.spacing + ":"
+                + settings.pattern.ordinal() + ":"
                 + settings.pressureResponse + ":" + settings.hardness + ":" + settings.softness + ":"
                 + settings.strength + ":" + settings.limitsPaint() + ":" + directionalCalligraphy
                 + ":" + medium.ordinal() + ":" + smoothEdges;

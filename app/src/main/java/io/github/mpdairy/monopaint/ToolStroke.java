@@ -6,8 +6,9 @@ final class ToolStroke implements DrawingStroke {
     private final ToolSettings settings;
     private final int gray;
     private final boolean erasing;
-    private boolean started;
+    private boolean started, emitted;
     private float px,py,previousDiameter;
+    private float dirX = 1f, dirY = 0f;
     private float distanceToDab;
     private int dabIndex;
     private int[] neighborhood = new int[0];
@@ -30,6 +31,38 @@ final class ToolStroke implements DrawingStroke {
             minor=settings.leanMinor(diameter,tip);
             if(Float.isFinite(tx)&&Float.isFinite(ty)&&Math.abs(tx)<=90&&Math.abs(ty)<=90)
                 angle=(float)Math.atan2(Math.tan(Math.toRadians(ty)),Math.tan(Math.toRadians(tx)));
+        }
+        if(settings.tool==ToolSettings.Tool.AIRBRUSH && settings.pattern!=ToolSettings.Pattern.NONE) {
+            float spacingFactor = settings.pattern == ToolSettings.Pattern.CROSS_HATCH_1
+                    ? (0.22f + 0.44f * (settings.spacing / 100f))
+                    : (0.50f + 0.70f * (settings.spacing / 100f));
+            if(!started) {
+                started=true; emitted=false; px=x; py=y; previousDiameter=diameter; distanceToDab=0f;
+                return;
+            }
+            float distance=(float)Math.hypot(x-px,y-py);
+            if(distance>0.25f) {
+                float ux=(x-px)/distance, uy=(y-py)/distance;
+                if(!emitted) {
+                    dirX=ux; dirY=uy;
+                    dab(px,py,previousDiameter,p,dirX,dirY);
+                    emitted=true;
+                    distanceToDab=Math.max(1f,previousDiameter*spacingFactor);
+                } else {
+                    float sx=dirX*0.35f+ux*0.65f, sy=dirY*0.35f+uy*0.65f;
+                    float sl=(float)Math.hypot(sx,sy);
+                    if(sl>1e-4f) { dirX=sx/sl; dirY=sy/sl; }
+                }
+                float travel=distanceToDab;
+                while(travel<=distance) {
+                    float t=travel/distance, size=previousDiameter+(diameter-previousDiameter)*t;
+                    dab(px+(x-px)*t,py+(y-py)*t,size,p,dirX,dirY);
+                    travel+=Math.max(1f,size*spacingFactor);
+                }
+                distanceToDab=travel-distance;
+            }
+            px=x; py=y; previousDiameter=diameter;
+            return;
         }
         if(settings.tool==ToolSettings.Tool.ERASER || settings.tool==ToolSettings.Tool.SOFTEN || settings.tool==ToolSettings.Tool.AIRBRUSH) {
             float spacingFactor = settings.tool==ToolSettings.Tool.AIRBRUSH && settings.spacing>0
@@ -62,7 +95,21 @@ final class ToolStroke implements DrawingStroke {
         if(settings.tool==ToolSettings.Tool.ERASER) ToneDabs.erase(document,x,y,diameter/2,settings.softness,pressure);
         // Flow 50% matches the eraser's strength.
         else if(settings.tool==ToolSettings.Tool.AIRBRUSH) {
-            if (settings.scatter > 0) {
+            if (settings.pattern != ToolSettings.Pattern.NONE) {
+                int idx = dabIndex++;
+                int tone = erasing ? ToneDocument.ERASE : gray;
+                float flow = settings.strength / 100f;
+                float baseAngle = (float)Math.atan2(dy, dx);
+                if (settings.pattern == ToolSettings.Pattern.CROSS_HATCH_1) {
+                    float side = (idx & 1) == 0 ? 1f : -1f;
+                    float jitter = (unitHash(idx, 0, 0x4b1d) - 0.5f) * (float)Math.toRadians(24.0);
+                    float angle = baseAngle + side * (float)Math.toRadians(52.0) + jitter;
+                    ToneDabs.crossHatch1(document, x, y, diameter, angle, flow, tone, idx);
+                } else {
+                    float jitter = (unitHash(idx, 1, 0x7c31) - 0.5f) * (float)Math.toRadians(4.0);
+                    ToneDabs.crossHatch2(document, x, y, diameter, baseAngle + jitter, flow, tone, idx);
+                }
+            } else if (settings.scatter > 0) {
                 float sc = settings.scatter / 100f;
                 int count = sc >= 0.65f ? 3 : sc >= 0.30f ? 2 : 1;
                 int baseIdx = dabIndex++;
@@ -87,5 +134,12 @@ final class ToolStroke implements DrawingStroke {
         h ^= h >>> 16; h *= 0x45d9f3b; h ^= h >>> 16;
         return (h & 65535) / 65535f;
     }
-    @Override public boolean finish() { return document.finish(); }
+    @Override public boolean finish() {
+        if (settings.tool == ToolSettings.Tool.AIRBRUSH && settings.pattern != ToolSettings.Pattern.NONE
+                && started && !emitted) {
+            dab(px, py, previousDiameter, 0.5f, 1f, 0f);
+            emitted = true;
+        }
+        return document.finish();
+    }
 }

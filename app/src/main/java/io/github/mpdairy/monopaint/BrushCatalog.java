@@ -68,6 +68,8 @@ final class BrushCatalog {
     static final String ID_TEX_STIPPLE = "builtin:tex_stipple";
     static final String ID_TEX_SPLATTER = "builtin:tex_splatter";
     static final String ID_TEX_SPRAY = "builtin:tex_spray";
+    static final String ID_TEX_CROSS_HATCH_1 = "builtin:tex_cross_hatch_1";
+    static final String ID_TEX_CROSS_HATCH_2 = "builtin:tex_cross_hatch_2";
 
     static final String ID_ROUND_BRUSH = "builtin:round_brush";
     static final String ID_FLAT_BRUSH = "builtin:flat_brush";
@@ -212,6 +214,16 @@ final class BrushCatalog {
                 ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(56).minimum(14)
                         .softness(35).strength(55).scatter(75).spacing(45),
                 IconKind.DEFAULT, false, MediumMode.NONE, false, false);
+        addBuiltin(ID_TEX_CROSS_HATCH_1, "Cross Hatch 1", CATEGORY_TEXTURE,
+                ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(64).minimum(64)
+                        .softness(0).strength(100).scatter(0).spacing(50)
+                        .pattern(ToolSettings.Pattern.CROSS_HATCH_1),
+                IconKind.DEFAULT, true, MediumMode.NONE, false, false);
+        addBuiltin(ID_TEX_CROSS_HATCH_2, "Cross Hatch 2", CATEGORY_TEXTURE,
+                ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(48).minimum(48)
+                        .softness(0).strength(100).scatter(0).spacing(50)
+                        .pattern(ToolSettings.Pattern.CROSS_HATCH_2),
+                IconKind.DEFAULT, true, MediumMode.NONE, false, false);
 
         // 7. Supernote Note (4) — unchanged.
         addNoteBuiltin(ID_NOTE_NEEDLE_PEN, "Needle-point Pen",

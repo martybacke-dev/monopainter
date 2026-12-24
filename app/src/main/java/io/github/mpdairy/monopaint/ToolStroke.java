@@ -7,7 +7,7 @@ final class ToolStroke implements DrawingStroke {
     private final int gray;
     private final boolean erasing;
     private boolean started, emitted;
-    private float px,py,previousDiameter;
+    private float startX, startY, px, py, previousDiameter;
     private float dirX = 1f, dirY = 0f;
     private float distanceToDab;
     private int dabIndex;
@@ -37,22 +37,32 @@ final class ToolStroke implements DrawingStroke {
                     ? (0.22f + 0.44f * (settings.spacing / 100f))
                     : (0.50f + 0.70f * (settings.spacing / 100f));
             if(!started) {
-                started=true; emitted=false; px=x; py=y; previousDiameter=diameter; distanceToDab=0f;
+                started=true; emitted=false; startX=px=x; startY=py=y; previousDiameter=diameter; distanceToDab=0f;
+                return;
+            }
+            if(!emitted) {
+                float fromStart=(float)Math.hypot(x-startX,y-startY);
+                float minLead=Math.max(4f, previousDiameter*0.25f);
+                if(fromStart<minLead) { px=x; py=y; previousDiameter=diameter; return; }
+                dirX=(x-startX)/fromStart; dirY=(y-startY)/fromStart;
+                dab(startX,startY,previousDiameter,p,dirX,dirY);
+                emitted=true;
+                float travel=Math.max(1f,previousDiameter*spacingFactor);
+                while(travel<=fromStart) {
+                    float t=travel/fromStart, size=previousDiameter+(diameter-previousDiameter)*t;
+                    dab(startX+(x-startX)*t,startY+(y-startY)*t,size,p,dirX,dirY);
+                    travel+=Math.max(1f,size*spacingFactor);
+                }
+                distanceToDab=travel-fromStart;
+                px=x; py=y; previousDiameter=diameter;
                 return;
             }
             float distance=(float)Math.hypot(x-px,y-py);
             if(distance>0.25f) {
                 float ux=(x-px)/distance, uy=(y-py)/distance;
-                if(!emitted) {
-                    dirX=ux; dirY=uy;
-                    dab(px,py,previousDiameter,p,dirX,dirY);
-                    emitted=true;
-                    distanceToDab=Math.max(1f,previousDiameter*spacingFactor);
-                } else {
-                    float sx=dirX*0.35f+ux*0.65f, sy=dirY*0.35f+uy*0.65f;
-                    float sl=(float)Math.hypot(sx,sy);
-                    if(sl>1e-4f) { dirX=sx/sl; dirY=sy/sl; }
-                }
+                float sx=dirX*0.35f+ux*0.65f, sy=dirY*0.35f+uy*0.65f;
+                float sl=(float)Math.hypot(sx,sy);
+                if(sl>1e-4f) { dirX=sx/sl; dirY=sy/sl; }
                 float travel=distanceToDab;
                 while(travel<=distance) {
                     float t=travel/distance, size=previousDiameter+(diameter-previousDiameter)*t;
@@ -137,7 +147,9 @@ final class ToolStroke implements DrawingStroke {
     @Override public boolean finish() {
         if (settings.tool == ToolSettings.Tool.AIRBRUSH && settings.pattern != ToolSettings.Pattern.NONE
                 && started && !emitted) {
-            dab(px, py, previousDiameter, 0.5f, 1f, 0f);
+            float dx = px - startX, dy = py - startY;
+            float dist = (float)Math.hypot(dx, dy);
+            dab(startX, startY, previousDiameter, 0.5f, dist > 0.5f ? dx / dist : 1f, dist > 0.5f ? dy / dist : 0f);
             emitted = true;
         }
         return document.finish();

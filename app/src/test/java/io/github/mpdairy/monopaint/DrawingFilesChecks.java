@@ -28,13 +28,14 @@ public final class DrawingFilesChecks {
             try (InputStream input = new FileInputStream(files.drawing("Old drawing"))) {
                 check(BookCodec.read(input).current().tone(4, 5) == 72, "Old named format unchanged");
             }
-            for (String path : new String[]{"", "../escape", "/outside", "Sketches//Cat", "Sketches/", "a/../b", "a\\b", "_recovery", "Sketches/_recovery"}) {
+            for (String path : new String[]{"", "../escape", "/outside", "Sketches//Cat", "Sketches/", "a/../b", "a\\b", "_recovery", "Sketches/_recovery", "working_pages", "Sketches/working_pages"}) {
                 check(!DrawingFiles.validPath(path), "Reject invalid destination " + path);
                 reject(() -> files.drawing(path));
             }
             check(DrawingFiles.validPath("Études/猫 2"), "Unicode names remain supported");
             reject(() -> files.createFolder("", "Sketches"));
             reject(() -> files.createFolder("", "_recovery"));
+            reject(() -> files.createFolder("", "working_pages"));
             reject(() -> files.drawing("Missing/Cat"));
             check(DrawingFiles.parent("Sketches/Animals/Cat").equals("Sketches/Animals")
                     && DrawingFiles.parent("Sketches").isEmpty()
@@ -76,7 +77,23 @@ public final class DrawingFilesChecks {
         paint(book, 30); write(new File(scratch, "Taken.tsm"), book);
         paint(book, 40); write(files.drawing("Taken"), book);
         write(new File(scratch, "_recovery.tsm"), book);
+        File workingPages = new File(scratch, PageStore.DIR_NAME);
+        workingPages.mkdirs();
+        File tempBlob = new File(workingPages, "p_1a2b3c_1.tsm");
+        write(tempBlob, book);
         files.upgradeLegacyNames();
+        check(tempBlob.exists() && !new File(workingPages, "p_1a2b3c_1.mpaint").exists(), "working_pages temp blobs are never renamed to .mpaint");
+        check(files.list("").length == 4, "working_pages is never listed as a drawing folder");
+        File leakedDir = new File(scratch, "shared_root/" + PageStore.DIR_NAME);
+        leakedDir.mkdirs();
+        File leakedMpaint = new File(leakedDir, "p_1a2a1f93b20_430.mpaint");
+        write(leakedMpaint, book);
+        PageStore.cleanupLeakedDirectory(leakedDir, workingPages);
+        check(!leakedMpaint.exists() && !leakedDir.exists(), "Leaked shared working_pages temp files and empty folder are cleaned up");
+        PageStore store = new PageStore(workingPages);
+        PageStore.PageRef kept = store.store(new byte[]{1, 2, 3});
+        store.prune(java.util.Collections.singleton(kept.fileName));
+        check(!tempBlob.exists() && new File(workingPages, kept.fileName).exists(), "PageStore.prune immediately deletes unreferenced prior-session blobs");
         check(tone(files.drawing("Old")) == 10, "Legacy drawing renamed");
         check(tone(new File(files.drawing("Sketches/Cat").getPath() + ".bak")) == 20, "Interrupted save's backup keeps its role");
         check(tone(files.drawing("Taken")) == 40 && tone(files.drawing("Taken 2")) == 30, "Clashing legacy name keeps both drawings");

@@ -89,6 +89,12 @@ final class DrawingBook {
         for (PageStore.PageRef ref : pages) if (ref != null) total += ref.length;
         return total;
     }
+    /** File names of all disk-backed working pages currently referenced by this book. */
+    java.util.Set<String> diskPageNames() {
+        java.util.HashSet<String> names = new java.util.HashSet<>();
+        for (PageStore.PageRef ref : pages) if (ref != null && ref.fileName != null) names.add(ref.fileName);
+        return names;
+    }
 
     void select(int target) throws IOException {
         if (target < 0 || target >= count()) throw new IllegalArgumentException("Invalid page");

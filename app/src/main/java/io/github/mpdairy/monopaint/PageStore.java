@@ -12,6 +12,7 @@ import java.util.zip.CheckedOutputStream;
  * byte arrays when no directory is configured (e.g. pure-Java host tests).
  */
 final class PageStore {
+    static final String DIR_NAME = "working_pages";
     static final PageStore MEMORY = new PageStore(null);
     private static volatile PageStore defaultStore = MEMORY;
     private static final AtomicLong SEQUENCE = new AtomicLong();
@@ -155,17 +156,51 @@ final class PageStore {
                 && !name.contains("/") && !name.contains("\\") && !name.contains("..");
     }
 
+    /** Matches temporary working-page blobs, including ones accidentally renamed to .mpaint by older builds. */
+    static boolean isTempPageFile(String name) {
+        return name != null && name.matches("p_[0-9a-f]+_[0-9]+\\.(tsm|mpaint)(\\.bak|\\.tmp)?");
+    }
+
     /** Removes unreferenced page files left behind by older sessions or replaced books. */
     void prune(Set<String> keep) {
         if (directory == null) return;
         File[] files = directory.listFiles();
         if (files == null) return;
         long cutoff = System.currentTimeMillis() - 30_000L;
+        String currentPrefix = PREFIX + Long.toHexString(session) + "_";
         for (File f : files) {
             String name = f.getName();
-            if (name.endsWith(".tmp") && f.lastModified() < cutoff) { f.delete(); continue; }
-            if (validFileName(name) && (keep == null || !keep.contains(name)) && f.lastModified() < cutoff) f.delete();
+            if (keep != null && keep.contains(name)) continue;
+            boolean olderSession = !name.startsWith(currentPrefix);
+            if (name.endsWith(".tmp")) {
+                if (olderSession || f.lastModified() < cutoff) f.delete();
+                continue;
+            }
+            if ((validFileName(name) || isTempPageFile(name)) && (olderSession || f.lastModified() < cutoff)) {
+                f.delete();
+            }
         }
+    }
+
+    /**
+     * Cleans up a leaked {@code working_pages} directory in shared storage (created by earlier
+     * builds when relocating private storage) without touching the active private {@code PageStore}
+     * or any user-named files.
+     */
+    static void cleanupLeakedDirectory(File leakedDir, File activePageStoreDir) {
+        if (leakedDir == null || !leakedDir.isDirectory()) return;
+        try {
+            if (activePageStoreDir != null
+                    && leakedDir.getCanonicalPath().equals(activePageStoreDir.getCanonicalPath())) return;
+        } catch (IOException ignored) { return; }
+        File[] files = leakedDir.listFiles();
+        if (files != null) {
+            for (File f : files) {
+                if (f.isFile() && isTempPageFile(f.getName())) f.delete();
+            }
+        }
+        File[] remaining = leakedDir.listFiles();
+        if (remaining != null && remaining.length == 0) leakedDir.delete();
     }
 
     private String nextName() {

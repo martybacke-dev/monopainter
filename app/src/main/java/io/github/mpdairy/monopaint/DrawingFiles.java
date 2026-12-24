@@ -10,6 +10,8 @@ final class DrawingFiles {
     static final String EXTENSION = ".mpaint";
     /** Drawings were .tsm files before 0.96; {@link #upgradeLegacyNames} renames them. */
     static final String LEGACY_EXTENSION = ".tsm";
+    /** Reserved internal directory used by {@link PageStore} for offloaded working pages. */
+    static final String WORKING_PAGES = PageStore.DIR_NAME;
     private final File root;
 
     DrawingFiles(File root) { this.root = root; }
@@ -17,7 +19,7 @@ final class DrawingFiles {
     static boolean validName(String name) {
         return name != null && name.length() > 0 && name.length() <= 64
                 && name.equals(name.trim()) && name.matches("[\\p{L}\\p{N} _-]+")
-                && !name.equals("_recovery");
+                && !name.equals("_recovery") && !name.equals(WORKING_PAGES);
     }
 
     static boolean validPath(String path) {

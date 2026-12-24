@@ -278,6 +278,26 @@ public final class BrushSystemChecks {
         int[] ch2Large = renderHorizontal(ch2.settings.size(72).minimum(72));
         check(ch2Small[0] > 40 && ch2Small[1] > 40, "Cross Hatch 2 small draws parallel lines with gaps");
         check(ch2Large[2] > ch2Small[2] + 20, "Cross Hatch 2 vertical span and line spacing grow with thickness");
+
+        // A small sideways nib-landing wobble before moving horizontally must not orient the first stamp vertically.
+        ToneDocument wobbleDoc = new ToneDocument(220, 140);
+        DrawingStroke wobbleStroke = new ToolStroke(wobbleDoc, ch2.settings.size(48).minimum(48), 0, false);
+        wobbleStroke.sample(60f, 70f, 0.35f, 0f, 0f);
+        wobbleStroke.sample(60f, 71.2f, 0.35f, 0f, 0f); // 1.2 px vertical wobble on touch-down
+        for (int x = 66; x <= 140; x += 6) wobbleStroke.sample(x, 70f, 0.35f, 0f, 0f);
+        wobbleStroke.finish();
+        int minY = 140, maxY = -1;
+        for (int y = 0; y < wobbleDoc.height; y++) {
+            for (int x = 40; x < 80; x++) {
+                if (wobbleDoc.compositeTone(x, y) < 200) {
+                    if (y < minY) minY = y;
+                    if (y > maxY) maxY = y;
+                }
+            }
+        }
+        int startSpanY = maxY >= minY ? (maxY - minY + 1) : 0;
+        // Horizontal ribbon of diameter 48 has vertical span ~44 px; a perpendicular stamp would span ~66 px.
+        check(startSpanY > 30 && startSpanY <= 52, "Cross Hatch 2 first stamp stays aligned with travel despite landing wobble (got span " + startSpanY + ")");
     }
 
     /** Returns {inkedPixels, gapPixelsInsideVerticalSpan, verticalSpan} for a horizontal stroke. */

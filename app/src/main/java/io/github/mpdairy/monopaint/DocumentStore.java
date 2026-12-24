@@ -36,14 +36,22 @@ final class DocumentStore {
         files = new DrawingFiles(library); this.libraryRoot = library; this.recovery = recovery;
         File parent = recovery.getParentFile();
         this.recoveryIndex = new File(parent, "_recovery.idx");
-        this.pageStore = new PageStore(new File(parent, "working_pages"));
+        this.pageStore = new PageStore(new File(parent, PageStore.DIR_NAME));
         PageStore.setDefault(this.pageStore);
-        IO.execute(this::upgradeLegacyNames);
+        IO.execute(this::startupHousekeeping);
     }
     /** Runs on {@link #IO} before anything else reads the library; a failure leaves the old names readable by retrying next time. */
+    private void startupHousekeeping() {
+        upgradeLegacyNames();
+        cleanupLeakedWorkingPages();
+    }
     private void upgradeLegacyNames() {
         try { files.upgradeLegacyNames(); }
         catch (IOException e) { android.util.Log.e(ProbeActivity.TAG, "Could not rename .tsm drawings", e); }
+    }
+    private void cleanupLeakedWorkingPages() {
+        try { PageStore.cleanupLeakedDirectory(new File(files.folder(""), PageStore.DIR_NAME), pageStore.directory); }
+        catch (IOException ignored) { }
     }
     private File file(String name) throws IOException {
         return name.equals("_recovery") ? recovery : files.drawing(name);
@@ -121,7 +129,11 @@ final class DocumentStore {
                 AtomicFile indexAtomic = new AtomicFile(recoveryIndex);
                 if (exists(indexAtomic.getBaseFile())) {
                     try (FileInputStream input = indexAtomic.openRead()) {
-                        result.complete(RecoveryCodec.readIndex(input, pageStore), null);
+                        RecoveryCodec.Recovered recovered = RecoveryCodec.readIndex(input, pageStore);
+                        synchronized (DocumentStore.this) {
+                            if (pending == null) pageStore.prune(recovered.book.diskPageNames());
+                        }
+                        result.complete(recovered, null);
                         return;
                     } catch (Exception ignored) {
                         // Fall through to legacy _recovery if index is damaged.
@@ -193,6 +205,7 @@ final class DocumentStore {
             if (name.equals(old.getName() + ".new") || name.startsWith("_recovery_CONFLICT_") && name.endsWith(DrawingFiles.EXTENSION))
                 entry.delete();
         }
+        cleanupLeakedWorkingPages();
     }
     private static void keepUnsavedRecovery(DrawingFiles target, AtomicFile recovery) throws IOException {
         RecoveryCodec.Recovered recovered;

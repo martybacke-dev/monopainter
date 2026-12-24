@@ -53,6 +53,10 @@ with each change; when cutting a release, turn that section into
   lanes), dry-media **Grain** (clumped charcoal/chalk texture), and airbrush
   **Scatter** and **Spacing** (for grain shaders, stipple, spray, and
   splatter).
+- **Clean up temporary `working_pages` files**: Prevented internal temporary
+  page files from leaking into the shared drawings folder or accumulating across
+  sessions, and automatically cleaned up any leftover `working_pages` folder on
+  startup.
 - **Cross Hatch 1 & Cross Hatch 2 brushes**: Added two new hatching pattern
   brushes under **Airbrush, Stipple & Texture** — **Cross Hatch 1** (alternating
   criss-cross diagonal hatch bands) and **Cross Hatch 2** (4-line parallel

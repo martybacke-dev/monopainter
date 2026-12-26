@@ -1,10 +1,13 @@
 # Development workflow
 
-When the user's tablet is connected over ADB, finish app changes by building,
-verifying, and installing the updated regular app on that tablet. The user has
-authorized this as the default workflow; do not ask again or stop at an APK link.
-Use an in-place update (`adb install -r`) that preserves the app's drawings and
-settings. An isolated test install does not replace updating the regular app.
+After building and verifying app changes, always ask the user which device(s)
+to install the updated regular app on: **Manta**, **Nomad**, or **both**. If
+the user chooses **both**, install on the currently connected tablet first,
+then pause and wait for the user to switch the USB cable before installing on
+the second tablet. Verify which tablet is connected via `adb shell wm size`
+(Manta is `1920x2560`, Nomad is `1404x1872`) before installing. Use an in-place
+update (`adb install -r`) that preserves the app's drawings and settings. An
+isolated test install does not replace updating the regular app.
 
 Treat updating as a complete save, install, and resume workflow. Before replacing
 the APK, let the app finish its active stroke and save its current drawing/page

@@ -8,6 +8,7 @@ core.*
 *.keystore
 *.jks
 *.apk
+!dist/Monopainter.apk
 !dist/monopaint.apk
 .env
 .env.*

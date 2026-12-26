@@ -35,3 +35,15 @@ android {
 dependencies {
     implementation project(':fasteink')
 }
+
+tasks.register('packageMonopainterApk', Copy) {
+    group = 'distribution'
+    description = 'Builds the debug APK and copies it to app/build/outputs/apk/dist/Monopainter.apk.'
+    dependsOn 'assembleDebug'
+    from(layout.buildDirectory.file('outputs/apk/debug/app-debug.apk'))
+    into(layout.buildDirectory.dir('outputs/apk/dist'))
+    rename { 'Monopainter.apk' }
+    doLast {
+        println "Created ${layout.buildDirectory.file('outputs/apk/dist/Monopainter.apk').get().asFile}"
+    }
+}

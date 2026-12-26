@@ -13,6 +13,14 @@ bash scripts/test_document.sh
 # 2. Build debug APK, test APK, and run Android Lint (run in Git Bash on Windows)
 bash ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug
 
+# 2b. Build a shareable debug Monopainter.apk (no release keystore needed)
+bash ./gradlew :app:packageMonopainterApk
+#     -> app/build/outputs/apk/dist/Monopainter.apk
+
+# 2c. Build an official signed release Monopainter.apk (recommended for public distribution)
+bash scripts/prepare_release.sh
+#     -> dist/Monopainter.apk (+ dist/VERSION, dist/SHA256SUMS)
+
 # 3. Verify connected Supernote tablet (Manta = 1920x2560, Nomad = 1404x1872)
 adb devices -l
 adb shell wm size
@@ -134,10 +142,27 @@ ANDROID_HOME="$HOME/Android/Sdk" bash ./gradlew :app:assembleDebug :app:assemble
 
 ### Build Outputs
 
-- **App APK:** `app/build/outputs/apk/debug/app-debug.apk`
+- **Debug App APK:** `app/build/outputs/apk/debug/app-debug.apk`
+- **Shareable Debug `Monopainter.apk`:** `app/build/outputs/apk/dist/Monopainter.apk` (created by `bash ./gradlew :app:packageMonopainterApk`)
+- **Signed Release `Monopainter.apk`:** `dist/Monopainter.apk` (created by `bash scripts/prepare_release.sh`; see Section 8)
 - **Instrumentation Test APK:** `app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk`
 - **Build Metadata:** `app/build/outputs/apk/debug/output-metadata.json`
 - **Lint Report:** `app/build/reports/lint-results-debug.html`
+
+### Building `Monopainter.apk` to Share
+
+There are two ways to produce a `Monopainter.apk` file for other people:
+
+1. **Quick share / beta testing (debug-signed, no keystore setup needed):**
+   ```bash
+   bash ./gradlew :app:packageMonopainterApk
+   ```
+   Outputs `app/build/outputs/apk/dist/Monopainter.apk`. Anyone can sideload this APK, but it is debuggable and signed with your machine's local debug key (`~/.android/debug.keystore`).
+2. **Public distribution (recommended — release-signed):**
+   ```bash
+   bash scripts/prepare_release.sh
+   ```
+   Outputs `dist/Monopainter.apk`, non-debuggable, zipaligned, and signed with your own persistent release keystore so future updates install cleanly over older versions without forcing users to uninstall. See **Section 8** below.
 
 ### Isolated Test Build (Optional)
 
@@ -297,12 +322,20 @@ Release APKs are non-debuggable and signed locally (the private keystore is **ne
 
 ### One-Time Signing Setup
 
-Create a gitignored `.env.release` file in the repository root (keep the keystore file *outside* the repository and backed up securely):
+If you don't already have a release keystore, generate one **outside** the repository (and back it up securely — Android requires the same signing key for all future in-place upgrades):
 
 ```bash
-export ANDROID_HOME="$HOME/Android/Sdk"        # or Windows Git Bash path
-export MONOPAINT_KEYSTORE="$HOME/keys/monopaint-release.jks"
-export MONOPAINT_KEY_ALIAS="monopaint"
+mkdir -p "$HOME/keys"
+keytool -genkeypair -v -keystore "$HOME/keys/monopainter-release.jks" \
+  -alias monopainter -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Then create a gitignored `.env.release` file in the repository root:
+
+```bash
+export ANDROID_HOME="$HOME/Android/Sdk"        # Windows Git Bash: "/c/Users/<you>/AppData/Local/Android/Sdk"
+export MONOPAINT_KEYSTORE="$HOME/keys/monopainter-release.jks"
+export MONOPAINT_KEY_ALIAS="monopainter"
 export MONOPAINT_STORE_PASSWORD="..."
 export MONOPAINT_KEY_PASSWORD="..."
 ```
@@ -320,11 +353,11 @@ On Linux/macOS, lock down permissions: `chmod 600 .env.release`.
    ```bash
    bash scripts/prepare_release.sh
    ```
-   This runs `:app:assembleRelease :app:lintRelease`, runs `zipalign` + `apksigner`, verifies the signature, and writes:
-   - `dist/monopaint.apk`
+   This runs `:app:assembleRelease :app:lintRelease`, runs `zipalign` + `apksigner` (automatically handling `apksigner.bat` on Windows), verifies the signature, and writes:
+   - `dist/Monopainter.apk`
    - `dist/VERSION`
    - `dist/SHA256SUMS`
-5. **Test the signed APK on a real Supernote** (`adb install -r dist/monopaint.apk`).
+5. **Test the signed APK on a real Supernote** (`adb install -r dist/Monopainter.apk`).
 6. **Commit and tag** (only push when ready to publish):
    ```bash
    git add -A
@@ -333,7 +366,7 @@ On Linux/macOS, lock down permissions: `chmod 600 .env.release`.
    git tag -a v0.8 -m "Monopainter 0.8"
    git push origin v0.8
    ```
-   Pushing a `v*` tag triggers `.github/workflows/release.yml`, which verifies `dist/VERSION` and `dist/SHA256SUMS` and publishes `dist/monopaint.apk` to GitHub Releases.
+   Pushing a `v*` tag triggers `.github/workflows/release.yml`, which verifies `dist/VERSION` and `dist/SHA256SUMS` and publishes `dist/Monopainter.apk` to GitHub Releases.
 
 ---
 

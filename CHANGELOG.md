@@ -6,6 +6,15 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Export Drawing (PDF, ZIP of PNGs, and PNG)**: Renamed **Export PNG…** to
+  **Export Drawing…** and redesigned the export dialog with clear sections for
+  pages, format, file name (with automatic extension preview), appearance, and
+  destination. Export the current page as **PNG** or **PDF**, or export all
+  pages (up to 200) as a compact **PDF** (default) or a **ZIP of numbered
+  PNGs**. Clarified the **Use e-ink dot pattern (for Supernote viewing)**
+  option and tooltip, added **Overwrite** vs. **Keep Both** (`name (1).ext`)
+  handling when a file already exists, and added a live progress dialog with
+  estimated time remaining and a **Cancel** button.
 - **Slot-based brush system**: Replaced the four fixed brush tool buttons and
   the "Add to Toolbar" favorites strip with configurable brush slots (4 by
   default on Nomad, 6 on Manta, adjustable from 2 to 8 in **Settings →

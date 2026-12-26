@@ -66,7 +66,8 @@ public final class TooltipCatalogChecks {
         "browser.up", "browser.new_folder", "browser.name",
         "import.turn_left", "import.turn_right", "import.current_layer",
         "import.new_layer", "import.fit_page", "import.actual_size",
-        "export.this_page", "export.all_pages", "export.name", "export.dithered",
+        "export.this_page", "export.all_pages", "export.format_png", "export.format_pdf",
+        "export.format_zip", "export.name", "export.dithered",
         "export.size_preset", "export.size_custom", "export.change_folder"
     };
 

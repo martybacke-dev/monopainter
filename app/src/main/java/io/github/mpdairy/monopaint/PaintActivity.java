@@ -1007,7 +1007,7 @@ public final class PaintActivity extends Activity implements ControlHost {
     AlertDialog appSettings() { closePagePanel(); return new AppSettingsDialog(this).dialog; }
 
     private void fileMenu(View anchor) {
-        String[] names = {"New painting", "Open painting", "Save painting as…", "Import image…", "Export PNG…", "About painting", "Fullscreen…", "Settings"};
+        String[] names = {"New painting", "Open painting", "Save painting as…", "Import image…", "Export Drawing…", "About painting", "Fullscreen…", "Settings"};
         String[] tooltipKeys = {"menu.new", "menu.open", "menu.save_as", "menu.import_image", "menu.export_png", "menu.about_painting", "menu.fullscreen", "menu.settings"};
         int[] icons = {R.drawable.ic_new, R.drawable.ic_open, R.drawable.ic_save, R.drawable.ic_import, R.drawable.ic_export,
                 R.drawable.ic_page, R.drawable.ic_zoom, R.drawable.ic_settings};

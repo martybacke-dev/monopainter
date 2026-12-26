@@ -84,6 +84,12 @@ final class PaintPreferences {
     /** Dithered PNG size: "page", a Supernote's name to fill its screen, or "custom:" and a width. */
     String exportSize() { return store.getString("export_size", "page"); }
     void setExportSize(String size) { store.edit().putString("export_size", size).apply(); }
+    /** Preferred format when exporting a single page: "png" or "pdf". */
+    String exportSingleFormat() { return store.getString("export_single_format", "png"); }
+    void setExportSingleFormat(String format) { store.edit().putString("export_single_format", format).apply(); }
+    /** Preferred format when exporting all pages: "pdf" or "zip". */
+    String exportAllFormat() { return store.getString("export_all_format", "pdf"); }
+    void setExportAllFormat(String format) { store.edit().putString("export_all_format", format).apply(); }
     /** Last chosen preset key in the New Painting dialog ("screen" on first use). */
     String newPagePreset() { return store.getString("new_page_preset", PagePresets.KEY_SCREEN); }
     void setNewPagePreset(String key) { store.edit().putString("new_page_preset", key).apply(); }

@@ -2,12 +2,11 @@ package io.github.mpdairy.monopaint;
 
 import java.io.ByteArrayOutputStream;
 import java.io.DataOutputStream;
-import java.util.Arrays;
 
 public final class BristleChecks {
     public static void main(String[] args) throws Exception {
-        direction(); masks(); tiltDirection(); settings();
-        System.out.println("PASS: signed push/pull gating, seeded bristle gaps, patch stability, preset persistence and TSP8 migration");
+        direction(); flowingStrands(); settings();
+        System.out.println("PASS: signed push/pull gating, flowing bristle strands, flat-head width projection, preset persistence and TSP8 migration");
     }
     private static void direction() {
         check(BrushDirection.resolve(0,60,0,17)==0,"Downward lean gives a horizontal broad edge");
@@ -22,40 +21,131 @@ public final class BristleChecks {
         for(float[] v:new float[][]{{0,0,0,-1},{1,-1,0,1},{0,60,0,0},{91,0,1,0},{Float.NaN,60,1,0},{0,60,Float.NaN,0}})
             check(BrushDirection.againstLean(v[0],v[1],v[2],v[3])==0,"Upright, stationary or malformed samples cannot invent a push");
     }
-    private static void masks() {
-        int[] base=new int[128*128];Arrays.fill(base,0xff000000);
-        for(int i=0;i<base.length;i+=11)base[i]=0;
-        int[] none=base.clone();BristleTexture.apply(none,128,-7,-3,128,128,48,0,0,123);
-        check(Arrays.equals(base,none),"Zero texture is byte-exact clean mask");
-        int[] rough=base.clone();BristleTexture.apply(rough,128,-7,-3,128,128,48,0,1,123);
-        int gaps=0,marks=0;
-        for(int i=0;i<rough.length;i++) {
-            check(rough[i]==0||rough[i]==base[i],"Texture only removes mask coverage; it never paints white or expands bounds");
-            if(base[i]!=0&&rough[i]==0)gaps++;
-            if(rough[i]!=0)marks++;
+    private static void flowingStrands() {
+        ToolSettings round = ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND)
+                .size(64).minimum(12).bristles(60);
+        // 1. Horizontal stroke produces horizontal streaks (vertical transitions >> horizontal transitions).
+        ToneDocument hDoc = new ToneDocument(240, 240);
+        hDoc.begin();
+        BristleStrands hStrands = new BristleStrands(round, hDoc.width, hDoc.height, false, 1001);
+        BristleStrands.MaskSink hSink = (mask, stride, left, top, w, h, p, d, r) -> hDoc.paintMask(mask, stride, left, top, w, h, 0);
+        for (int i = 0; i <= 20; i++) hStrands.sample(20 + i * 10f, 120f, 28f, 0f, 0.8f, hSink);
+        hStrands.finish(hSink);
+        hDoc.finish();
+        int[] hTrans = countTransitions(hDoc, 36, 92, 204, 148);
+        check(hTrans[1] > hTrans[0] * 2.5, "Horizontal stroke bristles flow horizontally (vTrans=" + hTrans[1] + ", hTrans=" + hTrans[0] + ")");
+        check(hTrans[2] > 500 && hTrans[3] > 200, "Horizontal stroke has both ink and bristle gaps");
+
+        // 2. Vertical stroke with the exact same brush produces vertical streaks.
+        ToneDocument vDoc = new ToneDocument(240, 240);
+        vDoc.begin();
+        BristleStrands vStrands = new BristleStrands(round, vDoc.width, vDoc.height, false, 1001);
+        BristleStrands.MaskSink vSink = (mask, stride, left, top, w, h, p, d, r) -> vDoc.paintMask(mask, stride, left, top, w, h, 0);
+        for (int i = 0; i <= 20; i++) vStrands.sample(120f, 20 + i * 10f, 28f, 0f, 0.8f, vSink);
+        vStrands.finish(vSink);
+        vDoc.finish();
+        int[] vTrans = countTransitions(vDoc, 92, 36, 148, 204);
+        check(vTrans[0] > vTrans[1] * 2.5, "Vertical stroke bristles flow vertically (hTrans=" + vTrans[0] + ", vTrans=" + vTrans[1] + ")");
+
+        // 3. Per-stroke random seeds produce different bristle patterns along the same path.
+        ToneDocument r1 = new ToneDocument(200, 120), r2 = new ToneDocument(200, 120);
+        int seed1 = BristleStrands.nextStrokeSeed(), seed2 = BristleStrands.nextStrokeSeed();
+        check(seed1 != seed2, "Consecutive stroke seeds differ");
+        drawLine(r1, round, seed1, false);
+        drawLine(r2, round, seed2, false);
+        int diffs = 0;
+        for (int y = 20; y < 100; y++) for (int x = 20; x < 180; x++)
+            if (r1.compositeTone(x, y) != r2.compositeTone(x, y)) diffs++;
+        check(diffs > 200, "Different stroke seeds produce distinct bristle layouts");
+
+        // 4. Curved turn and hairpin reversal keep bristle texture without clipping or crashing.
+        ToneDocument curveDoc = new ToneDocument(240, 240);
+        curveDoc.begin();
+        BristleStrands curve = new BristleStrands(round, curveDoc.width, curveDoc.height, false, 2026);
+        BristleStrands.MaskSink cSink = (mask, stride, left, top, w, h, p, d, r) -> curveDoc.paintMask(mask, stride, left, top, w, h, 0);
+        for (int i = 0; i <= 20; i++) {
+            double a = i * Math.PI / 20.0;
+            curve.sample(120f + (float) Math.cos(a) * 60f, 120f + (float) Math.sin(a) * 60f, 24f, 0f, 0.75f, cSink);
         }
-        check(gaps>2000&&marks>2000,"Rough texture has substantial gaps and substantial tufts");
-        int[] repeat=rough.clone();BristleTexture.apply(repeat,128,-7,-3,128,128,48,0,1,123);
-        check(Arrays.equals(rough,repeat),"Repeated stamps cannot fill or change the seeded gaps");
-        int[] different=base.clone();BristleTexture.apply(different,128,-7,-3,128,128,48,0,1,456);
-        check(!Arrays.equals(rough,different),"Different strokes can have different bristle patterns");
-        int[] patch=new int[19*17];
-        for(int y=0;y<17;y++)for(int x=0;x<19;x++)patch[y*19+x]=base[(y+23)*128+x+41];
-        BristleTexture.apply(patch,19,34,20,19,17,48,0,1,123);
-        for(int y=0;y<17;y++)for(int x=0;x<19;x++)check(patch[y*19+x]==rough[(y+23)*128+x+41],"Separate raster patches agree at the same paper coordinates");
+        // Hairpin reversal back along the same line.
+        for (int i = 1; i <= 10; i++) curve.sample(60f + i * 8f, 120f, 24f, 0f, 0.75f, cSink);
+        curve.finish(cSink);
+        curveDoc.finish();
+        int[] curveStats = countTransitions(curveDoc, 30, 60, 210, 210);
+        check(curveStats[2] > 1000 && curveStats[3] > 500, "Curved and reversed bristle stroke keeps ink and gaps");
+
+        // 5. Stationary tap leaves a mark on finish() and off-canvas coordinates clamp cleanly.
+        ToneDocument tapDoc = new ToneDocument(80, 80);
+        tapDoc.begin();
+        BristleStrands tap = new BristleStrands(round, tapDoc.width, tapDoc.height, false, 77);
+        BristleStrands.MaskSink tSink = (mask, stride, left, top, w, h, p, d, r) -> tapDoc.paintMask(mask, stride, left, top, w, h, 0);
+        tap.sample(40f, 40f, 18f, 0f, 0.6f, tSink);
+        tap.finish(tSink);
+        tapDoc.finish();
+        int tapInk = 0;
+        for (int y = 0; y < 80; y++) for (int x = 0; x < 80; x++) if (tapDoc.compositeTone(x, y) < 255) tapInk++;
+        check(tapInk > 10, "Stationary bristle tap stamps ink on finish");
+
+        // 6. Smooth mode produces anti-aliased edge coverage and handles out-of-bounds clamping.
+        ToneDocument aaDoc = new ToneDocument(120, 120);
+        aaDoc.begin();
+        BristleStrands aa = new BristleStrands(round, aaDoc.width, aaDoc.height, true, 99);
+        BristleStrands.MaskSink aaSink = (mask, stride, left, top, w, h, p, d, r) -> aaDoc.paintMask(mask, stride, left, top, w, h, 0);
+        aa.sample(-10f, 60f, 20f, 0f, 0.7f, aaSink);
+        aa.sample(130f, 60f, 20f, 0f, 0.7f, aaSink);
+        aa.finish(aaSink);
+        aaDoc.finish();
+        int partial = 0;
+        for (int y = 0; y < 120; y++) for (int x = 0; x < 120; x++) {
+            int tone = aaDoc.compositeTone(x, y);
+            if (tone > 0 && tone < 255) partial++;
+        }
+        check(partial > 50, "Smooth flowing bristles emit anti-aliased intermediate edge tones");
+
+        // 7. Flat bristle brush respects nib/tilt angle width projection (broad across edge, thin along edge).
+        ToolSettings flat = ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT)
+                .size(64).minimum(12).headThickness(14).bristles(55).tilt(false).angle(0);
+        ToneDocument flatBroad = new ToneDocument(200, 200), flatThin = new ToneDocument(200, 200);
+        flatBroad.begin();
+        BristleStrands fb = new BristleStrands(flat, flatBroad.width, flatBroad.height, false, 303);
+        BristleStrands.MaskSink fbSink = (mask, stride, left, top, w, h, p, d, r) -> flatBroad.paintMask(mask, stride, left, top, w, h, 0);
+        for (int i = 0; i <= 16; i++) fb.sample(100f, 20 + i * 10f, 32f, 0f, 0.8f, fbSink);
+        fb.finish(fbSink);
+        flatBroad.finish();
+        flatThin.begin();
+        BristleStrands ft = new BristleStrands(flat, flatThin.width, flatThin.height, false, 303);
+        BristleStrands.MaskSink ftSink = (mask, stride, left, top, w, h, p, d, r) -> flatThin.paintMask(mask, stride, left, top, w, h, 0);
+        for (int i = 0; i <= 16; i++) ft.sample(20 + i * 10f, 100f, 32f, 0f, 0.8f, ftSink);
+        ft.finish(ftSink);
+        flatThin.finish();
+        int broadInk = countTransitions(flatBroad, 50, 40, 150, 160)[2];
+        int thinInk = countTransitions(flatThin, 40, 50, 160, 150)[2];
+        check(broadInk > thinInk * 2.5, "Flat bristle head draws broad strokes across its edge and thin strokes along it");
     }
-    private static void tiltDirection() {
-        for(int angle:new int[]{0,90}) {
-            int[] mask=new int[192*192];Arrays.fill(mask,0xff000000);
-            BristleTexture.apply(mask,192,0,0,192,192,48,angle,.8f,321);
-            int horizontal=0,vertical=0;
-            for(int y=1;y<191;y++)for(int x=1;x<191;x++) {
-                if(mask[y*192+x]!=mask[y*192+x+1])horizontal++;
-                if(mask[y*192+x]!=mask[(y+1)*192+x])vertical++;
+
+    private static void drawLine(ToneDocument doc, ToolSettings settings, int seed, boolean smooth) {
+        doc.begin();
+        BristleStrands strands = new BristleStrands(settings, doc.width, doc.height, smooth, seed);
+        BristleStrands.MaskSink sink = (mask, stride, left, top, w, h, p, d, r) -> doc.paintMask(mask, stride, left, top, w, h, 0);
+        for (int i = 0; i <= 16; i++) strands.sample(20 + i * 10f, 60f, 26f, 0f, 0.8f, sink);
+        strands.finish(sink);
+        doc.finish();
+    }
+
+    /** Returns {horizontalTransitions, verticalTransitions, inkPixels, gapPixels}. */
+    private static int[] countTransitions(ToneDocument doc, int x0, int y0, int x1, int y1) {
+        int hTrans = 0, vTrans = 0, ink = 0, gaps = 0;
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                boolean dark = doc.compositeTone(x, y) < 128;
+                if (dark) ink++; else gaps++;
+                if (x + 1 < x1 && dark != (doc.compositeTone(x + 1, y) < 128)) hTrans++;
+                if (y + 1 < y1 && dark != (doc.compositeTone(x, y + 1) < 128)) vTrans++;
             }
-            check(angle==0?horizontal>vertical*1.5:vertical>horizontal*1.5,"Bristle streaks rotate with the tilt-controlled head");
         }
+        return new int[]{hTrans, vTrans, ink, gaps};
     }
+
     private static void settings() throws Exception {
         ToolLibrary library=new ToolLibrary();library.select(ToolSettings.Tool.WATERCOLOR);library.selectHead(ToolSettings.Head.FILBERT);
         library.edit(library.current().bristles(78).tilt(true).angle(23));ToolSettings original=library.current();

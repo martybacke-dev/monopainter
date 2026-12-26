@@ -6,6 +6,10 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Flowing brush bristles**: Brushes with **Bristles** enabled now lay down
+  organic, randomized bristle streaks that follow the direction of your stroke
+  around curves and turns—with natural dry-brush breakup along the stroke—
+  instead of revealing a fixed vertical pattern on the page.
 - **Export Drawing (PDF, ZIP of PNGs, and PNG)**: Renamed **Export PNG…** to
   **Export Drawing…** and redesigned the export dialog with clear sections for
   pages, format, file name (with automatic extension preview), appearance, and

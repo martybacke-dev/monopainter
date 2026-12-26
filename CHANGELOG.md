@@ -15,7 +15,9 @@ with each change; when cutting a release, turn that section into
   on the canvas as you draw. Each brush's settings panel has matching **Off /
   Hover only / While drawing** override buttons and an **Ignore System Default**
   checkbox to keep the cursor off for that brush even when the global setting
-  is enabled.
+  is enabled. Also added a **Cursor outline** thickness slider (1–6 px, default
+  1 px) in **Settings** with a live light/dark preview and a **Reset** button
+  so you can make the cursor bolder and darker on e-ink.
 
 - **Flowing brush bristles**: Brushes with **Bristles** enabled now lay down
   organic, randomized bristle streaks that follow the direction of your stroke

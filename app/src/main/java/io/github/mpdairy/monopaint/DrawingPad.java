@@ -799,7 +799,7 @@ final class DrawingPad extends View {
         float scale = viewportBitmap == null ? 1f : pageScale();
         brushCursor.erase(presented(), this::queueView);
         brushCursor.showHover(presented(), pt[0], pt[1], scale, presentedAngle(hoverPendingAngle),
-                hoverPendingSettings, this::queueView);
+                hoverPendingSettings, app.prefs.brushCursorThickness(), this::queueView);
         lastCursorX = hoverPendingX;
         lastCursorY = hoverPendingY;
         lastCursorDrawMs = SystemClock.uptimeMillis();
@@ -831,7 +831,7 @@ final class DrawingPad extends View {
         float scale = viewportBitmap == null ? 1f : pageScale();
         brushCursor.erase(presented(), this::queueView);
         brushCursor.showLive(presented(), pt[0], pt[1], scale, diameter, presentedAngle(angle),
-                cursorStrokeSettings, this::queueView);
+                cursorStrokeSettings, app.prefs.brushCursorThickness(), this::queueView);
         lastCursorDrawMs = now;
     }
     private void decodeTilt(MotionEvent event, int pointerIndex, int history, float[] out) {

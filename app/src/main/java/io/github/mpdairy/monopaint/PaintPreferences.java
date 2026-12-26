@@ -57,6 +57,13 @@ final class PaintPreferences {
     void setBrushCursorMode(ToolSettings.CursorMode mode) {
         store.edit().putString("brush_cursor_mode", (mode == null ? ToolSettings.CursorMode.OFF : mode).name()).apply();
     }
+    /** Brush cursor outline stroke thickness in pixels (1-6, default 1). */
+    int brushCursorThickness() {
+        return BrushCursor.clampThickness(store.getInt("brush_cursor_thickness", BrushCursor.DEFAULT_THICKNESS));
+    }
+    void setBrushCursorThickness(int px) {
+        store.edit().putInt("brush_cursor_thickness", BrushCursor.clampThickness(px)).apply();
+    }
     /** Default paper texture for new blank drawings; None by default. */
     PaperTexture.Config defaultPaperTexture() {
         String name = store.getString("paper_texture", PaperTexture.Type.NONE.name());

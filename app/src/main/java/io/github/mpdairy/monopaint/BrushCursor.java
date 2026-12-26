@@ -14,10 +14,9 @@ import java.util.function.Consumer;
  * Saves the rectangular patch beneath so {@link #erase} restores the exact artwork pixels.
  */
 final class BrushCursor {
-    private static final float OUTER_WHITE_WIDTH = 3f;
-    private static final float INNER_BLACK_WIDTH = 1f;
-    private static final float PADDING = 4f;
-    private static final DashPathEffect OUTER_DASH = new DashPathEffect(new float[]{6f, 4f}, 0f);
+    static final int MIN_THICKNESS = 1;
+    static final int MAX_THICKNESS = 6;
+    static final int DEFAULT_THICKNESS = 1;
 
     private final Paint paint = new Paint();
     private final Rect savedRect = new Rect();
@@ -27,6 +26,16 @@ final class BrushCursor {
         paint.setAntiAlias(false);
         paint.setStrokeCap(Paint.Cap.BUTT);
         paint.setStrokeJoin(Paint.Join.MITER);
+    }
+
+    static int clampThickness(int px) {
+        return Math.max(MIN_THICKNESS, Math.min(MAX_THICKNESS, px));
+    }
+
+    private static DashPathEffect dashEffect(float blackWidth) {
+        float on = 6f + (blackWidth - 1f) * 2f;
+        float off = 4f + (blackWidth - 1f) * 1.5f;
+        return new DashPathEffect(new float[]{on, off}, 0f);
     }
 
     boolean isVisible() {
@@ -62,42 +71,99 @@ final class BrushCursor {
      * brushes, shows a single solid outline.
      */
     void showHover(Bitmap target, float cx, float cy, float scale, float angle,
-                   ToolSettings settings, Consumer<Rect> changed) {
+                   ToolSettings settings, int thicknessPx, Consumer<Rect> changed) {
         if (target == null || target.isRecycled() || settings == null || !settings.supportsCursor()) return;
         if (!Float.isFinite(cx) || !Float.isFinite(cy) || !Float.isFinite(scale) || scale <= 0f) return;
 
+        float blackWidth = clampThickness(thicknessPx);
+        float padding = blackWidth + 4f;
         float maxR = Math.max(0.5f, settings.maximum * 0.5f * scale);
         float minR = Math.max(0.5f, settings.minimum * 0.5f * scale);
         float outerExtent = extent(settings, maxR, scale);
-        if (!savePatch(target, cx, cy, outerExtent + PADDING)) return;
+        if (!savePatch(target, cx, cy, outerExtent + padding)) return;
 
         Canvas canvas = new Canvas(target);
         if (maxR - minR >= 3f) {
-            drawProfile(canvas, cx, cy, maxR, scale, angle, settings, true);
+            drawProfile(canvas, cx, cy, maxR, scale, angle, settings, true, blackWidth);
             if (minR < 2f) {
-                drawCenterDot(canvas, cx, cy);
+                drawCenterDot(canvas, cx, cy, blackWidth);
             } else {
-                drawProfile(canvas, cx, cy, minR, scale, angle, settings, false);
+                drawProfile(canvas, cx, cy, minR, scale, angle, settings, false, blackWidth);
             }
         } else {
-            drawProfile(canvas, cx, cy, Math.max(1.5f, maxR), scale, angle, settings, false);
+            drawProfile(canvas, cx, cy, Math.max(1.5f, maxR), scale, angle, settings, false, blackWidth);
         }
         if (changed != null) changed.accept(new Rect(savedRect));
     }
 
     /** Live drawing cursor: shows the current pressure/tilt profile as a single solid outline. */
     void showLive(Bitmap target, float cx, float cy, float scale, float liveDiameterPage,
-                  float angle, ToolSettings settings, Consumer<Rect> changed) {
+                  float angle, ToolSettings settings, int thicknessPx, Consumer<Rect> changed) {
         if (target == null || target.isRecycled() || settings == null || !settings.supportsCursor()) return;
         if (!Float.isFinite(cx) || !Float.isFinite(cy) || !Float.isFinite(scale) || scale <= 0f) return;
 
+        float blackWidth = clampThickness(thicknessPx);
+        float padding = blackWidth + 4f;
         float r = Math.max(1.5f, liveDiameterPage * 0.5f * scale);
         float outerExtent = extent(settings, r, scale);
-        if (!savePatch(target, cx, cy, outerExtent + PADDING)) return;
+        if (!savePatch(target, cx, cy, outerExtent + padding)) return;
 
         Canvas canvas = new Canvas(target);
-        drawProfile(canvas, cx, cy, r, scale, angle, settings, false);
+        drawProfile(canvas, cx, cy, r, scale, angle, settings, false, blackWidth);
         if (changed != null) changed.accept(new Rect(savedRect));
+    }
+
+    /**
+     * Renders a live Settings preview showing the concentric dashed max + solid min outline
+     * straddling a half-white / half-black background at the chosen pixel thickness.
+     */
+    static void drawPreview(Canvas canvas, int width, int height, int thicknessPx) {
+        if (width <= 0 || height <= 0) return;
+        float blackWidth = clampThickness(thicknessPx);
+        float whiteWidth = blackWidth + 2f;
+        int mid = width / 2;
+
+        Paint p = new Paint();
+        p.setAntiAlias(false);
+        p.setStrokeCap(Paint.Cap.BUTT);
+        p.setStrokeJoin(Paint.Join.MITER);
+
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.WHITE);
+        canvas.drawRect(0, 0, mid, height, p);
+        p.setColor(Color.BLACK);
+        canvas.drawRect(mid, 0, width, height, p);
+
+        float cx = mid;
+        float cy = height * 0.5f;
+        float maxR = Math.max(8f, Math.min(width, height) * 0.38f - blackWidth);
+        float minR = Math.max(4f, maxR * 0.45f);
+
+        p.setStyle(Paint.Style.STROKE);
+        DashPathEffect dash = dashEffect(blackWidth);
+
+        // Outer dashed ring (max size)
+        p.setPathEffect(dash);
+        p.setColor(Color.WHITE);
+        p.setStrokeWidth(whiteWidth);
+        canvas.drawCircle(cx, cy, maxR, p);
+        p.setColor(Color.BLACK);
+        p.setStrokeWidth(blackWidth);
+        canvas.drawCircle(cx, cy, maxR, p);
+
+        // Inner solid ring (min size)
+        p.setPathEffect(null);
+        p.setColor(Color.WHITE);
+        p.setStrokeWidth(whiteWidth);
+        canvas.drawCircle(cx, cy, minR, p);
+        p.setColor(Color.BLACK);
+        p.setStrokeWidth(blackWidth);
+        canvas.drawCircle(cx, cy, minR, p);
+
+        // Crisp 1-px frame
+        p.setColor(0xff888888);
+        p.setStrokeWidth(1f);
+        canvas.drawRect(0.5f, 0.5f, width - 0.5f, height - 0.5f, p);
     }
 
     private float extent(ToolSettings settings, float radiusPx, float scale) {
@@ -125,27 +191,30 @@ final class BrushCursor {
         return true;
     }
 
-    private void drawCenterDot(Canvas canvas, float cx, float cy) {
+    private void drawCenterDot(Canvas canvas, float cx, float cy, float blackWidth) {
+        float blackHalf = Math.max(0.5f, blackWidth * 0.5f);
+        float whiteHalf = blackHalf + 1f;
         paint.setPathEffect(null);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Color.WHITE);
-        canvas.drawRect(cx - 1.5f, cy - 1.5f, cx + 1.5f, cy + 1.5f, paint);
+        canvas.drawRect(cx - whiteHalf, cy - whiteHalf, cx + whiteHalf, cy + whiteHalf, paint);
         paint.setColor(Color.BLACK);
-        canvas.drawRect(cx - 0.5f, cy - 0.5f, cx + 0.5f, cy + 0.5f, paint);
+        canvas.drawRect(cx - blackHalf, cy - blackHalf, cx + blackHalf, cy + blackHalf, paint);
     }
 
     private void drawProfile(Canvas canvas, float cx, float cy, float radiusPx, float scale,
-                             float angle, ToolSettings settings, boolean dashed) {
+                             float angle, ToolSettings settings, boolean dashed, float blackWidth) {
+        float whiteWidth = blackWidth + 2f;
         paint.setStyle(Paint.Style.STROKE);
-        paint.setPathEffect(dashed ? OUTER_DASH : null);
+        paint.setPathEffect(dashed ? dashEffect(blackWidth) : null);
 
         // White backing first so the outline stays visible over solid black ink.
         paint.setColor(Color.WHITE);
-        paint.setStrokeWidth(OUTER_WHITE_WIDTH);
+        paint.setStrokeWidth(whiteWidth);
         drawShape(canvas, cx, cy, radiusPx, scale, angle, settings);
 
         paint.setColor(Color.BLACK);
-        paint.setStrokeWidth(INNER_BLACK_WIDTH);
+        paint.setStrokeWidth(blackWidth);
         drawShape(canvas, cx, cy, radiusPx, scale, angle, settings);
         paint.setPathEffect(null);
     }

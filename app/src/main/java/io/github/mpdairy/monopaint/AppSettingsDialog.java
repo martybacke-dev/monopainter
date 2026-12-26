@@ -106,6 +106,59 @@ final class AppSettingsDialog {
         content.addView(cursor);
         content.addView(SettingsForm.hintText(app,
                 "Hover shows min and max size; while drawing tracks live pressure and tilt. Per-brush settings can override this."));
+        int cursorThickness = prefs.brushCursorThickness();
+        TextView cursorThicknessLabel = new TextView(app);
+        cursorThicknessLabel.setText("Cursor outline\n" + cursorThickness + " px");
+        SeekBar cursorThicknessBar = new SeekBar(app);
+        cursorThicknessBar.setContentDescription("Brush cursor outline thickness");
+        cursorThicknessBar.setMax(BrushCursor.MAX_THICKNESS - BrushCursor.MIN_THICKNESS);
+        cursorThicknessBar.setProgress(cursorThickness - BrushCursor.MIN_THICKNESS);
+        SettingsForm.sliderRow(content, cursorThicknessLabel, cursorThicknessBar, prefs.largeSettingsText());
+        View cursorThicknessRow = content.getChildAt(content.getChildCount() - 1);
+        Tooltips.set(cursorThicknessRow, "settings.brush_cursor_thickness");
+        Tooltips.set(cursorThicknessBar, "settings.brush_cursor_thickness");
+
+        LinearLayout cursorPreviewRow = new LinearLayout(app);
+        cursorPreviewRow.setOrientation(LinearLayout.HORIZONTAL);
+        cursorPreviewRow.setGravity(Gravity.CENTER_VERTICAL);
+        cursorPreviewRow.setPadding(0, dp(4), 0, dp(8));
+        View cursorPreview = new View(app) {
+            @Override protected void onDraw(android.graphics.Canvas canvas) {
+                BrushCursor.drawPreview(canvas, getWidth(), getHeight(), prefs.brushCursorThickness());
+            }
+        };
+        cursorPreview.setContentDescription("Brush cursor outline preview");
+        Tooltips.set(cursorPreview, "settings.brush_cursor_thickness");
+        LinearLayout.LayoutParams previewParams = new LinearLayout.LayoutParams(0, dp(64), 1);
+        previewParams.setMargins(0, 0, dp(12), 0);
+        cursorPreviewRow.addView(cursorPreview, previewParams);
+
+        Button resetCursorThickness = new Button(app);
+        resetCursorThickness.setText("Reset");
+        resetCursorThickness.setAllCaps(false);
+        resetCursorThickness.setTextColor(Color.BLACK);
+        resetCursorThickness.setBackground(Ui.outline(1, Color.BLACK, dp(4)));
+        resetCursorThickness.setStateListAnimator(null);
+        resetCursorThickness.setContentDescription("Reset cursor outline thickness");
+        Tooltips.set(resetCursorThickness, "settings.brush_cursor_thickness_reset");
+        Ui.setDimmed(resetCursorThickness, cursorThickness != BrushCursor.DEFAULT_THICKNESS, 0.35f);
+        cursorPreviewRow.addView(resetCursorThickness, new LinearLayout.LayoutParams(dp(84), dp(44)));
+        content.addView(cursorPreviewRow);
+
+        Ui.onProgress(cursorThicknessBar, progress -> {
+            int px = BrushCursor.MIN_THICKNESS + progress;
+            prefs.setBrushCursorThickness(px);
+            cursorThicknessLabel.setText("Cursor outline\n" + px + " px");
+            cursorPreview.invalidate();
+            Ui.setDimmed(resetCursorThickness, px != BrushCursor.DEFAULT_THICKNESS, 0.35f);
+        });
+        resetCursorThickness.setOnClickListener(v -> {
+            prefs.setBrushCursorThickness(BrushCursor.DEFAULT_THICKNESS);
+            cursorThicknessBar.setProgress(BrushCursor.DEFAULT_THICKNESS - BrushCursor.MIN_THICKNESS);
+            cursorThicknessLabel.setText("Cursor outline\n" + BrushCursor.DEFAULT_THICKNESS + " px");
+            cursorPreview.invalidate();
+            Ui.setDimmed(resetCursorThickness, false, 0.35f);
+        });
         if (Device.supernote()) screenDrawing();
         CheckBox simulate = new CheckBox(app);
         if (app.canSimulate()) {

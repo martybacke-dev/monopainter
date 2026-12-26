@@ -55,6 +55,7 @@ public final class TooltipCatalogChecks {
         "settings.text_medium", "settings.text_large", "settings.tooltip_duration",
         "settings.wet_gravity", "settings.smooth_edges",
         "settings.brush_cursor_off", "settings.brush_cursor_hover", "settings.brush_cursor_drawing",
+        "settings.brush_cursor_thickness", "settings.brush_cursor_thickness_reset",
         "settings.drawing_fast", "settings.drawing_android", "settings.simulate",
         "settings.toolbar_visible", "settings.toolbar_move_up", "settings.toolbar_move_down",
         // Paper Texture Dialog

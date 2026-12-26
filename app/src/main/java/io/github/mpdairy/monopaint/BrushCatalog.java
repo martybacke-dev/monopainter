@@ -463,7 +463,9 @@ final class BrushCatalog {
         }
 
         boolean isModified() {
-            return noteProfile != null ? noteProfile.isModified() : !settings.equals(defaultSettings);
+            return noteProfile != null
+                    ? noteProfile.isModified() || settings.cursorMode != ToolSettings.CursorMode.OFF || settings.ignoreSystemCursor
+                    : !settings.equals(defaultSettings);
         }
 
         String summary() {

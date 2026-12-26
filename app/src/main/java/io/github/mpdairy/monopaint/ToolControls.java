@@ -33,6 +33,28 @@ final class ToolControls {
             case SHAPES: shapes(form, current); break;
             default: throw new IllegalArgumentException("No controls for " + current.tool);
         }
+        if (current.supportsCursor()) cursorControls(form);
+    }
+
+    private static void cursorControls(SettingsForm form) {
+        android.widget.TextView label = new android.widget.TextView(form.context);
+        label.setText("Brush cursor");
+        label.setTextColor(android.graphics.Color.BLACK);
+        label.setPadding(0, Ui.dp(form.context, 8), 0, 0);
+        form.content.addView(label);
+        android.widget.RadioGroup group = form.radio(
+                m -> m.label,
+                m -> "Brush cursor: " + m.label,
+                s -> s.cursorMode,
+                ToolSettings::cursorMode,
+                ToolSettings.CursorMode.OFF,
+                ToolSettings.CursorMode.HOVER,
+                ToolSettings.CursorMode.DRAWING);
+        for (int i = 0; i < group.getChildCount(); i++) {
+            Tooltips.set(group.getChildAt(i), "tool_setting.brush_cursor");
+        }
+        Tooltips.set(form.check("Ignore System Default", s -> s.ignoreSystemCursor, ToolSettings::ignoreSystemCursor),
+                "tool_setting.ignore_system_cursor");
     }
 
     private static void brush(SettingsForm form, ToolSettings current, float textSize, boolean monoline) {

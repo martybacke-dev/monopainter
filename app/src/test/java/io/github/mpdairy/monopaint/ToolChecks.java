@@ -5,8 +5,40 @@ import java.util.Arrays;
 
 public final class ToolChecks {
     public static void main(String[] args) throws Exception {
-        gradientSettings(); presets(); favoriteIsolation(); favoriteNumbers(); flatHeight(); wideFlat(); customEdits(); presetDragOrder(); legacyPresets(); pressureResponse(); brushHeads(); tiltDirection(); sizeRanges(); fills(); tolerantFills(); softErase(); soften(); directionalBlend(); stumpStrength(); pencil(); brushPenMigration(); beforeLasso();
-        System.out.println("PASS: preset CRUD/order/recall/persistence, brush pen and lasso migration, bounded four-connected fill/cancel, soft eraser falloff, unbiased soften/edges, logical pencil texture/cap");
+        gradientSettings(); presets(); favoriteIsolation(); favoriteNumbers(); flatHeight(); wideFlat(); customEdits(); presetDragOrder(); legacyPresets(); pressureResponse(); brushHeads(); tiltDirection(); sizeRanges(); fills(); tolerantFills(); softErase(); soften(); directionalBlend(); stumpStrength(); pencil(); brushPenMigration(); beforeLasso(); brushCursorSettings();
+        System.out.println("PASS: preset CRUD/order/recall/persistence, brush pen and lasso migration, bounded four-connected fill/cancel, soft eraser falloff, unbiased soften/edges, logical pencil texture/cap, brush cursor settings");
+    }
+    private static void brushCursorSettings() throws Exception {
+        ToolSettings brush = ToolSettings.defaults(ToolSettings.Tool.BRUSH);
+        check(brush.cursorMode == ToolSettings.CursorMode.OFF && !brush.ignoreSystemCursor, "Brush cursor defaults to OFF without ignoring system default");
+        check(brush.supportsCursor() && ToolSettings.defaults(ToolSettings.Tool.ERASER).supportsCursor()
+                && ToolSettings.defaults(ToolSettings.Tool.PENCIL).supportsCursor()
+                && ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).supportsCursor()
+                && ToolSettings.defaults(ToolSettings.Tool.SOFTEN).supportsCursor()
+                && ToolSettings.defaults(ToolSettings.Tool.BRUSH_PEN).supportsCursor(), "Drawing tools support brush cursor");
+        check(!ToolSettings.defaults(ToolSettings.Tool.FILL).supportsCursor()
+                && !ToolSettings.defaults(ToolSettings.Tool.SHAPES).supportsCursor()
+                && !ToolSettings.defaults(ToolSettings.Tool.LASSO).supportsCursor(), "Fill, Shapes, and Lasso do not use brush cursor");
+
+        check(brush.effectiveCursorMode(ToolSettings.CursorMode.OFF) == ToolSettings.CursorMode.OFF, "OFF + sys OFF -> OFF");
+        check(brush.effectiveCursorMode(ToolSettings.CursorMode.HOVER) == ToolSettings.CursorMode.HOVER, "OFF + sys HOVER -> HOVER");
+        check(brush.effectiveCursorMode(ToolSettings.CursorMode.DRAWING) == ToolSettings.CursorMode.DRAWING, "OFF + sys DRAWING -> DRAWING");
+        ToolSettings ignored = brush.ignoreSystemCursor(true);
+        check(ignored.effectiveCursorMode(ToolSettings.CursorMode.HOVER) == ToolSettings.CursorMode.OFF, "OFF + ignore + sys HOVER -> OFF");
+        check(ignored.effectiveCursorMode(ToolSettings.CursorMode.DRAWING) == ToolSettings.CursorMode.OFF, "OFF + ignore + sys DRAWING -> OFF");
+        ToolSettings hover = brush.cursorMode(ToolSettings.CursorMode.HOVER);
+        check(hover.effectiveCursorMode(ToolSettings.CursorMode.OFF) == ToolSettings.CursorMode.HOVER, "HOVER + sys OFF -> HOVER");
+        check(hover.effectiveCursorMode(ToolSettings.CursorMode.DRAWING) == ToolSettings.CursorMode.HOVER, "HOVER + sys DRAWING -> HOVER");
+        ToolSettings drawing = brush.cursor(ToolSettings.CursorMode.DRAWING, true);
+        check(drawing.effectiveCursorMode(ToolSettings.CursorMode.OFF) == ToolSettings.CursorMode.DRAWING, "DRAWING override wins over ignore and sys OFF");
+        check(!brush.equals(hover) && !brush.equals(ignored), "Cursor settings participate in equality");
+
+        ToolLibrary lib = new ToolLibrary();
+        lib.select(ToolSettings.Tool.BRUSH);
+        lib.edit(lib.current().cursor(ToolSettings.CursorMode.HOVER, true));
+        ToolLibrary restored = ToolLibrary.decode(lib.encode());
+        check(restored.current().cursorMode == ToolSettings.CursorMode.HOVER && restored.current().ignoreSystemCursor,
+                "Brush cursor mode and ignoreSystemCursor survive ToolLibrary round-trip");
     }
     private static void brushPenMigration() throws Exception {
         // Ten tools before the brush pen, eleven before the wet brush pen.
@@ -29,9 +61,9 @@ public final class ToolChecks {
         java.io.DataInputStream in=new java.io.DataInputStream(new java.io.ByteArrayInputStream(library.encode()));
         java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();java.io.DataOutputStream out=new java.io.DataOutputStream(bytes);
         in.readInt();out.writeInt(0x54535049);byte[] record=new byte[75];
-        for(int i=0;i<26;i++){in.readFully(record);in.skipBytes(13);if(i!=12)out.write(record);}
+        for(int i=0;i<26;i++){in.readFully(record);in.skipBytes(15);if(i!=12)out.write(record);}
         out.writeUTF(in.readUTF());int count=in.readInt();out.writeInt(count);
-        for(int i=0;i<count;i++){out.writeUTF(in.readUTF());out.writeUTF(in.readUTF());in.readFully(record);in.skipBytes(13);out.write(record);}
+        for(int i=0;i<count;i++){out.writeUTF(in.readUTF());out.writeUTF(in.readUTF());in.readFully(record);in.skipBytes(15);out.write(record);}
         check(in.read()==-1,"Pre-lasso fixture consumes every byte");
         ToolLibrary restored=ToolLibrary.decode(bytes.toByteArray());
         check(restored.current().equals(library.current()) && restored.activeId().equals(library.activeId()),"Pre-lasso format keeps the selected favorite");
@@ -43,7 +75,7 @@ public final class ToolChecks {
         ToolLibrary library=new ToolLibrary();library.select(ToolSettings.Tool.BRUSH);library.edit(library.current().oilPaint(true).paintLoad(30));library.add("Oil");
         java.io.DataInputStream in=new java.io.DataInputStream(new java.io.ByteArrayInputStream(library.encode()));
         java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();java.io.DataOutputStream out=new java.io.DataOutputStream(bytes);
-        in.readInt();out.writeInt(version);byte[] record=new byte[kept];int skipped=88-kept;
+        in.readInt();out.writeInt(version);byte[] record=new byte[kept];int skipped=90-kept;
         for(int i=0;i<26;i++){in.readFully(record);in.skipBytes(skipped);if(i!=12)out.write(record);}
         out.writeUTF(in.readUTF());int count=in.readInt();out.writeInt(count);
         for(int i=0;i<count;i++){out.writeUTF(in.readUTF());out.writeUTF(in.readUTF());in.readFully(record);in.skipBytes(skipped);out.write(record);}
@@ -57,9 +89,9 @@ public final class ToolChecks {
         java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();java.io.DataOutputStream out=new java.io.DataOutputStream(bytes);
         // Those formats predate the carry and oil paint fields that end each record.
         in.readInt();out.writeInt(version);byte[] record=new byte[54];
-        for(int i=0;i<26;i++){in.readFully(record);in.skipBytes(34);if(i<tools || i>=13)out.write(record);}
+        for(int i=0;i<26;i++){in.readFully(record);in.skipBytes(36);if(i<tools || i>=13)out.write(record);}
         out.writeUTF(in.readUTF());int count=in.readInt();out.writeInt(count);
-        for(int i=0;i<count;i++){out.writeUTF(in.readUTF());out.writeUTF(in.readUTF());in.readFully(record);in.skipBytes(34);out.write(record);}
+        for(int i=0;i<count;i++){out.writeUTF(in.readUTF());out.writeUTF(in.readUTF());in.readFully(record);in.skipBytes(36);out.write(record);}
         check(in.read()==-1,"Previous format fixture consumes every byte");
         ToolLibrary restored=ToolLibrary.decode(bytes.toByteArray());
         check(restored.current().equals(library.current()) && restored.activeId().equals(library.activeId()),"Previous format retains the selected favorite");
@@ -114,10 +146,10 @@ public final class ToolChecks {
         java.io.DataInputStream in=new java.io.DataInputStream(new java.io.ByteArrayInputStream(library.encode()));
         java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();java.io.DataOutputStream out=new java.io.DataOutputStream(bytes);
         in.readInt();out.writeInt(0x5453503d);byte[] record=new byte[47];
-        for(int i=0;i<26;i++){in.readFully(record);if(i<8 || i>12)out.write(record);in.readUnsignedByte();in.skipBytes(40);}
+        for(int i=0;i<26;i++){in.readFully(record);if(i<8 || i>12)out.write(record);in.readUnsignedByte();in.skipBytes(42);}
         out.writeUTF(in.readUTF());int count=in.readInt();out.writeInt(count);
         for(int i=0;i<count;i++) {
-            out.writeUTF(in.readUTF());out.writeUTF(in.readUTF());in.readFully(record);out.write(record);in.readUnsignedByte();in.skipBytes(40);
+            out.writeUTF(in.readUTF());out.writeUTF(in.readUTF());in.readFully(record);out.write(record);in.readUnsignedByte();in.skipBytes(42);
         }
         check(in.read()==-1,"Legacy fixture consumes every record");return bytes.toByteArray();
     }

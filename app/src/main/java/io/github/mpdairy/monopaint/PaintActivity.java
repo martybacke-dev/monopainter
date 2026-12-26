@@ -806,6 +806,11 @@ public final class PaintActivity extends Activity implements ControlHost {
         try { return super.dispatchTouchEvent(event); }
         finally { physicalPenEvent = previous; }
     }
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        MotionEvent previous = physicalPenEvent; physicalPenEvent = event;
+        try { return super.dispatchGenericMotionEvent(event); }
+        finally { physicalPenEvent = previous; }
+    }
 
     // Panels
 

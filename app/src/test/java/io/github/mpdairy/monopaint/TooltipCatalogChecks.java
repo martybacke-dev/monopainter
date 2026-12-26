@@ -39,6 +39,7 @@ public final class TooltipCatalogChecks {
         "tool_setting.tolerance", "tool_setting.shape_outline", "tool_setting.shape_filled",
         "tool_setting.outline_width", "tool_setting.add_to_toolbar",
         "tool_setting.delete_preset", "tool_setting.close",
+        "tool_setting.brush_cursor", "tool_setting.ignore_system_cursor",
         "toolbar.brush_slot", "brush_slot.add", "brush_slot.browse", "brush_slot.remove",
         "brush_dialog.favorite", "brush_dialog.delete",
         "tool_setting.brush_favorite", "tool_setting.copy_brush", "tool_setting.reset_brush",
@@ -53,6 +54,7 @@ public final class TooltipCatalogChecks {
         "settings.hand_right", "settings.hand_left", "settings.rotate",
         "settings.text_medium", "settings.text_large", "settings.tooltip_duration",
         "settings.wet_gravity", "settings.smooth_edges",
+        "settings.brush_cursor_off", "settings.brush_cursor_hover", "settings.brush_cursor_drawing",
         "settings.drawing_fast", "settings.drawing_android", "settings.simulate",
         "settings.toolbar_visible", "settings.toolbar_move_up", "settings.toolbar_move_down",
         // Paper Texture Dialog

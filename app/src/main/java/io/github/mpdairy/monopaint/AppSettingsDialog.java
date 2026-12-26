@@ -80,6 +80,32 @@ final class AppSettingsDialog {
         autoMedium.setOnCheckedChangeListener((button, checked) -> prefs.setAutoSwitchBrushMedium(checked));
         Tooltips.set(autoMedium, "settings.auto_brush_medium");
         content.addView(autoMedium);
+        label("Brush cursor");
+        RadioGroup cursor = new RadioGroup(app);
+        cursor.setOrientation(LinearLayout.HORIZONTAL);
+        ToolSettings.CursorMode currentCursor = prefs.brushCursorMode();
+        for (ToolSettings.CursorMode mode : ToolSettings.CursorMode.values()) {
+            android.widget.RadioButton choice = new android.widget.RadioButton(app);
+            choice.setId(View.generateViewId());
+            choice.setText(mode.label);
+            choice.setTextColor(Color.BLACK);
+            choice.setTag(mode);
+            choice.setContentDescription("Brush cursor " + mode.label.toLowerCase(java.util.Locale.ROOT));
+            Tooltips.set(choice, mode == ToolSettings.CursorMode.OFF ? "settings.brush_cursor_off"
+                    : mode == ToolSettings.CursorMode.HOVER ? "settings.brush_cursor_hover"
+                    : "settings.brush_cursor_drawing");
+            cursor.addView(choice, new LinearLayout.LayoutParams(0, dp(56), 1));
+            choice.setChecked(mode == currentCursor);
+        }
+        cursor.setOnCheckedChangeListener((g, id) -> {
+            View choice = g.findViewById(id);
+            if (choice != null && choice.getTag() instanceof ToolSettings.CursorMode) {
+                prefs.setBrushCursorMode((ToolSettings.CursorMode) choice.getTag());
+            }
+        });
+        content.addView(cursor);
+        content.addView(SettingsForm.hintText(app,
+                "Hover shows min and max size; while drawing tracks live pressure and tilt. Per-brush settings can override this."));
         if (Device.supernote()) screenDrawing();
         CheckBox simulate = new CheckBox(app);
         if (app.canSimulate()) {

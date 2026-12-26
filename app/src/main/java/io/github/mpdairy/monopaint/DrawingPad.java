@@ -132,6 +132,19 @@ final class DrawingPad extends View {
     private int previewFrameCount;
     private final Runnable previewFrame = this::drawPreviewFrame;
 
+    // Brush size/shape cursor (hover min/max and live drawing)
+    private final BrushCursor brushCursor = new BrushCursor();
+    private boolean hoverPreviewActive, cursorStrokeActive;
+    private ToolSettings cursorStrokeSettings;
+    private float lastCursorAngle, lastCursorX = Float.NaN, lastCursorY = Float.NaN;
+    private float cursorPageX, cursorPageY, cursorPressure, cursorTiltX, cursorTiltY;
+    private long lastCursorDrawMs;
+    private float hoverPendingX, hoverPendingY, hoverPendingAngle;
+    private ToolSettings hoverPendingSettings;
+    private boolean hoverScheduled;
+    private final Runnable hoverFlush = this::flushPendingHover;
+    private final float[] tiltOut = new float[2];
+
     // Fills, gradients and the eyedropper
     FloodFill fill;
     private FloodFill gradientFill;
@@ -231,7 +244,7 @@ final class DrawingPad extends View {
                 || viewportBitmap.bitmap.getHeight() != getHeight())) { viewportBitmap.close(); viewportBitmap = null; }
         if (scaled && viewportBitmap == null) viewportBitmap = new ViewportBitmap(getWidth(), getHeight());
         if (wasScaled != scaled) renderAll();
-        else if (viewportBitmap != null) { viewportBitmap.update(display, pageToView, null); redrawGuide(); }
+        else if (viewportBitmap != null) { brushCursor.forget(); viewportBitmap.update(display, pageToView, null); redrawGuide(); }
         pending.clear(); app.toolbar.refreshZoom(); app.updateRotationBadge();
     }
     private void place(Matrix transform, float scale, float x, float y, float angle) {
@@ -332,6 +345,7 @@ final class DrawingPad extends View {
     }
     private void renderAll() {
         if (display == null) return;
+        brushCursor.forget();
         display.eraseColor(Color.WHITE);
         if (document != null) {
             ViewportBitmap.compose(document, display, viewportBitmap == null);
@@ -370,6 +384,7 @@ final class DrawingPad extends View {
         int[] bounds = document.dirty();
         if (bounds == null) return;
         // The guide's saved background must not cover the newly rendered artwork.
+        brushCursor.erase(presented(), this::queueView);
         boolean guided = !guide.isEmpty();
         eraseGuide();
         Rect dirty = new Rect(Math.max(0, bounds[0] - 2), Math.max(0, bounds[1] - 2),
@@ -466,6 +481,7 @@ final class DrawingPad extends View {
         if (!fallbackNotice) { app.message("Fast display unavailable; using standard drawing. Reopen the app to retry."); fallbackNotice = true; }
     }
     void disconnectDisplay() {
+        clearHoverCursor();
         cancelWetCallback();
         removeCallbacks(marchTick); marching = false;
         removeCallbacks(retry);
@@ -609,7 +625,9 @@ final class DrawingPad extends View {
                 if (action == MotionEvent.ACTION_MOVE) sampleEvent(event, p, -1);
             }
         }
-        renderDirty(); flush(false);
+        renderDirty();
+        if (cursorStrokeActive && stroke != null && presented() != null) drawLiveCursor();
+        flush(false);
         if (drawingInput) wetBudget.input(System.nanoTime() - inputStart, eventAge, SystemClock.uptimeMillis());
         scheduleWet();
         if (stroke != null && (action == MotionEvent.ACTION_CANCEL || pointerUp(event, pointer))) finishStroke();
@@ -620,6 +638,7 @@ final class DrawingPad extends View {
      * @return false if the pen-down was refused
      */
     private boolean penDown(MotionEvent event, int index) {
+        clearHoverCursor();
         pagePoint(event.getX(index), event.getY(index));
         if (selection != null) {
             float[] knob = selectionKnob();
@@ -687,6 +706,11 @@ final class DrawingPad extends View {
                 app.prefs.smoothEdges() || app.isActiveSmoothBrush(),
                 settings.tool.flowing ? (settings.holdsInk() ? paint.brushInk : null) : watercolor ? paint.brushLoad : null,
                 calligraphy, downX, downY);
+        if (settings.effectiveCursorMode(app.prefs.brushCursorMode()) == ToolSettings.CursorMode.DRAWING) {
+            cursorStrokeActive = true;
+            cursorStrokeSettings = settings;
+            beginFastPreview();
+        }
         // Supernote encodes signed X degrees in ORIENTATION, Y in TILT.
         sampleEvent(event, index, -1);
         return true;
@@ -703,23 +727,120 @@ final class DrawingPad extends View {
         if (!unscaledPage) viewToPage.mapPoints(samplePoint);
     }
     @Override public boolean onHoverEvent(MotionEvent event) {
-        if (isPen(event, 0)) {
-            penGuardUntil = SystemClock.uptimeMillis()+250;
-            if (navigating) { touchBlocked = true; endNavigation(); }
+        if (!isPen(event, 0)) { clearHoverCursor(); return true; }
+        penGuardUntil = SystemClock.uptimeMillis()+250;
+        if (navigating) { touchBlocked = true; endNavigation(); }
+        if (event.getActionMasked() == MotionEvent.ACTION_HOVER_EXIT
+                || app.paletteEditor != null || app.loading || document == null || fill != null || gradientCommit
+                || !app.resumed || !hasWindowFocus() || app.canvasCovered() || app.pickingShade || pickPointer != -1
+                || pointer != -1 || selection != null || floatingShape != null || hasGradient() || navigating
+                || presented() == null) {
+            clearHoverCursor();
+            return true;
         }
+        ToolSettings settings = activeCursorSettings(event, 0);
+        if (settings.effectiveCursorMode(app.prefs.brushCursorMode()) == ToolSettings.CursorMode.OFF) {
+            clearHoverCursor();
+            return true;
+        }
+        pagePoint(event.getX(0), event.getY(0));
+        if (samplePoint[0] < 0 || samplePoint[1] < 0
+                || samplePoint[0] >= document.width || samplePoint[1] >= document.height) {
+            clearHoverCursor();
+            return true;
+        }
+        decodeTilt(event, 0, -1, tiltOut);
+        float angle = cursorPageAngle(settings, tiltOut[0], tiltOut[1]);
+        lastCursorAngle = angle;
+        if (brushCursor.isVisible() && Math.hypot(samplePoint[0] - lastCursorX, samplePoint[1] - lastCursorY) < 2f
+                && Math.abs(BrushDirection.delta(hoverPendingAngle, angle)) < 2f) {
+            return true;
+        }
+        hoverPendingX = samplePoint[0];
+        hoverPendingY = samplePoint[1];
+        hoverPendingAngle = angle;
+        hoverPendingSettings = settings;
+        long elapsed = SystemClock.uptimeMillis() - lastCursorDrawMs;
+        if (elapsed < 16) {
+            if (!hoverScheduled) {
+                hoverScheduled = true;
+                postDelayed(hoverFlush, 16 - elapsed);
+            }
+            return true;
+        }
+        flushPendingHover();
         return true;
     }
-    private void sampleEvent(MotionEvent event, int pointerIndex, int history) {
+    private ToolSettings activeCursorSettings(MotionEvent event, int index) {
+        boolean penEraser = event.getToolType(index) == MotionEvent.TOOL_TYPE_ERASER
+                || (event.getButtonState() & MotionEvent.BUTTON_STYLUS_PRIMARY) != 0;
+        return penEraser ? app.library.builtin(ToolSettings.Tool.ERASER) : app.library.current();
+    }
+    private float cursorPageAngle(ToolSettings settings, float tiltX, float tiltY) {
+        if (settings.followsTilt()) return BrushDirection.resolve(tiltX, tiltY, settings.angle, lastCursorAngle);
+        return settings.head != ToolSettings.Head.ROUND ? settings.angle : 0f;
+    }
+    private float presentedAngle(float pageAngle) {
+        if (viewportBitmap == null) return pageAngle;
+        double rad = Math.toRadians(pageAngle);
+        float[] vec = {(float) Math.cos(rad), (float) Math.sin(rad)};
+        pageToView.mapVectors(vec);
+        return (float) Math.toDegrees(Math.atan2(vec[1], vec[0]));
+    }
+    private void flushPendingHover() {
+        hoverScheduled = false;
+        removeCallbacks(hoverFlush);
+        if (hoverPendingSettings == null || presented() == null || pointer != -1 || !app.resumed || !hasWindowFocus()) return;
+        if (!hoverPreviewActive && previewDirect == null) {
+            beginFastPreview();
+            hoverPreviewActive = (previewDirect != null);
+        }
+        float[] pt = presentedPoints(new float[]{hoverPendingX, hoverPendingY}, 1);
+        float scale = viewportBitmap == null ? 1f : pageScale();
+        brushCursor.erase(presented(), this::queueView);
+        brushCursor.showHover(presented(), pt[0], pt[1], scale, presentedAngle(hoverPendingAngle),
+                hoverPendingSettings, this::queueView);
+        lastCursorX = hoverPendingX;
+        lastCursorY = hoverPendingY;
+        lastCursorDrawMs = SystemClock.uptimeMillis();
+        flush(true);
+    }
+    private void clearHoverCursor() {
+        hoverScheduled = false;
+        removeCallbacks(hoverFlush);
+        hoverPendingSettings = null;
+        lastCursorX = Float.NaN;
+        lastCursorY = Float.NaN;
+        boolean hadCursor = brushCursor.isVisible();
+        if (hadCursor && presented() != null) brushCursor.erase(presented(), this::queueView);
+        if (hoverPreviewActive) {
+            hoverPreviewActive = false;
+            endFastPreview();
+        } else if (hadCursor) {
+            flush(true);
+        }
+    }
+    private void drawLiveCursor() {
+        if (cursorStrokeSettings == null || presented() == null) return;
+        long now = SystemClock.uptimeMillis();
+        if (now - lastCursorDrawMs < 16 && brushCursor.isVisible()) return;
+        float angle = cursorPageAngle(cursorStrokeSettings, cursorTiltX, cursorTiltY);
+        lastCursorAngle = angle;
+        float diameter = cursorStrokeSettings.diameter(cursorPressure, cursorTiltX, cursorTiltY);
+        float[] pt = presentedPoints(new float[]{cursorPageX, cursorPageY}, 1);
+        float scale = viewportBitmap == null ? 1f : pageScale();
+        brushCursor.erase(presented(), this::queueView);
+        brushCursor.showLive(presented(), pt[0], pt[1], scale, diameter, presentedAngle(angle),
+                cursorStrokeSettings, this::queueView);
+        lastCursorDrawMs = now;
+    }
+    private void decodeTilt(MotionEvent event, int pointerIndex, int history, float[] out) {
         MotionEvent physical = app.physicalPenEvent == null ? event : app.physicalPenEvent;
         int source = physical.findPointerIndex(event.getPointerId(pointerIndex));
         if (source < 0 || history >= physical.getHistorySize()) { physical = event; source = pointerIndex; }
         boolean current = history < 0;
-        float x = current ? event.getX(pointerIndex) : event.getHistoricalX(pointerIndex, history);
-        float y = current ? event.getY(pointerIndex) : event.getHistoricalY(pointerIndex, history);
-        float pressure = current ? event.getPressure(pointerIndex) : event.getHistoricalPressure(pointerIndex, history);
         float tiltX = current ? physical.getOrientation(source) : physical.getHistoricalOrientation(source, history);
         float tiltY = current ? physical.getAxisValue(MotionEvent.AXIS_TILT, source) : physical.getHistoricalAxisValue(MotionEvent.AXIS_TILT, source, history);
-        pagePoint(x, y);
         // The page stays device-relative, as do Supernote's signed tilt-degree axes.
         // Transform positions only; treating ORIENTATION as Android azimuth corrupts tilt.
         if (landscapeTilt) { float panelX = tiltX; tiltX = -tiltY; tiltY = panelX; }
@@ -729,6 +850,22 @@ final class DrawingPad extends View {
             float rx = tiltX * c - tiltY * s, ry = tiltX * s + tiltY * c;
             tiltX = rx; tiltY = ry;
         }
+        out[0] = tiltX;
+        out[1] = tiltY;
+    }
+    private void sampleEvent(MotionEvent event, int pointerIndex, int history) {
+        boolean current = history < 0;
+        float x = current ? event.getX(pointerIndex) : event.getHistoricalX(pointerIndex, history);
+        float y = current ? event.getY(pointerIndex) : event.getHistoricalY(pointerIndex, history);
+        float pressure = current ? event.getPressure(pointerIndex) : event.getHistoricalPressure(pointerIndex, history);
+        decodeTilt(event, pointerIndex, history, tiltOut);
+        float tiltX = tiltOut[0], tiltY = tiltOut[1];
+        pagePoint(x, y);
+        cursorPageX = samplePoint[0];
+        cursorPageY = samplePoint[1];
+        cursorPressure = pressure;
+        cursorTiltX = tiltX;
+        cursorTiltY = tiltY;
         stroke.sample(samplePoint[0], samplePoint[1], pressure, tiltX, tiltY);
     }
 
@@ -772,7 +909,16 @@ final class DrawingPad extends View {
         }
         if (stroke == null) return;
         boolean changed = stroke.finish(); stroke = null; pointer = -1;
-        renderDirty(); flush(true); app.showBrushInk();
+        if (cursorStrokeActive) {
+            brushCursor.erase(presented(), this::queueView);
+            cursorStrokeActive = false;
+            cursorStrokeSettings = null;
+            renderDirty();
+            endFastPreview();
+        } else {
+            renderDirty();
+        }
+        flush(true); app.showBrushInk();
         getParent().requestDisallowInterceptTouchEvent(false);
         if (changed) app.recovery();
         scheduleWet();

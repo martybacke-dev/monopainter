@@ -6,6 +6,17 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Brush cursor (Off / Hover only / While drawing)**: Added an opt-in
+  **Brush cursor** setting in **Settings** (default **Off**). **Hover only**
+  shows the brush's actual shape and tilt while hovering above the screen—with
+  a dashed outer ring for maximum size and a solid inner ring for minimum size
+  on pressure-sensitive brushes (or a single solid outline for fixed-width
+  brushes). **While drawing** also tracks the live pressure and tilt outline
+  on the canvas as you draw. Each brush's settings panel has matching **Off /
+  Hover only / While drawing** override buttons and an **Ignore System Default**
+  checkbox to keep the cursor off for that brush even when the global setting
+  is enabled.
+
 - **Flowing brush bristles**: Brushes with **Bristles** enabled now lay down
   organic, randomized bristle streaks that follow the direction of your stroke
   around curves and turns—with natural dry-brush breakup along the stroke—

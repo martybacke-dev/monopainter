@@ -48,6 +48,15 @@ final class PaintPreferences {
     /** Selecting a brush applies its natural paint mode (opaque, transparent glaze, watercolor, smooth edges). */
     boolean autoSwitchBrushMedium() { return flag("auto_switch_brush_medium", true); }
     void setAutoSwitchBrushMedium(boolean value) { setFlag("auto_switch_brush_medium", value); }
+    /** Global brush cursor mode: off, hover only, or while drawing. */
+    ToolSettings.CursorMode brushCursorMode() {
+        String saved = store.getString("brush_cursor_mode", ToolSettings.CursorMode.OFF.name());
+        try { return ToolSettings.CursorMode.valueOf(saved); }
+        catch (IllegalArgumentException unknown) { return ToolSettings.CursorMode.OFF; }
+    }
+    void setBrushCursorMode(ToolSettings.CursorMode mode) {
+        store.edit().putString("brush_cursor_mode", (mode == null ? ToolSettings.CursorMode.OFF : mode).name()).apply();
+    }
     /** Default paper texture for new blank drawings; None by default. */
     PaperTexture.Config defaultPaperTexture() {
         String name = store.getString("paper_texture", PaperTexture.Type.NONE.name());

@@ -103,7 +103,7 @@ final class BrushSystemCodec {
                     existing.favorite = favorite;
                     if (profile != null && existing.noteProfile != null && profile.kind == existing.noteProfile.kind) {
                         existing.noteProfile = profile;
-                        existing.settings = profile.toToolSettings();
+                        existing.settings = profile.toToolSettings().cursor(settings.cursorMode, settings.ignoreSystemCursor);
                     } else if (existing.noteProfile == null && BrushCatalog.isBrushTool(settings.tool)) {
                         existing.settings = settings.automaticHead();
                     }
@@ -142,7 +142,7 @@ final class BrushSystemCodec {
                     smoothEdges = in.readBoolean();
                     directionalCalligraphy = in.readBoolean();
                 }
-                if (profile != null) current = profile.toToolSettings();
+                if (profile != null) current = profile.toToolSettings().cursor(current.cursorMode, current.ignoreSystemCursor);
                 catalog.addCustom(id, name, category, favorite, defaults, current, iconKind, monoline, profile,
                         defaultMedium, smoothEdges, directionalCalligraphy);
             }

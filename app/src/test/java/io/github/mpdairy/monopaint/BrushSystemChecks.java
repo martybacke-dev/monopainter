@@ -337,6 +337,11 @@ public final class BrushSystemChecks {
         needle.settings = needle.noteProfile.toToolSettings();
         BrushCatalog.BrushEntry markerCopy = catalog.copy(BrushCatalog.ID_NOTE_MARKER, "Highlight Marker");
         markerCopy.noteProfile.setActiveShade(0);
+        markerCopy.settings = markerCopy.settings.cursor(ToolSettings.CursorMode.DRAWING, true);
+        needle.settings = needle.settings.cursor(ToolSettings.CursorMode.HOVER, false);
+        check(markerCopy.isModified(), "Changing cursor settings on a Note pen marks entry modified");
+        BrushCatalog.BrushEntry round = catalog.require(BrushCatalog.ID_ROUND_BRUSH);
+        catalog.edit(round.id, round.settings.cursor(ToolSettings.CursorMode.OFF, true));
 
         BrushSlots slots = new BrushSlots(6);
         slots.setActiveBrush(0, custom.id);
@@ -346,7 +351,9 @@ public final class BrushSystemChecks {
         byte[] encoded = BrushSystemCodec.encode(catalog, slots);
         BrushSystemCodec.Decoded decoded = BrushSystemCodec.decode(encoded);
         check(decoded.catalog.require(BrushCatalog.ID_FILBERT_BRUSH).favorite, "Favorite preserved");
-        check(decoded.catalog.require(BrushCatalog.ID_ROUND_BRUSH).settings.maximum == 19, "Built-in tweak preserved");
+        check(decoded.catalog.require(BrushCatalog.ID_ROUND_BRUSH).settings.maximum == 19
+                        && decoded.catalog.require(BrushCatalog.ID_ROUND_BRUSH).settings.ignoreSystemCursor,
+                "Built-in tweak and ignoreSystemCursor preserved");
         check(decoded.catalog.byId(custom.id) != null, "Custom brush preserved");
         check(decoded.catalog.require(customCharcoal.id).settings.grain == 70, "Codec v4 preserves grain");
         BrushCatalog.BrushEntry decChisel = decoded.catalog.require(customChisel.id);
@@ -361,13 +368,16 @@ public final class BrushSystemChecks {
         BrushCatalog.BrushEntry decodedNeedle = decoded.catalog.require(BrushCatalog.ID_NOTE_NEEDLE_PEN);
         check(decodedNeedle.noteProfile.activeIndex() == 0
                         && decodedNeedle.noteProfile.activeWidthTenths() == 2
-                        && decodedNeedle.noteProfile.activeShade() == 225,
-                "Codec v3 should preserve built-in NotePenProfile presets and shades");
+                        && decodedNeedle.noteProfile.activeShade() == 225
+                        && decodedNeedle.settings.cursorMode == ToolSettings.CursorMode.HOVER,
+                "Codec v3 should preserve built-in NotePenProfile presets, shades, and cursor mode");
         BrushCatalog.BrushEntry decodedMarker = decoded.catalog.require(markerCopy.id);
         check(decodedMarker.iconKind == BrushCatalog.IconKind.MARKER
                         && decodedMarker.noteProfile != null
-                        && decodedMarker.noteProfile.activeShade() == 0,
-                "Codec v3 should preserve custom NotePenProfile");
+                        && decodedMarker.noteProfile.activeShade() == 0
+                        && decodedMarker.settings.cursorMode == ToolSettings.CursorMode.DRAWING
+                        && decodedMarker.settings.ignoreSystemCursor,
+                "Codec v3 should preserve custom NotePenProfile and cursor settings");
         check(decoded.slots.visibleCount() == 6, "Slot count preserved");
         check(decoded.slots.activeSlot() == 3, "Active slot preserved");
         check(decoded.slots.slot(0).brushIds().size() == 2, "Sub-brushes preserved");

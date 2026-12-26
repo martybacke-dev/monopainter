@@ -152,7 +152,7 @@ final class ToolSettingsPanel extends SidePanel {
                 col.setFocusable(true);
                 col.setOnClickListener(v -> {
                     profile.selectPreset(presetIdx);
-                    entry.settings = profile.toToolSettings();
+                    entry.settings = profile.toToolSettings().cursor(entry.settings.cursorMode, entry.settings.ignoreSystemCursor);
                     app.syncActiveBrushToLibrary();
                     app.selectShade(profile.activeShade());
                     app.saveToolState();
@@ -193,7 +193,7 @@ final class ToolSettingsPanel extends SidePanel {
 
             Button minus = circleStepButton("−", "Decrease pen width", profile.canStepWidth(-1), () -> {
                 if (profile.stepWidth(-1)) {
-                    entry.settings = profile.toToolSettings();
+                    entry.settings = profile.toToolSettings().cursor(entry.settings.cursorMode, entry.settings.ignoreSystemCursor);
                     app.syncActiveBrushToLibrary();
                     app.saveToolState();
                     app.toolbar.refreshToolSelection();
@@ -212,7 +212,7 @@ final class ToolSettingsPanel extends SidePanel {
 
             Button plus = circleStepButton("+", "Increase pen width", profile.canStepWidth(1), () -> {
                 if (profile.stepWidth(1)) {
-                    entry.settings = profile.toToolSettings();
+                    entry.settings = profile.toToolSettings().cursor(entry.settings.cursorMode, entry.settings.ignoreSystemCursor);
                     app.syncActiveBrushToLibrary();
                     app.saveToolState();
                     app.toolbar.refreshToolSelection();
@@ -269,7 +269,60 @@ final class ToolSettingsPanel extends SidePanel {
         panel.addView(colorRow);
         addDivider();
 
+        TextView cursorLabel = new TextView(app);
+        cursorLabel.setText("Brush cursor");
+        cursorLabel.setTextColor(Color.BLACK);
+        cursorLabel.setTypeface(null, Typeface.BOLD);
+        cursorLabel.setTextSize(large ? 15 : 14);
+        cursorLabel.setPadding(app.dp(6), app.dp(6), app.dp(6), 0);
+        panel.addView(cursorLabel);
+
+        android.widget.RadioGroup cursorGroup = new android.widget.RadioGroup(app);
+        cursorGroup.setOrientation(LinearLayout.HORIZONTAL);
+        for (ToolSettings.CursorMode mode : ToolSettings.CursorMode.values()) {
+            android.widget.RadioButton choice = new android.widget.RadioButton(app);
+            choice.setId(View.generateViewId());
+            choice.setText(mode.label);
+            choice.setTextColor(Color.BLACK);
+            choice.setTag(mode);
+            choice.setContentDescription("Brush cursor: " + mode.label);
+            Tooltips.set(choice, "tool_setting.brush_cursor");
+            cursorGroup.addView(choice, new LinearLayout.LayoutParams(0, app.dp(48), 1));
+            choice.setChecked(mode == entry.settings.cursorMode);
+        }
+        cursorGroup.setOnCheckedChangeListener((g, id) -> {
+            View choice = g.findViewById(id);
+            if (choice != null && choice.getTag() instanceof ToolSettings.CursorMode) {
+                entry.settings = entry.settings.cursorMode((ToolSettings.CursorMode) choice.getTag());
+                app.syncActiveBrushToLibrary();
+                app.saveToolState();
+                updateResetButton(entry);
+            }
+        });
+        panel.addView(cursorGroup);
+
+        android.widget.CheckBox ignoreDefault = new android.widget.CheckBox(app);
+        ignoreDefault.setText("Ignore System Default");
+        ignoreDefault.setContentDescription("Ignore System Default");
+        ignoreDefault.setChecked(entry.settings.ignoreSystemCursor);
+        Tooltips.set(ignoreDefault, "tool_setting.ignore_system_cursor");
+        ignoreDefault.setOnCheckedChangeListener((button, checked) -> {
+            entry.settings = entry.settings.ignoreSystemCursor(checked);
+            app.syncActiveBrushToLibrary();
+            app.saveToolState();
+            updateResetButton(entry);
+        });
+        panel.addView(ignoreDefault);
+        addDivider();
+
         panel.addView(actions("Restore Defaults"));
+    }
+
+    private void updateResetButton(BrushCatalog.BrushEntry entry) {
+        if (resetButton == null) return;
+        boolean modified = entry.isModified();
+        resetButton.setEnabled(modified);
+        resetButton.setAlpha(modified ? 1f : 0.4f);
     }
 
     private Button circleStepButton(String symbol, String description, boolean enabled, Runnable action) {

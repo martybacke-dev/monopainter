@@ -24,11 +24,9 @@ final class ToolStroke implements DrawingStroke {
         this.tiltPencil=tiltPencil;
         this.document=document; this.settings=settings; this.gray=gray; document.begin();
     }
-    static float tiltPencilDiameter(ToolSettings settings, float pressure, float tx, float ty) {
-        float p = Math.max(0f, Math.min(1f, (pressure - .05f) / .40f));
+    static float tiltPencilDiameter(ToolSettings settings, float tx, float ty) {
         float tiltFactor = settings.tilt ? BrushDirection.pencilTilt(tx, ty) : 0f;
-        float baseTip = settings.minimum + (settings.tip - settings.minimum) * (.80f + .20f * p);
-        return Math.max(settings.minimum, baseTip + (settings.maximum - baseTip) * tiltFactor * (.92f + .08f * p));
+        return settings.minimum + (settings.maximum - settings.minimum) * tiltFactor;
     }
     @Override public void sample(float x,float y,float pressure,float tx,float ty) {
         if(!Float.isFinite(x)||!Float.isFinite(y)||!Float.isFinite(pressure)) return;
@@ -38,10 +36,8 @@ final class ToolStroke implements DrawingStroke {
         float diameter=settings.diameter(pressure), minor=diameter,angle=0;
         if(settings.tool==ToolSettings.Tool.PENCIL) {
             if (tiltPencil) {
-                float tiltFactor = settings.tilt ? BrushDirection.pencilTilt(tx, ty) : 0f;
-                float baseTip = settings.minimum + (settings.tip - settings.minimum) * (.80f + .20f * p);
-                diameter = Math.max(settings.minimum, baseTip + (settings.maximum - baseTip) * tiltFactor * (.92f + .08f * p));
-                minor = Math.max(settings.minimum, baseTip + (diameter - baseTip) * .22f);
+                diameter = tiltPencilDiameter(settings, tx, ty);
+                minor = settings.minimum + (diameter - settings.minimum) * .22f;
                 pencilPressure = Math.max(0f, Math.min(1f, (pressure - .04f) / .56f));
             } else {
                 float lean=settings.tilt?BrushDirection.lean(tx,ty):0;
@@ -117,7 +113,7 @@ final class ToolStroke implements DrawingStroke {
         for(int i=1;i<=steps;i++) {
             float t=(float)i/steps,cx=px+(x-px)*t,cy=py+(y-py)*t;
             float size=previousDiameter+(diameter-previousDiameter)*t;
-            ToneDabs.pencil(document,cx,cy,size,Math.min(size,minor),angle,pencilPressure,gray,settings.hardness,settings.grain,erasing,tiltPencil);
+            ToneDabs.pencil(document,cx,cy,size,Math.min(size,minor),angle,pencilPressure,gray,settings.hardness,settings.grain,erasing,tiltPencil ? settings.pressureResponse : -1);
         }
         px=x;py=y;previousDiameter=diameter;
     }

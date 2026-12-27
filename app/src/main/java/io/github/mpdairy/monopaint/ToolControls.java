@@ -28,10 +28,16 @@ final class ToolControls {
     /** Adds the controls for the current tool with explicit monoline and dryness control style. */
     static void add(SettingsForm form, ToolSettings current, float textSize, boolean monoline,
                     BrushCatalog.DryMode dryMode) {
+        add(form, current, textSize, monoline, dryMode, false);
+    }
+
+    /** Adds the controls for the current tool with explicit monoline, dryness, and tilt-pencil style. */
+    static void add(SettingsForm form, ToolSettings current, float textSize, boolean monoline,
+                    BrushCatalog.DryMode dryMode, boolean tiltPencil) {
         if (dryMode == null) dryMode = BrushCatalog.DryMode.BRISTLE;
         switch (current.tool) {
             case BRUSH: case WATERCOLOR: case WET_WATERCOLOR: case FLAT_WASH: brush(form, current, textSize, monoline, dryMode); break;
-            case PENCIL: pencil(form, textSize); break;
+            case PENCIL: pencil(form, textSize, tiltPencil); break;
             case ERASER: eraser(form, textSize); break;
             case SOFTEN: soften(form, textSize); break;
             case AIRBRUSH: airbrush(form, current, textSize, monoline); break;
@@ -121,16 +127,22 @@ final class ToolControls {
             form.hint("Colors mingle while wet. White adds water; use the dryer to set.");
     }
 
-    private static void pencil(SettingsForm form, float textSize) {
+    private static void pencil(SettingsForm form, float textSize, boolean tiltPencil) {
         form.footprint(84, textSize);
         sizes(form, "diameter", 128);
         tagSlider(form.percent("Hardness", s -> s.hardness, ToolSettings::hardness), "tool_setting.hardness");
         form.hint("Soft = darker. Hard = lighter.");
         tagSlider(form.percent("Grain", s -> s.grain, ToolSettings::grain), "tool_setting.grain");
         form.hint("Low = smooth graphite. High = coarse charcoal or chalk.");
+        if (tiltPencil) {
+            tagSlider(form.percent("Pressure sensitivity", "Pressure", s -> s.pressureResponse, ToolSettings::pressureResponse), "tool_setting.pressure_response");
+            form.hint("Higher pressure darkens the stroke without changing width.");
+        }
         Tooltips.set(form.check("Broaden with tilt", s -> s.tilt, (s, tilt) -> s.options(s.tip, s.soft, tilt)), "tool_setting.broaden_tilt");
-        tagSlider(form.slider("Upright tip at full pressure", s -> "Upright tip\n" + s.tip + " px",
-                s -> s.minimum, s -> s.maximum, s -> s.tip, (s, tip) -> s.options(tip, s.soft, s.tilt)), "tool_setting.upright_tip");
+        if (!tiltPencil) {
+            tagSlider(form.slider("Upright tip at full pressure", s -> "Upright tip\n" + s.tip + " px",
+                    s -> s.minimum, s -> s.maximum, s -> s.tip, (s, tip) -> s.options(tip, s.soft, s.tilt)), "tool_setting.upright_tip");
+        }
     }
 
     /** The eraser and airbrush share a soft round footprint sized by pressure. */

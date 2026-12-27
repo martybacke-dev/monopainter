@@ -7,10 +7,10 @@ with each change; when cutting a release, turn that section into
 ## 0.7 (Unreleased)
 
 - **Experimental tilt-driven Test Pencil**: Added **Test Pencil** under
-  **Pencils & Dry Media** to test a more natural graphite response—pen pressure
-  primarily darkens the stroke with minimal widening, while tilting the pen
-  broadens the stroke gently from upright to 45° and then rapidly opens up to
-  the full **Max diameter** past 45°.
+  **Pencils & Dry Media** with a **Pressure sensitivity** slider—pen pressure
+  controls stroke darkness only (no effect on stroke width/size), while tilting
+  the pen broadens the stroke gently from upright to 45° and then rapidly opens
+  up to **Max diameter** past 45°.
 
 - **Fixed width for all Markers & Highlighters**: All four brushes in
   **Markers & Highlighters** (Chisel Marker, Round Alcohol Marker, Flat Felt

@@ -97,9 +97,9 @@ final class ToneDabs {
         pencil(doc, cx, cy, major, minor, angle, pressure, gray, hardness, 0, erasing);
     }
     static void pencil(ToneDocument doc, float cx, float cy, float major, float minor, float angle, float pressure, int gray, int hardness, int grainSize, boolean erasing) {
-        pencil(doc, cx, cy, major, minor, angle, pressure, gray, hardness, grainSize, erasing, false);
+        pencil(doc, cx, cy, major, minor, angle, pressure, gray, hardness, grainSize, erasing, -1);
     }
-    static void pencil(ToneDocument doc, float cx, float cy, float major, float minor, float angle, float pressure, int gray, int hardness, int grainSize, boolean erasing, boolean pressureDarkness) {
+    static void pencil(ToneDocument doc, float cx, float cy, float major, float minor, float angle, float pressure, int gray, int hardness, int grainSize, boolean erasing, int pressureSensitivity) {
         float cs=(float)Math.cos(angle), sn=(float)Math.sin(angle), radius=major/2;
         int l=Math.max(0,(int)Math.floor(cx-radius)),t=Math.max(0,(int)Math.floor(cy-radius));
         int r=Math.min(doc.width,(int)Math.ceil(cx+radius)),b=Math.min(doc.height,(int)Math.ceil(cy+radius));
@@ -108,9 +108,18 @@ final class ToneDabs {
         float g = Math.max(0f, Math.min(1f, grainSize / 100f));
         int cell = 2 + Math.min(2, grainSize / 34);
         float edgeScale = 4f - 2.5f * g;
-        float pressureAlpha = pressureDarkness
-                ? (.04f + .96f * pressure * (.35f + .65f * pressure))
-                : (.18f + .82f * pressure);
+        float pressureAlpha;
+        if (pressureSensitivity >= 0) {
+            float sens = Math.max(0f, Math.min(1f, pressureSensitivity / 100f));
+            float oneMinus = 1f - sens;
+            float floor = 0.02f + 0.63f * oneMinus * oneMinus * oneMinus;
+            float ceiling = 0.65f + 0.35f * Math.min(1f, sens * 2f);
+            float gamma = 0.8f + 1.4f * sens;
+            float curved = (float) Math.pow(Math.max(0f, Math.min(1f, pressure)), gamma);
+            pressureAlpha = floor + (ceiling - floor) * curved;
+        } else {
+            pressureAlpha = .18f + .82f * pressure;
+        }
         for (int y=t;y<b;y++) for (int x=l;x<r;x++) {
             float dx=x+.5f-cx,dy=y+.5f-cy,u=(dx*cs+dy*sn)/(major/2),v=(-dx*sn+dy*cs)/(minor/2);
             float q=u*u+v*v; if(q>=1) continue;

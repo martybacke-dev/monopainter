@@ -422,36 +422,41 @@ public final class BrushSystemChecks {
         check(t55 > t45 * 2.5f && Math.abs(t65 - 1f) < 1e-4f,
                 "Test Pencil widens rapidly past 45 degrees to 1.0 at 65 degrees (t55=" + t55 + ", t65=" + t65 + ")");
 
-        float dLightUpright = ToolStroke.tiltPencilDiameter(settings, 0.08f, 0f, 0f);
-        float dFirmUpright = ToolStroke.tiltPencilDiameter(settings, 0.45f, 0f, 0f);
-        check(Math.abs(dFirmUpright - dLightUpright) < 1f,
-                "Upright Test Pencil barely widens with pressure (" + dLightUpright + " vs " + dFirmUpright + ")");
-
-        float d45 = ToolStroke.tiltPencilDiameter(settings, 0.25f, 45f, 0f);
-        float d65 = ToolStroke.tiltPencilDiameter(settings, 0.25f, 65f, 0f);
-        check((d45 - dLightUpright) < (d65 - d45) * 0.25f,
+        float dUpright = ToolStroke.tiltPencilDiameter(settings, 0f, 0f);
+        float d45 = ToolStroke.tiltPencilDiameter(settings, 45f, 0f);
+        float d65 = ToolStroke.tiltPencilDiameter(settings, 65f, 0f);
+        check(Math.abs(dUpright - settings.minimum) < 1e-4f,
+                "Upright Test Pencil equals minimum diameter (" + dUpright + ")");
+        check((d45 - dUpright) < (d65 - d45) * 0.25f,
                 "Width growth past 45 deg must far exceed growth from 0 to 45 deg");
 
-        // Pressure darkens the stroke significantly without broadening it much.
-        ToneDocument lightDoc = new ToneDocument(140, 80);
-        ToneDocument firmDoc = new ToneDocument(140, 80);
-        ToolStroke sLight = new ToolStroke(lightDoc, settings, 0, false, true);
-        ToolStroke sFirm = new ToolStroke(firmDoc, settings, 0, false, true);
-        for (int x = 20; x <= 120; x += 4) {
-            sLight.sample(x, 40f, 0.10f, 0f, 55f);
-            sFirm.sample(x, 40f, 0.55f, 0f, 55f);
-        }
-        sLight.finish();
-        sFirm.finish();
-        int lightToneSum = 0, firmToneSum = 0;
+        // Pressure sensitivity = 0% produces identical darkness at light and firm pressure.
+        ToolSettings zeroSens = settings.pressureResponse(0);
+        int zeroLight = sampleToneSum(zeroSens, 0.10f, 55f);
+        int zeroFirm = sampleToneSum(zeroSens, 0.55f, 55f);
+        check(zeroLight == zeroFirm && zeroLight > 0,
+                "0% pressure sensitivity must produce equal darkness regardless of pressure (" + zeroLight + " vs " + zeroFirm + ")");
+
+        // Default 50% and 100% pressure sensitivity darken with firm pressure without changing width.
+        int medLight = sampleToneSum(settings.pressureResponse(50), 0.10f, 55f);
+        int medFirm = sampleToneSum(settings.pressureResponse(50), 0.55f, 55f);
+        int highLight = sampleToneSum(settings.pressureResponse(100), 0.10f, 55f);
+        check(medFirm > medLight * 2,
+                "Firm pressure must darken Test Pencil much more than light pressure (" + medFirm + " vs " + medLight + ")");
+        check(highLight < medLight,
+                "Higher pressure sensitivity makes light strokes fainter (" + highLight + " vs " + medLight + ")");
+    }
+
+    private static int sampleToneSum(ToolSettings settings, float pressure, float tiltY) {
+        ToneDocument doc = new ToneDocument(140, 80);
+        ToolStroke stroke = new ToolStroke(doc, settings, 0, false, true);
+        for (int x = 20; x <= 120; x += 4) stroke.sample(x, 40f, pressure, 0f, tiltY);
+        stroke.finish();
+        int sum = 0;
         for (int y = 25; y < 55; y++) {
-            for (int x = 35; x < 105; x++) {
-                lightToneSum += (255 - lightDoc.compositeTone(x, y));
-                firmToneSum += (255 - firmDoc.compositeTone(x, y));
-            }
+            for (int x = 35; x < 105; x++) sum += (255 - doc.compositeTone(x, y));
         }
-        check(firmToneSum > lightToneSum * 2,
-                "Firm pressure must darken Test Pencil much more than light pressure (" + firmToneSum + " vs " + lightToneSum + ")");
+        return sum;
     }
 
     private interface ThrowingRunnable { void run() throws Exception; }

@@ -1089,7 +1089,7 @@ final class DrawingPad extends View {
         float angle = cursorPageAngle(cursorStrokeSettings, cursorTiltX, cursorTiltY);
         lastCursorAngle = angle;
         float diameter = app.isActiveTiltPencil() && cursorStrokeSettings.tool == ToolSettings.Tool.PENCIL
-                ? ToolStroke.tiltPencilDiameter(cursorStrokeSettings, cursorPressure, cursorTiltX, cursorTiltY)
+                ? ToolStroke.tiltPencilDiameter(cursorStrokeSettings, cursorTiltX, cursorTiltY)
                 : cursorStrokeSettings.diameter(cursorPressure, cursorTiltX, cursorTiltY);
         float[] pt = presentedPoints(new float[]{cursorPageX, cursorPageY}, 1);
         float scale = viewportBitmap == null ? 1f : pageScale();

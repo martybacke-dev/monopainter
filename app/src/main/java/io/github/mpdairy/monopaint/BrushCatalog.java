@@ -152,8 +152,8 @@ final class BrushCatalog {
                         .hardness(22).grain(92),
                 IconKind.DEFAULT, false, MediumMode.NONE, false, false);
         addBuiltin(ID_DRY_TEST_PENCIL, "Test Pencil", CATEGORY_DRY_MEDIA,
-                ToolSettings.defaults(ToolSettings.Tool.PENCIL).size(48).minimum(2).options(4, true, true)
-                        .hardness(40).grain(8),
+                ToolSettings.defaults(ToolSettings.Tool.PENCIL).size(48).minimum(4).options(4, true, true)
+                        .hardness(40).grain(8).pressureResponse(50),
                 IconKind.DEFAULT, false, MediumMode.NONE, false, false, DryMode.BRISTLE, true);
 
         // 3. Markers & Highlighters (4) — derived from MyPaint marker_fat/Marker/marker-01.

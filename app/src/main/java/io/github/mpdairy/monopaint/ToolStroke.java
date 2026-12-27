@@ -6,6 +6,7 @@ final class ToolStroke implements DrawingStroke {
     private final ToolSettings settings;
     private final int gray;
     private final boolean erasing;
+    private final boolean tiltPencil;
     private boolean started, emitted;
     private float startX, startY, px, py, previousDiameter;
     private float dirX = 1f, dirY = 0f;
@@ -13,22 +14,41 @@ final class ToolStroke implements DrawingStroke {
     private int dabIndex;
     private int[] neighborhood = new int[0];
     ToolStroke(ToneDocument document, ToolSettings settings, int gray) {
-        this(document,settings,gray,false);
+        this(document,settings,gray,false,false);
     }
     ToolStroke(ToneDocument document, ToolSettings settings, int gray, boolean erasing) {
+        this(document,settings,gray,erasing,false);
+    }
+    ToolStroke(ToneDocument document, ToolSettings settings, int gray, boolean erasing, boolean tiltPencil) {
         this.erasing=erasing;
+        this.tiltPencil=tiltPencil;
         this.document=document; this.settings=settings; this.gray=gray; document.begin();
+    }
+    static float tiltPencilDiameter(ToolSettings settings, float pressure, float tx, float ty) {
+        float p = Math.max(0f, Math.min(1f, (pressure - .05f) / .40f));
+        float tiltFactor = settings.tilt ? BrushDirection.pencilTilt(tx, ty) : 0f;
+        float baseTip = settings.minimum + (settings.tip - settings.minimum) * (.80f + .20f * p);
+        return Math.max(settings.minimum, baseTip + (settings.maximum - baseTip) * tiltFactor * (.92f + .08f * p));
     }
     @Override public void sample(float x,float y,float pressure,float tx,float ty) {
         if(!Float.isFinite(x)||!Float.isFinite(y)||!Float.isFinite(pressure)) return;
         x=Math.max(-128,Math.min(document.width+128,x)); y=Math.max(-128,Math.min(document.height+128,y));
         float p=Math.max(0,Math.min(1,(pressure-.05f)/.40f));
+        float pencilPressure = p;
         float diameter=settings.diameter(pressure), minor=diameter,angle=0;
         if(settings.tool==ToolSettings.Tool.PENCIL) {
-            float lean=settings.tilt?BrushDirection.lean(tx,ty):0;
-            float tip=settings.minimum+(settings.tip-settings.minimum)*p;
-            diameter=Math.max(settings.minimum,tip+(settings.maximum-tip)*lean*(.25f+.75f*p));
-            minor=settings.leanMinor(diameter,tip);
+            if (tiltPencil) {
+                float tiltFactor = settings.tilt ? BrushDirection.pencilTilt(tx, ty) : 0f;
+                float baseTip = settings.minimum + (settings.tip - settings.minimum) * (.80f + .20f * p);
+                diameter = Math.max(settings.minimum, baseTip + (settings.maximum - baseTip) * tiltFactor * (.92f + .08f * p));
+                minor = Math.max(settings.minimum, baseTip + (diameter - baseTip) * .22f);
+                pencilPressure = Math.max(0f, Math.min(1f, (pressure - .04f) / .56f));
+            } else {
+                float lean=settings.tilt?BrushDirection.lean(tx,ty):0;
+                float tip=settings.minimum+(settings.tip-settings.minimum)*p;
+                diameter=Math.max(settings.minimum,tip+(settings.maximum-tip)*lean*(.25f+.75f*p));
+                minor=settings.leanMinor(diameter,tip);
+            }
             if(Float.isFinite(tx)&&Float.isFinite(ty)&&Math.abs(tx)<=90&&Math.abs(ty)<=90)
                 angle=(float)Math.atan2(Math.tan(Math.toRadians(ty)),Math.tan(Math.toRadians(tx)));
         }
@@ -97,7 +117,7 @@ final class ToolStroke implements DrawingStroke {
         for(int i=1;i<=steps;i++) {
             float t=(float)i/steps,cx=px+(x-px)*t,cy=py+(y-py)*t;
             float size=previousDiameter+(diameter-previousDiameter)*t;
-            ToneDabs.pencil(document,cx,cy,size,Math.min(size,minor),angle,p,gray,settings.hardness,settings.grain,erasing);
+            ToneDabs.pencil(document,cx,cy,size,Math.min(size,minor),angle,pencilPressure,gray,settings.hardness,settings.grain,erasing,tiltPencil);
         }
         px=x;py=y;previousDiameter=diameter;
     }

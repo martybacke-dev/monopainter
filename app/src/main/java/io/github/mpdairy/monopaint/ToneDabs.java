@@ -97,6 +97,9 @@ final class ToneDabs {
         pencil(doc, cx, cy, major, minor, angle, pressure, gray, hardness, 0, erasing);
     }
     static void pencil(ToneDocument doc, float cx, float cy, float major, float minor, float angle, float pressure, int gray, int hardness, int grainSize, boolean erasing) {
+        pencil(doc, cx, cy, major, minor, angle, pressure, gray, hardness, grainSize, erasing, false);
+    }
+    static void pencil(ToneDocument doc, float cx, float cy, float major, float minor, float angle, float pressure, int gray, int hardness, int grainSize, boolean erasing, boolean pressureDarkness) {
         float cs=(float)Math.cos(angle), sn=(float)Math.sin(angle), radius=major/2;
         int l=Math.max(0,(int)Math.floor(cx-radius)),t=Math.max(0,(int)Math.floor(cy-radius));
         int r=Math.min(doc.width,(int)Math.ceil(cx+radius)),b=Math.min(doc.height,(int)Math.ceil(cy+radius));
@@ -105,6 +108,9 @@ final class ToneDabs {
         float g = Math.max(0f, Math.min(1f, grainSize / 100f));
         int cell = 2 + Math.min(2, grainSize / 34);
         float edgeScale = 4f - 2.5f * g;
+        float pressureAlpha = pressureDarkness
+                ? (.04f + .96f * pressure * (.35f + .65f * pressure))
+                : (.18f + .82f * pressure);
         for (int y=t;y<b;y++) for (int x=l;x<r;x++) {
             float dx=x+.5f-cx,dy=y+.5f-cy,u=(dx*cs+dy*sn)/(major/2),v=(-dx*sn+dy*cs)/(minor/2);
             float q=u*u+v*v; if(q>=1) continue;
@@ -129,7 +135,7 @@ final class ToneDabs {
             // Paper tooth takes less graphite but never none, and its valleys never fill to full darkness,
             // so layered strokes settle into gray texture rather than black beside white.
             float tooth=(.04f+.24f*hard)+.26f*g,bite=grain<tooth?.3f*(1f-.5f*g)*grain/tooth:.3f+.7f*(grain-tooth)/(1-tooth);
-            float alpha=(.18f+.82f*pressure)*(1-.78f*hard)*(.65f-.4f*hard+(.35f+.4f*hard)*bite)*Math.min(1,(1-q)*edgeScale)*contact;
+            float alpha=pressureAlpha*(1-.78f*hard)*(.65f-.4f*hard+(.35f+.4f*hard)*bite)*Math.min(1,(1-q)*edgeScale)*contact;
             if(erasing) doc.eraseFromBase(x,y,alpha);
             else doc.pencilTone(x,y,gray,alpha,.25f+.75f*bite);
         }

@@ -62,6 +62,7 @@ final class BrushCatalog {
     static final String ID_DRY_8B = "builtin:dry_8b";
     static final String ID_DRY_CHARCOAL = "builtin:dry_charcoal";
     static final String ID_DRY_PASTEL = "builtin:dry_pastel";
+    static final String ID_DRY_TEST_PENCIL = "builtin:dry_test_pencil";
 
     static final String ID_MARKER_CHISEL = "builtin:marker_chisel";
     static final String ID_MARKER_ALCOHOL = "builtin:marker_alcohol";
@@ -150,6 +151,10 @@ final class BrushCatalog {
                 ToolSettings.defaults(ToolSettings.Tool.PENCIL).size(112).minimum(10).options(18, true, true)
                         .hardness(22).grain(92),
                 IconKind.DEFAULT, false, MediumMode.NONE, false, false);
+        addBuiltin(ID_DRY_TEST_PENCIL, "Test Pencil", CATEGORY_DRY_MEDIA,
+                ToolSettings.defaults(ToolSettings.Tool.PENCIL).size(48).minimum(2).options(4, true, true)
+                        .hardness(40).grain(8),
+                IconKind.DEFAULT, false, MediumMode.NONE, false, false, DryMode.BRISTLE, true);
 
         // 3. Markers & Highlighters (4) — derived from MyPaint marker_fat/Marker/marker-01.
         addBuiltin(ID_MARKER_CHISEL, "Chisel Marker", CATEGORY_MARKERS,
@@ -283,8 +288,16 @@ final class BrushCatalog {
     private void addBuiltin(String id, String name, String category, ToolSettings defaults,
                             IconKind iconKind, boolean monoline, MediumMode defaultMedium,
                             boolean smoothEdges, boolean directionalCalligraphy, DryMode dryMode) {
+        addBuiltin(id, name, category, defaults, iconKind, monoline, defaultMedium,
+                smoothEdges, directionalCalligraphy, dryMode, false);
+    }
+
+    private void addBuiltin(String id, String name, String category, ToolSettings defaults,
+                            IconKind iconKind, boolean monoline, MediumMode defaultMedium,
+                            boolean smoothEdges, boolean directionalCalligraphy, DryMode dryMode,
+                            boolean tiltPencil) {
         entries.put(id, new BrushEntry(id, name, category, true, false, defaults, defaults,
-                iconKind, monoline, null, defaultMedium, smoothEdges, directionalCalligraphy, dryMode));
+                iconKind, monoline, null, defaultMedium, smoothEdges, directionalCalligraphy, dryMode, tiltPencil));
     }
 
     private void addNoteBuiltin(String id, String name, NotePenProfile profile,
@@ -371,7 +384,8 @@ final class BrushCatalog {
         NotePenProfile clonedProfile = source.noteProfile != null ? source.noteProfile.copy() : null;
         return addCustom(UUID.randomUUID().toString(), validName(newName), CATEGORY_CUSTOM, true,
                 source.settings, source.settings, source.iconKind, source.monoline, clonedProfile,
-                source.defaultMedium, source.smoothEdges, source.directionalCalligraphy, source.dryMode);
+                source.defaultMedium, source.smoothEdges, source.directionalCalligraphy, source.dryMode,
+                source.tiltPencil);
     }
 
     BrushEntry addCustom(String id, String name, String category, boolean favorite,
@@ -405,6 +419,14 @@ final class BrushCatalog {
                          ToolSettings defaults, ToolSettings current, IconKind iconKind, boolean monoline,
                          NotePenProfile noteProfile, MediumMode defaultMedium, boolean smoothEdges,
                          boolean directionalCalligraphy, DryMode dryMode) {
+        return addCustom(id, name, category, favorite, defaults, current, iconKind, monoline, noteProfile,
+                defaultMedium, smoothEdges, directionalCalligraphy, dryMode, false);
+    }
+
+    BrushEntry addCustom(String id, String name, String category, boolean favorite,
+                         ToolSettings defaults, ToolSettings current, IconKind iconKind, boolean monoline,
+                         NotePenProfile noteProfile, MediumMode defaultMedium, boolean smoothEdges,
+                         boolean directionalCalligraphy, DryMode dryMode, boolean tiltPencil) {
         if (customCount() >= MAX_CUSTOM_BRUSHES) {
             throw new IllegalStateException("The brush library is full (" + MAX_CUSTOM_BRUSHES + " custom brushes)");
         }
@@ -417,7 +439,7 @@ final class BrushCatalog {
                 false, favorite, defaults.automaticHead(), current.automaticHead(),
                 iconKind == null ? IconKind.DEFAULT : iconKind, monoline, noteProfile,
                 defaultMedium == null ? MediumMode.NONE : defaultMedium, smoothEdges, directionalCalligraphy,
-                dryMode == null ? DryMode.BRISTLE : dryMode);
+                dryMode == null ? DryMode.BRISTLE : dryMode, tiltPencil);
         entries.put(id, entry);
         return entry;
     }
@@ -471,17 +493,26 @@ final class BrushCatalog {
         final boolean smoothEdges;
         final boolean directionalCalligraphy;
         final DryMode dryMode;
+        final boolean tiltPencil;
 
         BrushEntry(String id, String name, String category, boolean builtin, boolean favorite,
                    ToolSettings defaultSettings, ToolSettings settings) {
             this(id, name, category, builtin, favorite, defaultSettings, settings,
-                    IconKind.DEFAULT, false, null, MediumMode.NONE, false, false, DryMode.BRISTLE);
+                    IconKind.DEFAULT, false, null, MediumMode.NONE, false, false, DryMode.BRISTLE, false);
         }
 
         BrushEntry(String id, String name, String category, boolean builtin, boolean favorite,
                    ToolSettings defaultSettings, ToolSettings settings, IconKind iconKind, boolean monoline,
                    NotePenProfile noteProfile, MediumMode defaultMedium, boolean smoothEdges,
                    boolean directionalCalligraphy, DryMode dryMode) {
+            this(id, name, category, builtin, favorite, defaultSettings, settings, iconKind, monoline,
+                    noteProfile, defaultMedium, smoothEdges, directionalCalligraphy, dryMode, false);
+        }
+
+        BrushEntry(String id, String name, String category, boolean builtin, boolean favorite,
+                   ToolSettings defaultSettings, ToolSettings settings, IconKind iconKind, boolean monoline,
+                   NotePenProfile noteProfile, MediumMode defaultMedium, boolean smoothEdges,
+                   boolean directionalCalligraphy, DryMode dryMode, boolean tiltPencil) {
             this.id = id;
             this.name = name;
             this.category = category;
@@ -496,6 +527,7 @@ final class BrushCatalog {
             this.smoothEdges = smoothEdges;
             this.directionalCalligraphy = directionalCalligraphy;
             this.dryMode = dryMode == null ? DryMode.BRISTLE : dryMode;
+            this.tiltPencil = tiltPencil;
         }
 
         boolean fixedHead() {

@@ -718,7 +718,7 @@ final class DrawingPad extends View {
         stroke = ToolStrokes.create(document, settings, gray, wet, paint.transparentPaint && !fluid, erasing,
                 app.prefs.smoothEdges() || app.isActiveSmoothBrush(),
                 settings.tool.flowing ? (settings.holdsInk() ? paint.brushInk : null) : watercolor ? paint.brushLoad : null,
-                calligraphy, downX, downY, app.activeDryMode());
+                calligraphy, downX, downY, app.activeDryMode(), app.isActiveTiltPencil());
         if (settings.effectiveCursorMode(app.prefs.brushCursorMode()) == ToolSettings.CursorMode.DRAWING) {
             cursorStrokeActive = true;
             cursorStrokeSettings = settings;
@@ -1088,7 +1088,9 @@ final class DrawingPad extends View {
         if (now - lastCursorDrawMs < 16 && brushCursor.isVisible()) return;
         float angle = cursorPageAngle(cursorStrokeSettings, cursorTiltX, cursorTiltY);
         lastCursorAngle = angle;
-        float diameter = cursorStrokeSettings.diameter(cursorPressure, cursorTiltX, cursorTiltY);
+        float diameter = app.isActiveTiltPencil() && cursorStrokeSettings.tool == ToolSettings.Tool.PENCIL
+                ? ToolStroke.tiltPencilDiameter(cursorStrokeSettings, cursorPressure, cursorTiltX, cursorTiltY)
+                : cursorStrokeSettings.diameter(cursorPressure, cursorTiltX, cursorTiltY);
         float[] pt = presentedPoints(new float[]{cursorPageX, cursorPageY}, 1);
         float scale = viewportBitmap == null ? 1f : pageScale();
         brushCursor.erase(presented(), this::queueView);

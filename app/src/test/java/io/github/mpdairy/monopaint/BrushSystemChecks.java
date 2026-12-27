@@ -19,7 +19,7 @@ public final class BrushSystemChecks {
 
     private static void testCatalogDefaultsAndFavorites() {
         BrushCatalog catalog = new BrushCatalog();
-        check(catalog.entries().size() == 44, "Should seed 44 built-in brushes (32 curated + 4 Note + 8 Legacy), got " + catalog.entries().size());
+        check(catalog.entries().size() == 45, "Should seed 45 built-in brushes (33 curated + 4 Note + 8 Legacy), got " + catalog.entries().size());
         check(catalog.categories().size() == 8
                         && catalog.categories().get(0).equals(BrushCatalog.CATEGORY_INKING)
                         && catalog.categories().get(1).equals(BrushCatalog.CATEGORY_DRY_MEDIA)
@@ -31,7 +31,7 @@ public final class BrushSystemChecks {
                         && catalog.categories().get(7).equals(BrushCatalog.CATEGORY_LEGACY),
                 "Built-ins should be ordered across all 8 categories");
         check(catalog.inCategory(BrushCatalog.CATEGORY_INKING).size() == 6, "Inking & Pens should have 6 brushes");
-        check(catalog.inCategory(BrushCatalog.CATEGORY_DRY_MEDIA).size() == 6, "Pencils & Dry Media should have 6 brushes");
+        check(catalog.inCategory(BrushCatalog.CATEGORY_DRY_MEDIA).size() == 7, "Pencils & Dry Media should have 7 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_MARKERS).size() == 4, "Markers & Highlighters should have 4 brushes");
         for (BrushCatalog.BrushEntry m : catalog.inCategory(BrushCatalog.CATEGORY_MARKERS)) {
             check(m.monoline && m.settings.minimum == m.settings.maximum,
@@ -340,6 +340,7 @@ public final class BrushSystemChecks {
         BrushCatalog.BrushEntry customChisel = catalog.copy(BrushCatalog.ID_MARKER_CHISEL, "My Chisel");
         BrushCatalog.BrushEntry customDip = catalog.copy(BrushCatalog.ID_INK_DIP, "My Dip");
         BrushCatalog.BrushEntry customHatch = catalog.copy(BrushCatalog.ID_TEX_CROSS_HATCH_1, "My Hatch");
+        BrushCatalog.BrushEntry customTestPencil = catalog.copy(BrushCatalog.ID_DRY_TEST_PENCIL, "My Test Pencil");
         BrushCatalog.BrushEntry needle = catalog.require(BrushCatalog.ID_NOTE_NEEDLE_PEN);
         needle.noteProfile.selectPreset(0);
         needle.noteProfile.stepWidth(1); // 0.1 -> 0.2
@@ -385,6 +386,10 @@ public final class BrushSystemChecks {
         BrushCatalog.BrushEntry decHatch = decoded.catalog.require(customHatch.id);
         check(decHatch.settings.pattern == ToolSettings.Pattern.CROSS_HATCH_1 && decHatch.monoline,
                 "Codec preserves Cross Hatch pattern and monoline flag");
+        BrushCatalog.BrushEntry decTestPencil = decoded.catalog.require(customTestPencil.id);
+        check(decTestPencil.tiltPencil && decoded.catalog.require(BrushCatalog.ID_DRY_TEST_PENCIL).tiltPencil,
+                "Codec v6 preserves tiltPencil flag on built-in and copied Test Pencil");
+        testTiltPencilBehavior(decoded.catalog.require(BrushCatalog.ID_DRY_TEST_PENCIL).settings);
         BrushCatalog.BrushEntry decodedNeedle = decoded.catalog.require(BrushCatalog.ID_NOTE_NEEDLE_PEN);
         check(decodedNeedle.noteProfile.activeIndex() == 0
                         && decodedNeedle.noteProfile.activeWidthTenths() == 2
@@ -403,6 +408,50 @@ public final class BrushSystemChecks {
         check(decoded.slots.slot(0).brushIds().size() == 2, "Sub-brushes preserved");
 
         expectThrows(() -> BrushSystemCodec.decode(new byte[]{1, 2, 3}), "Corrupt data must throw");
+    }
+
+    private static void testTiltPencilBehavior(ToolSettings settings) {
+        check(BrushDirection.pencilTilt(0f, 0f) == 0f && BrushDirection.pencilTilt(10f, 0f) == 0f,
+                "Test Pencil tilt factor is 0 up to 10 degrees");
+        float t30 = BrushDirection.pencilTilt(30f, 0f);
+        float t45 = BrushDirection.pencilTilt(45f, 0f);
+        float t55 = BrushDirection.pencilTilt(55f, 0f);
+        float t65 = BrushDirection.pencilTilt(65f, 0f);
+        check(t30 > 0f && t30 < t45 && Math.abs(t45 - 0.12f) < 1e-4f,
+                "Test Pencil widens only slightly up to 45 degrees (t30=" + t30 + ", t45=" + t45 + ")");
+        check(t55 > t45 * 2.5f && Math.abs(t65 - 1f) < 1e-4f,
+                "Test Pencil widens rapidly past 45 degrees to 1.0 at 65 degrees (t55=" + t55 + ", t65=" + t65 + ")");
+
+        float dLightUpright = ToolStroke.tiltPencilDiameter(settings, 0.08f, 0f, 0f);
+        float dFirmUpright = ToolStroke.tiltPencilDiameter(settings, 0.45f, 0f, 0f);
+        check(Math.abs(dFirmUpright - dLightUpright) < 1f,
+                "Upright Test Pencil barely widens with pressure (" + dLightUpright + " vs " + dFirmUpright + ")");
+
+        float d45 = ToolStroke.tiltPencilDiameter(settings, 0.25f, 45f, 0f);
+        float d65 = ToolStroke.tiltPencilDiameter(settings, 0.25f, 65f, 0f);
+        check((d45 - dLightUpright) < (d65 - d45) * 0.25f,
+                "Width growth past 45 deg must far exceed growth from 0 to 45 deg");
+
+        // Pressure darkens the stroke significantly without broadening it much.
+        ToneDocument lightDoc = new ToneDocument(140, 80);
+        ToneDocument firmDoc = new ToneDocument(140, 80);
+        ToolStroke sLight = new ToolStroke(lightDoc, settings, 0, false, true);
+        ToolStroke sFirm = new ToolStroke(firmDoc, settings, 0, false, true);
+        for (int x = 20; x <= 120; x += 4) {
+            sLight.sample(x, 40f, 0.10f, 0f, 55f);
+            sFirm.sample(x, 40f, 0.55f, 0f, 55f);
+        }
+        sLight.finish();
+        sFirm.finish();
+        int lightToneSum = 0, firmToneSum = 0;
+        for (int y = 25; y < 55; y++) {
+            for (int x = 35; x < 105; x++) {
+                lightToneSum += (255 - lightDoc.compositeTone(x, y));
+                firmToneSum += (255 - firmDoc.compositeTone(x, y));
+            }
+        }
+        check(firmToneSum > lightToneSum * 2,
+                "Firm pressure must darken Test Pencil much more than light pressure (" + firmToneSum + " vs " + lightToneSum + ")");
     }
 
     private interface ThrowingRunnable { void run() throws Exception; }

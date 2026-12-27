@@ -45,6 +45,21 @@ final class BrushDirection {
     static float lean(float tiltX, float tiltY) {
         return Math.max(0, Math.min(1, (inclination(tiltX, tiltY) - 5) / 60));
     }
+    /**
+     * Non-linear tilt broadening curve for natural pencil shading:
+     * 0°–10° stays at the upright tip, 10°–45° widens gently to 12%,
+     * and 45°–65° ramps rapidly and smoothly from 12% to 100%.
+     */
+    static float pencilTilt(float tiltX, float tiltY) {
+        float deg = inclination(tiltX, tiltY);
+        if (deg <= 10f) return 0f;
+        if (deg <= 45f) {
+            float u = (deg - 10f) / 35f;
+            return 0.12f * u * u;
+        }
+        float v = Math.min(1f, (deg - 45f) / 20f);
+        return 0.12f + 0.88f * (0.25f * v + 0.75f * v * v);
+    }
     static float normalize(float angle) { return (angle % 180 + 180) % 180; }
     static float delta(float from, float to) {
         // Both heads are symmetric: 179 -> 1 is a two-degree turn, not 178.

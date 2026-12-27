@@ -6,6 +6,11 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Automatic toolbar restore on tablet wake**: If both control panels are
+  hidden (Canvas only mode) when the tablet goes to sleep, waking the tablet
+  now brings both panels back automatically so a blank page never looks like a
+  frozen or blank screen.
+
 - **On-canvas brush size & nib angle gesture (2- and 3-finger hold + pen
   drag)**: Press and hold **2 fingers** on the canvas (for minimum size, or
   width on single-width brushes and Supernote Note pens) or **3 fingers** (for

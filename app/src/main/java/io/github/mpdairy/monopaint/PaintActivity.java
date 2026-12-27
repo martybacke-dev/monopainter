@@ -2,8 +2,10 @@ package io.github.mpdairy.monopaint;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
 import android.graphics.Canvas;
@@ -13,7 +15,9 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.provider.DocumentsContract;
 import android.util.Log;
 import android.view.Gravity;
@@ -52,6 +56,24 @@ public final class PaintActivity extends Activity implements ControlHost {
     String drawingName = "";
     String saveError;
     boolean resumed, loading = true, destroyed, saving;
+    /** Set when the tablet sleeps or wakes so hidden control panels are restored on resume. */
+    private boolean restoreControlsOnWake;
+    private boolean screenReceiverRegistered;
+    private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            String action = intent == null ? null : intent.getAction();
+            if (Intent.ACTION_SCREEN_OFF.equals(action)) {
+                restoreControlsOnWake = true;
+            } else if (Intent.ACTION_SCREEN_ON.equals(action)) {
+                if (resumed) {
+                    restoreControlsOnWake = false;
+                    restoreControlsIfHidden();
+                } else {
+                    restoreControlsOnWake = true;
+                }
+            }
+        }
+    };
 
     // Settings and the current selection
     SharedPreferences preferences;
@@ -203,6 +225,15 @@ public final class PaintActivity extends Activity implements ControlHost {
         });
         if (DrawingStorage.sharedAllowed(this)) loadDrawing();
         else root.post(this::askForSharedStorage);
+        IntentFilter screenFilter = new IntentFilter();
+        screenFilter.addAction(Intent.ACTION_SCREEN_OFF);
+        screenFilter.addAction(Intent.ACTION_SCREEN_ON);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(screenReceiver, screenFilter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(screenReceiver, screenFilter);
+        }
+        screenReceiverRegistered = true;
     }
 
     /** Keeps the floating rotation badge clear of visible control panels. */
@@ -1532,12 +1563,25 @@ public final class PaintActivity extends Activity implements ControlHost {
 
     // Lifecycle
 
+    /** Restores both control panels after wake when neither panel is visible. */
+    void restoreControlsIfHidden() {
+        if (fullscreen != null && !fullscreen.toolsVisible() && !fullscreen.colorsVisible()) {
+            fullscreen.setMode(0);
+        }
+    }
+
     @Override protected void onResume() {
         super.onResume(); resumed = true;
         rotationPrompt.enable();
+        if (restoreControlsOnWake) {
+            restoreControlsOnWake = false;
+            restoreControlsIfHidden();
+        }
         if (pad != null) { pad.updateViewport(); pad.post(pad::connectDisplay); }
     }
     @Override protected void onPause() {
+        PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
+        if (power != null && !power.isInteractive()) restoreControlsOnWake = true;
         if (tooltips != null) tooltips.dismiss();
         if (edgeBars != null) edgeBars.reset();
         if (fullscreen != null) fullscreen.dismiss();
@@ -1559,6 +1603,10 @@ public final class PaintActivity extends Activity implements ControlHost {
     }
     @Override protected void onDestroy() {
         destroyed = true;
+        if (screenReceiverRegistered) {
+            screenReceiverRegistered = false;
+            unregisterReceiver(screenReceiver);
+        }
         cancelPreload();
         if (tooltips != null) { tooltips.dismiss(); Tooltips.detach(tooltips); }
         if (rotationPrompt != null) rotationPrompt.orientationSensor.disable();

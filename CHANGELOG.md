@@ -6,6 +6,16 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **On-canvas brush size gesture (2- and 3-finger hold + pen drag)**: Press
+  and hold **2 fingers** on the canvas (for minimum size, or width on
+  single-width brushes and Supernote Note pens) or **3 fingers** (for maximum
+  size on variable-width brushes) to enter brush size configuration mode. A
+  high-contrast on-screen overlay immediately appears showing the live brush
+  outline, current pixel size, and labeled **Decrease** / **Increase**
+  left/right arrows; touch the pen down and drag left or right to adjust, then
+  lift the pen to apply the new size (also reflected in the brush settings
+  panel).
+
 - **Brush cursor (Off / Hover only / While drawing)**: Added an opt-in
   **Brush cursor** setting in **Settings** (default **Off**). **Hover only**
   shows the brush's actual shape and tilt while hovering above the screen—with

@@ -162,6 +162,21 @@ final class NotePenProfile {
         return true;
     }
 
+    int activeStepIndex() {
+        int[] allowed = allowedSteps(kind);
+        if (allowed.length == 0) return 0;
+        return stepIndex(allowed, widthsTenths[activeIndex]);
+    }
+
+    boolean setActiveStepIndex(int index) {
+        int[] allowed = allowedSteps(kind);
+        if (allowed.length == 0) return false;
+        int clamped = Math.max(0, Math.min(allowed.length - 1, index));
+        if (widthsTenths[activeIndex] == allowed[clamped]) return false;
+        widthsTenths[activeIndex] = allowed[clamped];
+        return true;
+    }
+
     private static int stepIndex(int[] allowed, int value) {
         for (int i = 0; i < allowed.length; i++) {
             if (allowed[i] == value) return i;

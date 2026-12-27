@@ -1,0 +1,192 @@
+package io.github.mpdairy.monopaint;
+
+/** Pure-Java checks for {@link BrushSizeGesture} and Note-pen step indexing. */
+public final class BrushSizeGestureChecks {
+    private static void check(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+    }
+
+    public static void main(String[] args) {
+        targetResolution();
+        twoFingerHoldAdjustsMinimumOnly();
+        threeFingerHoldAdjustsMaximumOnly();
+        monolineAndNotePenRules();
+        fastCancelThenPenHoverArms();
+        quickTapAndDragDoNotArm();
+        liftAndHoverExitCancelCleanly();
+        System.out.println("BrushSizeGestureChecks OK");
+    }
+
+    private static void targetResolution() {
+        ToolSettings brush = ToolSettings.defaults(ToolSettings.Tool.BRUSH);
+        check(BrushSizeGesture.resolveTarget(2, brush, false, null) == BrushSizeGesture.Target.MINIMUM,
+                "2 fingers on variable brush -> MINIMUM");
+        check(BrushSizeGesture.resolveTarget(3, brush, false, null) == BrushSizeGesture.Target.MAXIMUM,
+                "3 fingers on variable brush -> MAXIMUM");
+        check(BrushSizeGesture.resolveTarget(1, brush, false, null) == BrushSizeGesture.Target.NONE,
+                "1 finger -> NONE");
+
+        check(BrushSizeGesture.resolveTarget(2, brush, true, null) == BrushSizeGesture.Target.SINGLE_WIDTH,
+                "2 fingers on monoline -> SINGLE_WIDTH");
+        check(BrushSizeGesture.resolveTarget(3, brush, true, null) == BrushSizeGesture.Target.NONE,
+                "3 fingers on monoline -> NONE (reserved)");
+
+        NotePenProfile needle = NotePenProfile.defaults(NotePenProfile.Kind.NEEDLE_POINT);
+        check(BrushSizeGesture.resolveTarget(2, needle.toToolSettings(), true, needle) == BrushSizeGesture.Target.SINGLE_WIDTH,
+                "2 fingers on Note needle pen -> SINGLE_WIDTH");
+        check(BrushSizeGesture.resolveTarget(3, needle.toToolSettings(), true, needle) == BrushSizeGesture.Target.NONE,
+                "3 fingers on Note needle pen -> NONE (reserved)");
+
+        NotePenProfile marker = NotePenProfile.defaults(NotePenProfile.Kind.MARKER);
+        check(BrushSizeGesture.resolveTarget(2, marker.toToolSettings(), true, marker) == BrushSizeGesture.Target.NONE,
+                "2 fingers on fixed Marker -> NONE");
+
+        ToolSettings fill = ToolSettings.defaults(ToolSettings.Tool.FILL);
+        check(BrushSizeGesture.resolveTarget(2, fill, false, null) == BrushSizeGesture.Target.NONE,
+                "Fill tool does not support brush size gesture");
+    }
+
+    private static void twoFingerHoldAdjustsMinimumOnly() {
+        ToolSettings brush = ToolSettings.defaults(ToolSettings.Tool.BRUSH).size(60).minimum(20);
+        BrushSizeGesture g = new BrushSizeGesture();
+        int[] ids1 = {0}; float[] x1 = {100}; float[] y1 = {200};
+        int[] ids2 = {0, 1}; float[] x2 = {100, 140}; float[] y2 = {200, 320};
+
+        check(!g.onFingerEvent(BrushSizeGesture.ACTION_DOWN, 1000, ids1, x1, y1, 24), "1st finger down");
+        check(!g.onFingerEvent(BrushSizeGesture.ACTION_POINTER_DOWN, 1010, ids2, x2, y2, 24), "2nd finger down");
+        check(!g.onHoldTimeout(1200, brush, false, null), "should not arm before HOLD_MS");
+        check(g.onHoldTimeout(1010 + BrushSizeGesture.HOLD_MS, brush, false, null), "should arm at HOLD_MS");
+        check(g.state() == BrushSizeGesture.State.ARMED, "state ARMED");
+        check(g.target() == BrushSizeGesture.Target.MINIMUM, "target MINIMUM");
+        check(g.currentValue() == 20, "starts at current minimum");
+
+        // Pen arrives and cancels fingers, then touches down and drags right/left.
+        check(g.onFingerEvent(BrushSizeGesture.ACTION_CANCEL, 1400, ids2, x2, y2, 24), "cancel consumed while armed");
+        g.onPenHover(1401, brush, false, null);
+        check(g.onPenDown(500f, 1500, brush, false, null), "pen down enters drag");
+        check(g.isDragging(), "state DRAGGING");
+
+        // Drag right +40 px at 4 px/step -> +10 -> 30
+        check(g.onPenMove(540f, 4f), "value changed right");
+        check(g.currentValue() == 30, "min increased to 30");
+
+        // Drag far right -> clamped to maximum (60), never exceeding maximum
+        check(g.onPenMove(900f, 4f), "clamped to max");
+        check(g.currentValue() == 60, "min clamped at maximum 60");
+
+        // Drag far left -> clamped to 1
+        check(g.onPenMove(100f, 4f), "clamped to 1");
+        check(g.currentValue() == 1, "min clamped at 1");
+
+        ToolSettings applied = BrushSizeGesture.applyValue(brush, g.target(), 35);
+        check(applied.minimum == 35 && applied.maximum == 60, "only minimum changed");
+    }
+
+    private static void threeFingerHoldAdjustsMaximumOnly() {
+        ToolSettings brush = ToolSettings.defaults(ToolSettings.Tool.BRUSH).size(60).minimum(25);
+        BrushSizeGesture g = new BrushSizeGesture();
+        int[] ids1 = {0}; float[] x1 = {100}; float[] y1 = {200};
+        int[] ids2 = {0, 1}; float[] x2 = {100, 140}; float[] y2 = {200, 320};
+        int[] ids3 = {0, 1, 2}; float[] x3 = {100, 140, 120}; float[] y3 = {200, 320, 440};
+
+        g.onFingerEvent(BrushSizeGesture.ACTION_DOWN, 2000, ids1, x1, y1, 24);
+        g.onFingerEvent(BrushSizeGesture.ACTION_POINTER_DOWN, 2005, ids2, x2, y2, 24);
+        g.onFingerEvent(BrushSizeGesture.ACTION_POINTER_DOWN, 2008, ids3, x3, y3, 24);
+        check(g.onHoldTimeout(2005 + BrushSizeGesture.HOLD_MS, brush, false, null), "3-finger hold arms");
+        check(g.target() == BrushSizeGesture.Target.MAXIMUM, "target MAXIMUM");
+        check(g.currentValue() == 60, "starts at current maximum");
+
+        check(g.onPenDown(400f, 2400, brush, false, null), "pen down enters drag");
+        // Drag far left -> clamped at minimum (25), never reducing minimum!
+        check(g.onPenMove(0f, 4f), "drag left clamps at minimum");
+        check(g.currentValue() == 25, "max clamped to current minimum 25");
+
+        // Drag far right -> clamped to 128 for round brush
+        check(g.onPenMove(1200f, 4f), "drag right clamps at 128");
+        check(g.currentValue() == 128, "max clamped to 128");
+
+        ToolSettings applied = BrushSizeGesture.applyValue(brush, g.target(), 95);
+        check(applied.maximum == 95 && applied.minimum == 25, "only maximum changed");
+    }
+
+    private static void monolineAndNotePenRules() {
+        ToolSettings mono = ToolSettings.defaults(ToolSettings.Tool.BRUSH).size(18).minimum(18);
+        ToolSettings applied = BrushSizeGesture.applyValue(mono, BrushSizeGesture.Target.SINGLE_WIDTH, 42);
+        check(applied.minimum == 42 && applied.maximum == 42, "single width updates both min and max");
+
+        NotePenProfile ink = NotePenProfile.defaults(NotePenProfile.Kind.INK_PEN);
+        int startIdx = ink.activeStepIndex();
+        BrushSizeGesture g = new BrushSizeGesture();
+        int[] ids2 = {0, 1}; float[] x2 = {100, 120}; float[] y2 = {200, 300};
+        g.onFingerEvent(BrushSizeGesture.ACTION_DOWN, 3000, new int[]{0}, new float[]{100}, new float[]{200}, 24);
+        g.onFingerEvent(BrushSizeGesture.ACTION_POINTER_DOWN, 3005, ids2, x2, y2, 24);
+        check(g.onHoldTimeout(3005 + BrushSizeGesture.HOLD_MS, ink.toToolSettings(), true, ink), "Note pen 2-finger arms");
+        check(g.target() == BrushSizeGesture.Target.SINGLE_WIDTH, "Note pen target SINGLE_WIDTH");
+        check(g.onPenDown(300f, 3400, ink.toToolSettings(), true, ink), "Note pen down");
+        check(g.onPenMove(336f, 18f), "drag +2 steps");
+        check(g.currentValue() == startIdx + 2, "step index incremented by 2");
+        check(ink.setActiveStepIndex(g.currentValue()), "NotePenProfile applies step index");
+        check(ink.activeStepIndex() == startIdx + 2, "NotePenProfile step index persisted");
+    }
+
+    private static void fastCancelThenPenHoverArms() {
+        // Simulates Nomad log: 3 fingers down -> 50 ms later pen enters hover -> ACTION_CANCEL -> HOVER_ENTER
+        ToolSettings brush = ToolSettings.defaults(ToolSettings.Tool.BRUSH).size(80).minimum(10);
+        BrushSizeGesture g = new BrushSizeGesture();
+        int[] ids3 = {0, 1, 2}; float[] x3 = {486, 500, 444}; float[] y3 = {1566, 1214, 918};
+        g.onFingerEvent(BrushSizeGesture.ACTION_DOWN, 5000, new int[]{0}, new float[]{486}, new float[]{1566}, 24);
+        g.onFingerEvent(BrushSizeGesture.ACTION_POINTER_DOWN, 5001, new int[]{0, 1}, new float[]{486, 500}, new float[]{1566, 1214}, 24);
+        g.onFingerEvent(BrushSizeGesture.ACTION_POINTER_DOWN, 5002, ids3, x3, y3, 24);
+        // Pen enters hover before HOLD_MS elapses -> ACTION_CANCEL on fingers
+        g.onFingerEvent(BrushSizeGesture.ACTION_CANCEL, 5050, ids3, x3, y3, 24);
+        check(g.state() == BrushSizeGesture.State.PENDING_PEN, "entered PENDING_PEN on fast cancel");
+        // 1 ms later HOVER_ENTER arrives
+        check(g.onPenHover(5051, brush, false, null), "HOVER_ENTER arms from PENDING_PEN");
+        check(g.state() == BrushSizeGesture.State.ARMED && g.target() == BrushSizeGesture.Target.MAXIMUM,
+                "armed as MAXIMUM for 3 fingers");
+        check(g.onPenDown(670f, 5400, brush, false, null), "pen down starts drag");
+        check(g.isDragging(), "dragging after fast cancel");
+    }
+
+    private static void quickTapAndDragDoNotArm() {
+        ToolSettings brush = ToolSettings.defaults(ToolSettings.Tool.BRUSH);
+        BrushSizeGesture g = new BrushSizeGesture();
+        int[] ids2 = {0, 1}; float[] x2 = {100, 200}; float[] y2 = {100, 200};
+        // Quick tap lifts before HOLD_MS
+        g.onFingerEvent(BrushSizeGesture.ACTION_DOWN, 6000, new int[]{0}, new float[]{100}, new float[]{100}, 24);
+        g.onFingerEvent(BrushSizeGesture.ACTION_POINTER_DOWN, 6010, ids2, x2, y2, 24);
+        g.onFingerEvent(BrushSizeGesture.ACTION_POINTER_UP, 6080, ids2, x2, y2, 24);
+        g.onFingerEvent(BrushSizeGesture.ACTION_UP, 6090, new int[]{0}, new float[]{100}, new float[]{100}, 24);
+        check(g.state() == BrushSizeGesture.State.IDLE, "quick tap returns to IDLE");
+
+        // Pinch/pan drag > slop rejects hold
+        g.onFingerEvent(BrushSizeGesture.ACTION_DOWN, 7000, new int[]{0}, new float[]{100}, new float[]{100}, 24);
+        g.onFingerEvent(BrushSizeGesture.ACTION_POINTER_DOWN, 7010, ids2, x2, y2, 24);
+        g.onFingerEvent(BrushSizeGesture.ACTION_MOVE, 7100, ids2, new float[]{100, 260}, new float[]{100, 200}, 24);
+        check(!g.onHoldTimeout(7400, brush, false, null), "moved fingers must not arm");
+    }
+
+    private static void liftAndHoverExitCancelCleanly() {
+        ToolSettings brush = ToolSettings.defaults(ToolSettings.Tool.BRUSH);
+        BrushSizeGesture g = new BrushSizeGesture();
+        int[] ids2 = {0, 1}; float[] x2 = {100, 200}; float[] y2 = {100, 200};
+        g.onFingerEvent(BrushSizeGesture.ACTION_DOWN, 8000, new int[]{0}, new float[]{100}, new float[]{100}, 24);
+        g.onFingerEvent(BrushSizeGesture.ACTION_POINTER_DOWN, 8005, ids2, x2, y2, 24);
+        check(g.onHoldTimeout(8005 + BrushSizeGesture.HOLD_MS, brush, false, null), "arms");
+        // Lift fingers without bringing pen in -> exits cleanly
+        check(g.onFingerEvent(BrushSizeGesture.ACTION_UP, 8400, new int[]{0}, new float[]{100}, new float[]{100}, 24),
+                "consumed lift exits armed mode");
+        check(g.state() == BrushSizeGesture.State.IDLE, "back to IDLE after lift");
+
+        // Armed -> fingers canceled by pen hover -> pen exits hover without touching down -> expires
+        g.onFingerEvent(BrushSizeGesture.ACTION_DOWN, 9000, new int[]{0}, new float[]{100}, new float[]{100}, 24);
+        g.onFingerEvent(BrushSizeGesture.ACTION_POINTER_DOWN, 9005, ids2, x2, y2, 24);
+        check(g.onHoldTimeout(9005 + BrushSizeGesture.HOLD_MS, brush, false, null), "arms again");
+        g.onFingerEvent(BrushSizeGesture.ACTION_CANCEL, 9400, ids2, x2, y2, 24);
+        g.onPenHover(9401, brush, false, null);
+        g.onPenHoverExit(9600);
+        check(!g.onHoverExitTimeout(9700), "still waiting within HOVER_EXIT_TO_DOWN_MS");
+        check(g.onHoverExitTimeout(9600 + BrushSizeGesture.HOVER_EXIT_TO_DOWN_MS), "expires after timeout");
+        check(g.state() == BrushSizeGesture.State.IDLE, "reset to IDLE after hover exit timeout");
+    }
+}

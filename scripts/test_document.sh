@@ -42,6 +42,9 @@ java -cp "$test_classes" io.github.mpdairy.monopaint.ExportSizeChecks
 javac -d "$test_classes" app/src/main/java/io/github/mpdairy/monopaint/MultiFingerTap.java app/src/test/java/io/github/mpdairy/monopaint/MultiFingerTapChecks.java
 java -cp "$test_classes" io.github.mpdairy.monopaint.MultiFingerTapChecks
 
+javac -d "$test_classes" -cp "$test_classes" app/src/main/java/io/github/mpdairy/monopaint/BrushSizeGesture.java app/src/test/java/io/github/mpdairy/monopaint/BrushSizeGestureChecks.java
+java -cp "$test_classes" io.github.mpdairy.monopaint.BrushSizeGestureChecks
+
 javac -d "$test_classes" app/src/main/java/io/github/mpdairy/monopaint/{EdgeSwipe,CornerSwipe,PageSwipe}.java app/src/test/java/io/github/mpdairy/monopaint/EdgeSwipeChecks.java
 java -cp "$test_classes" io.github.mpdairy.monopaint.EdgeSwipeChecks
 

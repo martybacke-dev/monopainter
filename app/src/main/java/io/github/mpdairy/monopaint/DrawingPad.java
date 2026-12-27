@@ -145,6 +145,15 @@ final class DrawingPad extends View {
     private final Runnable hoverFlush = this::flushPendingHover;
     private final float[] tiltOut = new float[2];
 
+    // Two/three-finger hold + pen drag brush-size configuration
+    private final BrushSizeGesture sizeGesture = new BrushSizeGesture();
+    private final BrushSizeOverlay sizeOverlay = new BrushSizeOverlay();
+    private boolean sizePreviewActive, sizeHoldScheduled;
+    private int sizePenPointer = -1;
+    private long lastSizeOverlayDrawMs;
+    private final Runnable sizeHoldCheck = this::checkSizeHold;
+    private final Runnable sizeHoverExpireCheck = this::checkSizeHoverExpire;
+
     // Fills, gradients and the eyedropper
     FloodFill fill;
     private FloodFill gradientFill;
@@ -244,7 +253,7 @@ final class DrawingPad extends View {
                 || viewportBitmap.bitmap.getHeight() != getHeight())) { viewportBitmap.close(); viewportBitmap = null; }
         if (scaled && viewportBitmap == null) viewportBitmap = new ViewportBitmap(getWidth(), getHeight());
         if (wasScaled != scaled) renderAll();
-        else if (viewportBitmap != null) { brushCursor.forget(); viewportBitmap.update(display, pageToView, null); redrawGuide(); }
+        else if (viewportBitmap != null) { brushCursor.forget(); sizeOverlay.forget(); viewportBitmap.update(display, pageToView, null); redrawGuide(); }
         pending.clear(); app.toolbar.refreshZoom(); app.updateRotationBadge();
     }
     private void place(Matrix transform, float scale, float x, float y, float angle) {
@@ -385,6 +394,7 @@ final class DrawingPad extends View {
         if (bounds == null) return;
         // The guide's saved background must not cover the newly rendered artwork.
         brushCursor.erase(presented(), this::queueView);
+        sizeOverlay.erase(presented(), this::queueView);
         boolean guided = !guide.isEmpty();
         eraseGuide();
         Rect dirty = new Rect(Math.max(0, bounds[0] - 2), Math.max(0, bounds[1] - 2),
@@ -482,6 +492,7 @@ final class DrawingPad extends View {
     }
     void disconnectDisplay() {
         clearHoverCursor();
+        cancelBrushSizeMode();
         cancelWetCallback();
         removeCallbacks(marchTick); marching = false;
         removeCallbacks(retry);
@@ -600,6 +611,7 @@ final class DrawingPad extends View {
     @Override public boolean onTouchEvent(MotionEvent event) {
         if (app.paletteEditor != null || app.loading || document == null || fill != null || gradientCommit
                 || !app.resumed || !hasWindowFocus()) return true;
+        if (handleBrushSizeTouch(event)) return true;
         if (historyTap(event)) return true;
         if (navigationGesture(event)) return true;
         if (app.pickingShade || pickPointer != -1) { sampleShadeGesture(event); return true; }
@@ -729,6 +741,32 @@ final class DrawingPad extends View {
     @Override public boolean onHoverEvent(MotionEvent event) {
         if (!isPen(event, 0)) { clearHoverCursor(); return true; }
         penGuardUntil = SystemClock.uptimeMillis()+250;
+        if (event.getActionMasked() == MotionEvent.ACTION_HOVER_EXIT) {
+            sizeGesture.onPenHoverExit(event.getEventTime());
+            if (sizeGesture.isArmedOrDragging() && !sizeGesture.isDragging()) {
+                removeCallbacks(sizeHoverExpireCheck);
+                postDelayed(sizeHoverExpireCheck, BrushSizeGesture.HOVER_EXIT_TO_DOWN_MS + 20);
+            }
+        } else if (pointer == -1 && pickPointer == -1 && !fillGesture && !hasGradient()
+                && selection == null && floatingShape == null && !app.pickingShade && !app.canvasCovered()
+                && app.resumed && hasWindowFocus() && presented() != null) {
+            boolean newlyArmed = sizeGesture.onPenHover(event.getEventTime(), app.library.current(),
+                    app.isActiveMonoline(), app.activeNoteProfile());
+            if (newlyArmed) {
+                cancelSizeHoldTimer();
+                removeCallbacks(sizeHoverExpireCheck);
+                fingerTaps.reset();
+                endNavigation();
+                clearHoverCursor();
+                drawSizeOverlay(true);
+                return true;
+            }
+            if (sizeGesture.isArmedOrDragging()) {
+                removeCallbacks(sizeHoverExpireCheck);
+                clearHoverCursor();
+                return true;
+            }
+        }
         if (navigating) { touchBlocked = true; endNavigation(); }
         if (event.getActionMasked() == MotionEvent.ACTION_HOVER_EXIT
                 || app.paletteEditor != null || app.loading || document == null || fill != null || gradientCommit
@@ -819,6 +857,184 @@ final class DrawingPad extends View {
         } else if (hadCursor) {
             flush(true);
         }
+    }
+
+    // Brush size configuration gesture (2/3-finger hold + horizontal pen drag)
+
+    private boolean handleBrushSizeTouch(MotionEvent event) {
+        if (pointer != -1 || pickPointer != -1 || fillGesture || hasGradient()
+                || selection != null || floatingShape != null || app.pickingShade || app.busy()) {
+            if (sizeGesture.isOverlayVisible() || sizePenPointer != -1) cancelBrushSizeMode();
+            return false;
+        }
+        int action = event.getActionMasked(), index = event.getActionIndex();
+        if (sizePenPointer != -1) {
+            int p = event.findPointerIndex(sizePenPointer);
+            if (action == MotionEvent.ACTION_MOVE && p >= 0) {
+                if (sizeGesture.onPenMove(event.getX(p), sizeDragPxPerStep())) {
+                    drawSizeOverlay(false);
+                }
+                return true;
+            }
+            if (action == MotionEvent.ACTION_CANCEL) {
+                cancelBrushSizeMode();
+                return true;
+            }
+            if (action == MotionEvent.ACTION_UP
+                    || (action == MotionEvent.ACTION_POINTER_UP && event.getPointerId(index) == sizePenPointer)) {
+                commitBrushSizeMode();
+                return true;
+            }
+            return true;
+        }
+        if ((action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) && isPen(event, index)) {
+            if (sizeGesture.onPenDown(event.getX(index), event.getEventTime(), app.library.current(),
+                    app.isActiveMonoline(), app.activeNoteProfile())) {
+                sizePenPointer = event.getPointerId(index);
+                cancelSizeHoldTimer();
+                removeCallbacks(sizeHoverExpireCheck);
+                fingerTaps.reset();
+                endNavigation();
+                clearHoverCursor();
+                getParent().requestDisallowInterceptTouchEvent(true);
+                drawSizeOverlay(true);
+                return true;
+            }
+            if (sizeGesture.isOverlayVisible()) cancelBrushSizeMode();
+            return false;
+        }
+        if (!Ui.fingersOnly(event)) return sizeGesture.isArmedOrDragging();
+        if (sizeGesture.state() == BrushSizeGesture.State.IDLE && SystemClock.uptimeMillis() < penGuardUntil) {
+            return false;
+        }
+        int count = event.getPointerCount();
+        int[] ids = new int[count];
+        float[] xs = new float[count], ys = new float[count];
+        for (int i = 0; i < count; i++) {
+            ids[i] = event.getPointerId(i);
+            xs[i] = event.getX(i);
+            ys[i] = event.getY(i);
+        }
+        boolean consumed = sizeGesture.onFingerEvent(action, event.getEventTime(), ids, xs, ys, dp(24));
+        BrushSizeGesture.State st = sizeGesture.state();
+        if (st == BrushSizeGesture.State.TRACKING
+                && (sizeGesture.fingerCount() == 2 || sizeGesture.fingerCount() == 3)) {
+            if (!sizeHoldScheduled) {
+                long delay = Math.max(1L, BrushSizeGesture.HOLD_MS - (SystemClock.uptimeMillis() - sizeGesture.holdStartMs()));
+                sizeHoldScheduled = true;
+                postDelayed(sizeHoldCheck, delay);
+            }
+        } else if (st == BrushSizeGesture.State.PENDING_PEN) {
+            cancelSizeHoldTimer();
+            removeCallbacks(sizeHoverExpireCheck);
+            postDelayed(sizeHoverExpireCheck, BrushSizeGesture.CANCEL_TO_PEN_MS + 20);
+        } else if (st == BrushSizeGesture.State.IDLE) {
+            cancelSizeHoldTimer();
+            removeCallbacks(sizeHoverExpireCheck);
+            if (sizeOverlay.isVisible() || sizePreviewActive) hideSizeOverlay();
+        }
+        return consumed;
+    }
+
+    private void cancelSizeHoldTimer() {
+        sizeHoldScheduled = false;
+        removeCallbacks(sizeHoldCheck);
+    }
+
+    private void checkSizeHold() {
+        sizeHoldScheduled = false;
+        if (document == null || !app.resumed || !hasWindowFocus() || app.canvasCovered() || app.busy()) return;
+        if (sizeGesture.onHoldTimeout(SystemClock.uptimeMillis(), app.library.current(),
+                app.isActiveMonoline(), app.activeNoteProfile())) {
+            fingerTaps.reset();
+            endNavigation();
+            clearHoverCursor();
+            drawSizeOverlay(true);
+        }
+    }
+
+    private void checkSizeHoverExpire() {
+        if (sizeGesture.onHoverExitTimeout(SystemClock.uptimeMillis())) {
+            hideSizeOverlay();
+        }
+    }
+
+    private float sizeDragPxPerStep() {
+        NotePenProfile note = app.activeNoteProfile();
+        if (note != null && note.hasWidthControls()) return dp(18);
+        ToolSettings current = app.library.current();
+        return current != null && current.head == ToolSettings.Head.FLAT ? dp(2.5f) : dp(3.5f);
+    }
+
+    private void drawSizeOverlay(boolean immediate) {
+        if (!sizeGesture.isOverlayVisible() || presented() == null) return;
+        long now = SystemClock.uptimeMillis();
+        if (!immediate && sizeOverlay.isVisible() && now - lastSizeOverlayDrawMs < 16) return;
+        if (!sizePreviewActive && previewDirect == null) {
+            beginFastPreview();
+            sizePreviewActive = (previewDirect != null);
+        }
+        ToolSettings base = app.library.current();
+        NotePenProfile activeNote = app.activeNoteProfile();
+        NotePenProfile previewNote = null;
+        ToolSettings previewSettings;
+        if (activeNote != null && activeNote.hasWidthControls()) {
+            previewNote = activeNote.copy();
+            previewNote.setActiveStepIndex(sizeGesture.currentValue());
+            previewSettings = previewNote.toToolSettings();
+        } else {
+            previewSettings = BrushSizeGesture.applyValue(base, sizeGesture.target(), sizeGesture.currentValue());
+        }
+        float[] center = {getWidth() * 0.5f, getHeight() * 0.5f};
+        int uprightDeg = 0;
+        if (viewportBitmap == null) {
+            viewToPage.mapPoints(center);
+            if (pageRotation == Surface.ROTATION_90) uprightDeg = 90;
+            else if (pageRotation == Surface.ROTATION_180) uprightDeg = 180;
+            else if (pageRotation == Surface.ROTATION_270) uprightDeg = -90;
+        }
+        float scale = viewportBitmap == null ? 1f : pageScale();
+        sizeOverlay.erase(presented(), this::queueView);
+        sizeOverlay.show(presented(), center[0], center[1], getResources().getDisplayMetrics().density,
+                scale, uprightDeg, sizeGesture.target(), previewSettings, previewNote,
+                sizeGesture.isDragging(), this::queueView);
+        lastSizeOverlayDrawMs = now;
+        flush(true);
+    }
+
+    private void hideSizeOverlay() {
+        boolean had = sizeOverlay.isVisible();
+        if (had && presented() != null) sizeOverlay.erase(presented(), this::queueView);
+        if (sizePreviewActive) {
+            sizePreviewActive = false;
+            endFastPreview();
+        } else if (had) {
+            flush(true);
+        }
+    }
+
+    private void commitBrushSizeMode() {
+        BrushSizeGesture.Target target = sizeGesture.target();
+        int value = sizeGesture.currentValue();
+        boolean changed = sizeGesture.hasChanged();
+        sizePenPointer = -1;
+        cancelSizeHoldTimer();
+        removeCallbacks(sizeHoverExpireCheck);
+        sizeGesture.onPenUp();
+        getParent().requestDisallowInterceptTouchEvent(false);
+        hideSizeOverlay();
+        if (changed) {
+            app.commitBrushSizeAdjustment(target, value);
+        }
+    }
+
+    private void cancelBrushSizeMode() {
+        sizePenPointer = -1;
+        cancelSizeHoldTimer();
+        removeCallbacks(sizeHoverExpireCheck);
+        sizeGesture.reset();
+        if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+        hideSizeOverlay();
     }
     private void drawLiveCursor() {
         if (cursorStrokeSettings == null || presented() == null) return;

@@ -951,6 +951,39 @@ public final class PaintActivity extends Activity implements ControlHost {
         BrushCatalog.BrushEntry entry = brushEntryForSlot(active);
         return entry != null && entry.smoothEdges;
     }
+    boolean isActiveMonoline() {
+        int active = brushSlots == null ? -1 : brushSlots.activeSlot();
+        if (active < 0) return false;
+        BrushCatalog.BrushEntry entry = brushEntryForSlot(active);
+        return entry != null && entry.monoline;
+    }
+    NotePenProfile activeNoteProfile() {
+        int active = brushSlots == null ? -1 : brushSlots.activeSlot();
+        if (active < 0) return null;
+        BrushCatalog.BrushEntry entry = brushEntryForSlot(active);
+        return entry != null ? entry.noteProfile : null;
+    }
+    void commitBrushSizeAdjustment(BrushSizeGesture.Target target, int value) {
+        if (target == BrushSizeGesture.Target.NONE) return;
+        int active = brushSlots == null ? -1 : brushSlots.activeSlot();
+        if (active >= 0) {
+            BrushCatalog.BrushEntry entry = brushEntryForSlot(active);
+            if (entry != null && entry.noteProfile != null) {
+                if (entry.noteProfile.setActiveStepIndex(value)) {
+                    ToolSettings updated = entry.noteProfile.toToolSettings()
+                            .cursor(entry.settings.cursorMode, entry.settings.ignoreSystemCursor);
+                    brushCatalog.edit(entry.id, updated);
+                    library.edit(entry.settings);
+                    saveToolState();
+                    toolbar.refreshToolSelection();
+                }
+                return;
+            }
+        }
+        ToolSettings current = library.current();
+        ToolSettings changed = BrushSizeGesture.applyValue(current, target, value);
+        if (changed != current) editActiveBrush(changed);
+    }
     void deleteCustomBrush(String brushId) {
         brushCatalog.delete(brushId);
         brushSlots.onBrushDeleted(brushId, BrushCatalog.ID_ROUND_BRUSH);

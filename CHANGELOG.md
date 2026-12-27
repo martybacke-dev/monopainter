@@ -6,6 +6,10 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Swipe left on the last page to add a new page**: Swiping left from the
+  right side of the canvas when you are already on the last page now adds a new
+  page and switches to it automatically.
+
 - **9 tilt-driven Drawing Pencils (4H–8B) and Technical Pencil**: Replaced
   the 4 graphite presets and experimental Test Pencil under **Pencils & Dry
   Media** with a full 9-grade set (**4H, 2H, H, HB, B, 2B, 4B, 6B, 8B**), all

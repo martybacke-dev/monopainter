@@ -66,7 +66,7 @@ final class EdgeBars {
     private boolean step(int action,long time,float x,float y,MotionEvent e) {
         int turn=pageSwipe.event(action,time,1,true,x,y);
         if(turn!=PageSwipe.NONE) {
-            return finishGesture(e,() -> { if(app.book!=null)app.changePage(app.book.index()+turn); });
+            return finishGesture(e,() -> app.swipePage(turn));
         }
         if(cornerHide.event(action,time,1,true,x,y)) {
             return finishGesture(e,() -> app.fullscreen.setMode(2));

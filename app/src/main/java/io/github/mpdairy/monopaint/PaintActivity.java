@@ -550,7 +550,12 @@ public final class PaintActivity extends Activity implements ControlHost {
         if (pad != null) pad.removeCallbacks(clearPreloaded);
         if (book != null) book.clearPreloaded();
     }
-    private void addPage() { pageEdit("add", () -> book.addPage()); }
+    void swipePage(int direction) {
+        if (book == null) return;
+        if (direction == PageSwipe.NEXT && book.index() + 1 >= book.count()) addPage();
+        else changePage(book.index() + direction);
+    }
+    void addPage() { pageEdit("add", () -> book.addPage()); }
     /** Inserts a copy of the current page after it and turns to the copy. */
     private void duplicatePage() { pageEdit("duplicate", () -> book.duplicatePage()); }
     private void deletePage() { pageEdit("delete", () -> book.deletePage()); }

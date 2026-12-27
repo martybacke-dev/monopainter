@@ -2,7 +2,7 @@ package io.github.mpdairy.monopaint;
 
 /**
  * One-finger long horizontal swipe across the canvas to turn pages like a book:
- * start near the far right and swipe left for the next page;
+ * start near the far right and swipe left for the next page (adding a new page if on the last page);
  * start near the far left and swipe right for the previous page.
  * Pure Java so host tests can exercise it without Android.
  */

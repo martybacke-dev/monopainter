@@ -22,10 +22,18 @@ final class ToolStrokes {
     static DrawingStroke create(ToneDocument document, ToolSettings settings, int gray,
                                 WetWatercolor wet, boolean transparent, boolean erasing, boolean smooth, BrushInk ink,
                                 boolean directionalCalligraphy, float downX, float downY) {
+        return create(document, settings, gray, wet, transparent, erasing, smooth, ink,
+                directionalCalligraphy, downX, downY, BrushCatalog.DryMode.BRISTLE);
+    }
+
+    static DrawingStroke create(ToneDocument document, ToolSettings settings, int gray,
+                                WetWatercolor wet, boolean transparent, boolean erasing, boolean smooth, BrushInk ink,
+                                boolean directionalCalligraphy, float downX, float downY,
+                                BrushCatalog.DryMode dryMode) {
         switch (settings.tool) {
             case BRUSH: case WATERCOLOR: case WET_WATERCOLOR: case FLAT_WASH: case BRUSH_PEN: case WET_BRUSH_PEN:
                 return new PressureStroke(document, settings, gray, wet, transparent, erasing, smooth, ink,
-                        directionalCalligraphy, downX, downY);
+                        directionalCalligraphy, downX, downY, dryMode);
             case ERASER:
                 // A hard eraser is a solid round stamp; softness needs per-dab fading.
                 if (settings.softness == 0) return new PressureStroke(document, settings, 255, wet, false, erasing, smooth);

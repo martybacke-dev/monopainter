@@ -17,13 +17,20 @@ final class ToolControls {
 
     /** Adds the controls for the current tool. {@code textSize} sizes preview captions. */
     static void add(SettingsForm form, ToolSettings current, float textSize) {
-        add(form, current, textSize, false);
+        add(form, current, textSize, false, BrushCatalog.DryMode.BRISTLE);
     }
 
     /** Adds the controls for the current tool, optionally locking brushes to a single monoline width slider. */
     static void add(SettingsForm form, ToolSettings current, float textSize, boolean monoline) {
+        add(form, current, textSize, monoline, BrushCatalog.DryMode.BRISTLE);
+    }
+
+    /** Adds the controls for the current tool with explicit monoline and dryness control style. */
+    static void add(SettingsForm form, ToolSettings current, float textSize, boolean monoline,
+                    BrushCatalog.DryMode dryMode) {
+        if (dryMode == null) dryMode = BrushCatalog.DryMode.BRISTLE;
         switch (current.tool) {
-            case BRUSH: case WATERCOLOR: case WET_WATERCOLOR: case FLAT_WASH: brush(form, current, textSize, monoline); break;
+            case BRUSH: case WATERCOLOR: case WET_WATERCOLOR: case FLAT_WASH: brush(form, current, textSize, monoline, dryMode); break;
             case PENCIL: pencil(form, textSize); break;
             case ERASER: eraser(form, textSize); break;
             case SOFTEN: soften(form, textSize); break;
@@ -57,7 +64,8 @@ final class ToolControls {
                 "tool_setting.ignore_system_cursor");
     }
 
-    private static void brush(SettingsForm form, ToolSettings current, float textSize, boolean monoline) {
+    private static void brush(SettingsForm form, ToolSettings current, float textSize, boolean monoline,
+                              BrushCatalog.DryMode dryMode) {
         ToolSettings.Head head = current.head;
         form.hint(monoline
                 ? (head == ToolSettings.Head.FLAT ? "Constant-width flat edge" : "Constant-width line · no pressure variation")
@@ -85,7 +93,17 @@ final class ToolControls {
             tagSlider(angle, "tool_setting.nib_angle");
             form.visibleWhen((View) angle.getParent(), s -> !s.tilt);
         }
-        tagSlider(form.percent("Bristles", s -> s.bristles, ToolSettings::bristles), "tool_setting.bristles");
+        if (dryMode == BrushCatalog.DryMode.BRISTLE) {
+            tagSlider(form.percent("Bristles", s -> s.bristles, ToolSettings::bristles), "tool_setting.bristles");
+        } else {
+            SeekBar dryness = form.slider("Dryness",
+                    s -> "Dryness\n" + Math.min(DryNibTexture.MAX_DRYNESS, s.bristles) + "%",
+                    s -> 0, s -> DryNibTexture.MAX_DRYNESS,
+                    s -> Math.min(DryNibTexture.MAX_DRYNESS, s.bristles),
+                    (s, v) -> s.bristles(Math.min(DryNibTexture.MAX_DRYNESS, v)));
+            tagSlider(dryness, "tool_setting.dryness");
+            form.hint("0% = full ink. Higher values skip over paper grain, especially on fast strokes.");
+        }
         if (!monoline) {
             tagSlider(form.percent("Pressure response", "Pressure", s -> s.pressureResponse, ToolSettings::pressureResponse), "tool_setting.pressure_response");
         }

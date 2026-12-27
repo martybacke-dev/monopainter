@@ -6,6 +6,15 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Dryness control for pens & markers and upgraded dry-brush bristles**:
+  Brushes in **Inking & Pens** and **Markers & Highlighters** now show a
+  **Dryness (0–80%)** slider instead of **Bristles**. Pens and fineliners skip
+  crisply over paper grain with speed- and pressure-sensitive ink starvation;
+  markers and highlighters add fine felt-fiber streaks with subtle edge ink
+  catch. Actual bristle brushes (**Paint & Bristle** and **Legacy**) also gain
+  speed-sensitive dry breakup, paper-valley skipping, and outer-hair fraying
+  along the stroke.
+
 - **Cleaner settings for fixed-shape brushes**: Removed the Round / Flat /
   Filbert tip selector from the settings panels for brushes in **Markers &
   Highlighters** and **Inking & Pens**, since each of those brushes has a

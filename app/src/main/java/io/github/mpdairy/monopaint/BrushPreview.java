@@ -26,21 +26,28 @@ final class BrushPreview {
         if (entry == null) return render((ToolSettings) null);
         boolean calligraphy = entry.directionalCalligraphy
                 || (entry.noteProfile != null && entry.noteProfile.kind == NotePenProfile.Kind.CALLIGRAPHY_PEN);
-        return render(entry.settings, calligraphy, entry.defaultMedium, entry.smoothEdges);
+        return render(entry.settings, calligraphy, entry.defaultMedium, entry.smoothEdges, entry.dryMode);
     }
 
     static Bitmap render(ToolSettings settings) {
-        return render(settings, false, BrushCatalog.MediumMode.NONE, false);
+        return render(settings, false, BrushCatalog.MediumMode.NONE, false, BrushCatalog.DryMode.BRISTLE);
     }
 
     static Bitmap render(ToolSettings settings, boolean directionalCalligraphy) {
-        return render(settings, directionalCalligraphy, BrushCatalog.MediumMode.NONE, false);
+        return render(settings, directionalCalligraphy, BrushCatalog.MediumMode.NONE, false, BrushCatalog.DryMode.BRISTLE);
     }
 
     static Bitmap render(ToolSettings settings, boolean directionalCalligraphy,
                          BrushCatalog.MediumMode medium, boolean smoothEdges) {
+        return render(settings, directionalCalligraphy, medium, smoothEdges, BrushCatalog.DryMode.BRISTLE);
+    }
+
+    static Bitmap render(ToolSettings settings, boolean directionalCalligraphy,
+                         BrushCatalog.MediumMode medium, boolean smoothEdges,
+                         BrushCatalog.DryMode dryMode) {
         if (settings == null) settings = ToolSettings.defaults(ToolSettings.Tool.BRUSH);
         if (medium == null) medium = BrushCatalog.MediumMode.NONE;
+        if (dryMode == null) dryMode = BrushCatalog.DryMode.BRISTLE;
         String key = settings.hashCode() + ":" + settings.tool + ":" + settings.head + ":"
                 + settings.minimum + ":" + settings.maximum + ":" + settings.headThickness + ":"
                 + settings.angle + ":" + settings.tilt + ":" + settings.bristles + ":"
@@ -48,12 +55,12 @@ final class BrushPreview {
                 + settings.pattern.ordinal() + ":"
                 + settings.pressureResponse + ":" + settings.hardness + ":" + settings.softness + ":"
                 + settings.strength + ":" + settings.limitsPaint() + ":" + directionalCalligraphy
-                + ":" + medium.ordinal() + ":" + smoothEdges;
+                + ":" + medium.ordinal() + ":" + smoothEdges + ":" + dryMode.ordinal();
         synchronized (CACHE) {
             Bitmap cached = CACHE.get(key);
             if (cached != null && !cached.isRecycled()) return cached;
         }
-        Bitmap bitmap = drawSample(settings, directionalCalligraphy, medium, smoothEdges);
+        Bitmap bitmap = drawSample(settings, directionalCalligraphy, medium, smoothEdges, dryMode);
         synchronized (CACHE) {
             CACHE.put(key, bitmap);
         }
@@ -61,7 +68,8 @@ final class BrushPreview {
     }
 
     private static Bitmap drawSample(ToolSettings raw, boolean directionalCalligraphy,
-                                     BrushCatalog.MediumMode medium, boolean smoothEdges) {
+                                     BrushCatalog.MediumMode medium, boolean smoothEdges,
+                                     BrushCatalog.DryMode dryMode) {
         // Scale overly large brushes down slightly so the S-curve silhouette remains readable.
         int capMax = Math.min(raw.maximum, 32);
         int capMin = Math.min(raw.minimum, capMax);
@@ -96,7 +104,7 @@ final class BrushPreview {
         }
 
         DrawingStroke stroke = ToolStrokes.create(doc, settings, 0, wet, transparent, false, smoothEdges, ink,
-                directionalCalligraphy, 0f, 1f);
+                directionalCalligraphy, 0f, 1f, dryMode);
         int steps = 28;
         float startX = 18f, endX = WIDTH - 18f;
         float midY = HEIGHT / 2f;

@@ -17,6 +17,7 @@ final class BrushSystemCodec {
     private static final int MAGIC_V2 = 0x4d504202;
     private static final int MAGIC_V3 = 0x4d504203;
     private static final int MAGIC_V4 = 0x4d504204;
+    private static final int MAGIC_V5 = 0x4d504205;
     private static final int MAX_BYTES = 200_000;
 
     private BrushSystemCodec() { }
@@ -24,7 +25,7 @@ final class BrushSystemCodec {
     static byte[] encode(BrushCatalog catalog, BrushSlots slots) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
-        out.writeInt(MAGIC_V4);
+        out.writeInt(MAGIC_V5);
         out.writeInt(ToolLibrary.FORMAT);
 
         List<BrushCatalog.BrushEntry> all = catalog.entries();
@@ -57,6 +58,7 @@ final class BrushSystemCodec {
             out.writeByte(entry.defaultMedium.ordinal());
             out.writeBoolean(entry.smoothEdges);
             out.writeBoolean(entry.directionalCalligraphy);
+            out.writeByte(entry.dryMode.ordinal());
         }
 
         out.writeInt(slots.visibleCount());
@@ -82,7 +84,7 @@ final class BrushSystemCodec {
         try {
             DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes));
             int magic = in.readInt();
-            if (magic != MAGIC_V1 && magic != MAGIC_V2 && magic != MAGIC_V3 && magic != MAGIC_V4) {
+            if (magic != MAGIC_V1 && magic != MAGIC_V2 && magic != MAGIC_V3 && magic != MAGIC_V4 && magic != MAGIC_V5) {
                 throw new IOException("Unknown brush system format");
             }
             int settingsVersion = in.readInt();
@@ -142,9 +144,16 @@ final class BrushSystemCodec {
                     smoothEdges = in.readBoolean();
                     directionalCalligraphy = in.readBoolean();
                 }
+                BrushCatalog.DryMode dryMode = BrushCatalog.DryMode.BRISTLE;
+                if (magic >= MAGIC_V5) {
+                    int dOrd = in.readUnsignedByte();
+                    BrushCatalog.DryMode[] dModes = BrushCatalog.DryMode.values();
+                    if (dOrd >= dModes.length) throw new IOException("Unknown brush dry mode");
+                    dryMode = dModes[dOrd];
+                }
                 if (profile != null) current = profile.toToolSettings().cursor(current.cursorMode, current.ignoreSystemCursor);
                 catalog.addCustom(id, name, category, favorite, defaults, current, iconKind, monoline, profile,
-                        defaultMedium, smoothEdges, directionalCalligraphy);
+                        defaultMedium, smoothEdges, directionalCalligraphy, dryMode);
             }
 
             int visibleCount = in.readInt();

@@ -357,11 +357,21 @@ public final class BrushSystemChecks {
         check(decoded.catalog.byId(custom.id) != null, "Custom brush preserved");
         check(decoded.catalog.require(customCharcoal.id).settings.grain == 70, "Codec v4 preserves grain");
         BrushCatalog.BrushEntry decChisel = decoded.catalog.require(customChisel.id);
-        check(decChisel.defaultMedium == BrushCatalog.MediumMode.TRANSPARENT && !decChisel.settings.tilt && decChisel.settings.angle == 35,
-                "Codec v4 preserves medium mode and fixed nib angle");
+        check(decChisel.defaultMedium == BrushCatalog.MediumMode.TRANSPARENT && !decChisel.settings.tilt && decChisel.settings.angle == 35
+                        && decChisel.dryMode == BrushCatalog.DryMode.DRY_FELT,
+                "Codec v5 preserves medium mode, fixed nib angle, and DRY_FELT mode");
         BrushCatalog.BrushEntry decDip = decoded.catalog.require(customDip.id);
-        check(decDip.smoothEdges && decDip.directionalCalligraphy,
-                "Codec v4 preserves smoothEdges and directionalCalligraphy");
+        check(decDip.smoothEdges && decDip.directionalCalligraphy && decDip.dryMode == BrushCatalog.DryMode.DRY_NIB,
+                "Codec v5 preserves smoothEdges, directionalCalligraphy, and DRY_NIB mode");
+        check(decoded.catalog.require(BrushCatalog.ID_INK_TECHNICAL).dryMode == BrushCatalog.DryMode.DRY_NIB
+                        && decoded.catalog.require(BrushCatalog.ID_INK_TECHNICAL).fixedHead(),
+                "Inking & Pens built-ins use DRY_NIB and fixedHead");
+        check(decoded.catalog.require(BrushCatalog.ID_MARKER_CHISEL).dryMode == BrushCatalog.DryMode.DRY_FELT
+                        && decoded.catalog.require(BrushCatalog.ID_MARKER_CHISEL).fixedHead(),
+                "Markers & Highlighters built-ins use DRY_FELT and fixedHead");
+        check(decoded.catalog.require(BrushCatalog.ID_PAINT_DRY_BRUSH).dryMode == BrushCatalog.DryMode.BRISTLE
+                        && !decoded.catalog.require(BrushCatalog.ID_PAINT_DRY_BRUSH).fixedHead(),
+                "Paint & Bristle built-ins keep BRISTLE mode and flexible head");
         BrushCatalog.BrushEntry decHatch = decoded.catalog.require(customHatch.id);
         check(decHatch.settings.pattern == ToolSettings.Pattern.CROSS_HATCH_1 && decHatch.monoline,
                 "Codec preserves Cross Hatch pattern and monoline flag");

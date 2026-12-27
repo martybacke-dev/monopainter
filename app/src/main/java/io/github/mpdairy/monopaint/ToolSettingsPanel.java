@@ -59,7 +59,7 @@ final class ToolSettingsPanel extends SidePanel {
         if (activeEntry != null) {
             panel.addView(brushHeader(activeEntry));
             previewView = new ImageView(app);
-            previewView.setImageBitmap(BrushPreview.render(current));
+            previewView.setImageBitmap(BrushPreview.render(activeEntry));
             previewView.setScaleType(ImageView.ScaleType.FIT_CENTER);
             previewView.setBackground(Ui.outline(1, 0xffcccccc, app.dp(4)));
             previewView.setContentDescription(activeEntry.name + " stroke sample");
@@ -101,9 +101,9 @@ final class ToolSettingsPanel extends SidePanel {
                 @Override public void edit(ToolSettings changed) {
                     if (isBrushSlot) {
                         app.editActiveBrush(changed);
-                        if (previewView != null) previewView.setImageBitmap(BrushPreview.render(library().current()));
+                        BrushCatalog.BrushEntry e = app.brushEntryForSlot(slotIndex);
+                        if (previewView != null) previewView.setImageBitmap(BrushPreview.render(e));
                         if (resetButton != null) {
-                            BrushCatalog.BrushEntry e = app.brushEntryForSlot(slotIndex);
                             resetButton.setEnabled(e.isModified());
                             resetButton.setAlpha(e.isModified() ? 1f : 0.4f);
                         }
@@ -116,7 +116,8 @@ final class ToolSettingsPanel extends SidePanel {
             });
             form.resized = this::position;
             ToolControls.add(form, current, SettingsForm.textSize(app.prefs.largeSettingsText()),
-                    activeEntry != null && activeEntry.monoline);
+                    activeEntry != null && activeEntry.monoline,
+                    activeEntry != null ? activeEntry.dryMode : BrushCatalog.DryMode.BRISTLE);
         }
 
         boolean controls = form != null && form.content.getChildCount() > 0;

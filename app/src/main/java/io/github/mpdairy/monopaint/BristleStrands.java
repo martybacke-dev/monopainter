@@ -38,6 +38,7 @@ final class BristleStrands {
     private final boolean smooth;
     private final float amount;
     private final int seed;
+    private final PaperTexture.Config pageTexture;
 
     // Pre-allocated per-strand geometry & state (zero allocations during sample()).
     private final int count;
@@ -61,14 +62,21 @@ final class BristleStrands {
     private float tx, ty;   // Smoothed movement tangent
     private float nx, ny;   // Continuous cross-section normal (avoids bowtie flips on reversal)
     private float arcLength;
+    private float speedFactor;
 
     BristleStrands(ToolSettings settings, int docWidth, int docHeight, boolean smooth, int seed) {
+        this(settings, docWidth, docHeight, smooth, seed, PaperTexture.Config.NONE);
+    }
+
+    BristleStrands(ToolSettings settings, int docWidth, int docHeight, boolean smooth, int seed,
+                   PaperTexture.Config pageTexture) {
         this.settings = settings;
         this.docWidth = docWidth;
         this.docHeight = docHeight;
         this.smooth = smooth;
         this.amount = Math.max(0f, Math.min(1f, settings.bristles / 100f));
         this.seed = seed;
+        this.pageTexture = pageTexture == null ? PaperTexture.Config.NONE : pageTexture;
 
         int maxWidth = Math.max(4, settings.maximum);
         this.count = Math.max(7, Math.min(32, Math.round(maxWidth * 0.28f) + 4));
@@ -159,7 +167,8 @@ final class BristleStrands {
             ny = tx;
             hasDirection = true;
             arcLength = 0f;
-            placeStrands(startX, startY, startRadius, startAngle, arcLength, prevSX, prevSY, prevSR, prevActive);
+            speedFactor = 0f;
+            placeStrands(startX, startY, startRadius, startAngle, arcLength, startPressure, prevSX, prevSY, prevSR, prevActive);
             // Draw from the true landing point to the current point.
             prevX = startX; prevY = startY; prevRadius = startRadius; prevAngle = startAngle; prevPressure = startPressure;
             dx = x - prevX; dy = y - prevY;
@@ -171,6 +180,9 @@ final class BristleStrands {
             prevRadius = radius; prevAngle = headAngle; prevPressure = pressure;
             return;
         }
+
+        float targetSpeed = Math.max(0f, Math.min(1f, (dist - 2.0f) / 22.0f));
+        speedFactor += (targetSpeed - speedFactor) * 0.35f;
 
         float angleTurn = BrushDirection.delta(prevAngle, headAngle);
         int chunks = Math.max(1, (int) Math.ceil(dist / MAX_CHUNK));
@@ -189,7 +201,7 @@ final class BristleStrands {
             advanceTangent(ux, uy, chunkDist, cr);
             arcLength += chunkDist;
 
-            placeStrands(cx, cy, cr, ca, arcLength, currSX, currSY, currSR, currActive);
+            placeStrands(cx, cy, cr, ca, arcLength, cp, currSX, currSY, currSR, currActive);
             rasterizeChunk(cp, chunkDist, (prevR + cr) * 0.5f, sink);
             copyCurrentToPrevious();
         }
@@ -212,7 +224,8 @@ final class BristleStrands {
         ty = -nx;
         hasDirection = true;
         float tapRadius = Math.max(startRadius, prevRadius);
-        placeStrands(startX, startY, tapRadius, startAngle, 0f, prevSX, prevSY, prevSR, prevActive);
+        float tapPressure = Math.max(startPressure, prevPressure);
+        placeStrands(startX, startY, tapRadius, startAngle, 0f, tapPressure, prevSX, prevSY, prevSR, prevActive);
         System.arraycopy(prevSX, 0, currSX, 0, count);
         System.arraycopy(prevSY, 0, currSY, 0, count);
         System.arraycopy(prevSR, 0, currSR, 0, count);
@@ -269,10 +282,15 @@ final class BristleStrands {
         return (float) Math.hypot(radius * cosA, minor * sinA);
     }
 
-    private void placeStrands(float cx, float cy, float radius, float headAngle, float s,
+    private void placeStrands(float cx, float cy, float radius, float headAngle, float s, float pressure,
                               float[] outX, float[] outY, float[] outR, boolean[] outActive) {
         float span = projectedSpan(radius, headAngle);
-        float baseSkip = Math.max(0f, (amount - 0.18f) * 0.72f) - 0.14f;
+        float p = Math.max(0f, Math.min(1f, Float.isFinite(pressure) ? pressure : 0.5f));
+        // Speed increases dry-brush breakup; firmer pressure pushes more hairs into contact.
+        float baseSkip = Math.max(0f, (amount - 0.18f) * 0.72f) - 0.14f
+                + speedFactor * 0.20f * amount
+                - p * 0.12f * amount;
+        float distFray = Math.min(0.18f, s / 900f) * amount;
         // Very narrow tips keep core hairs active so light strokes don't disappear.
         boolean tinyTip = span < 2.2f;
 
@@ -285,7 +303,7 @@ final class BristleStrands {
             float n1 = valueNoise1D(s * dryFreq[i] + dryPhase[i], seed ^ (i * 0x45d9f3b));
             float n2 = valueNoise1D(s * dryFreq[i] * 0.35f + dryPhase[i] * 1.7f, seed ^ 0x7b1d);
             float wetness = 0.65f * n1 + 0.35f * n2;
-            float threshold = baseSkip + skipBias[i] * amount * 0.36f;
+            float threshold = baseSkip + skipBias[i] * amount * 0.36f + distFray * u[i] * u[i];
 
             // Keep the innermost hair anchored on hairline tips.
             if (tinyTip && Math.abs(u[i]) < 0.20f) threshold = Math.min(threshold, 0.35f);
@@ -340,6 +358,30 @@ final class BristleStrands {
             float r0 = pA ? prevSR[i] : 0f;
             float r1 = cA ? currSR[i] : 0f;
             rasterizeCapsule(left, top, w, h, prevSX[i], prevSY[i], r0, currSX[i], currSY[i], r1);
+        }
+
+        // Crisp paper-valley dry-brush skipping on higher bristle settings and fast strokes.
+        if (amount > 0.25f) {
+            float p = Math.max(0f, Math.min(1f, Float.isFinite(pressure) ? pressure : 0.5f));
+            float valleyThresh = (amount - 0.25f) * (0.28f + 0.26f * speedFactor) * (1f - 0.45f * p);
+            if (valleyThresh > 0.02f) {
+                boolean usePage = pageTexture.isActive();
+                float soft = 0.14f, invSoft = 1f / soft;
+                for (int row = 0; row < h; row++) {
+                    int py = top + row;
+                    int rowBase = row * w;
+                    for (int col = 0; col < w; col++) {
+                        int idx = rowBase + col;
+                        int a = buffer[idx] >>> 24;
+                        if (a == 0) continue;
+                        float hVal = usePage ? pageTexture.height(left + col, py)
+                                : DryNibTexture.coarseGrain(left + col, py);
+                        float keep = (hVal - valleyThresh + soft) * invSoft;
+                        if (keep <= 0f) buffer[idx] = 0;
+                        else if (keep < 1f) buffer[idx] = Math.round(a * keep) << 24;
+                    }
+                }
+            }
         }
 
         sink.commit(buffer, w, left, top, w, h, pressure, travelDist, avgRadius);

@@ -718,7 +718,7 @@ final class DrawingPad extends View {
         stroke = ToolStrokes.create(document, settings, gray, wet, paint.transparentPaint && !fluid, erasing,
                 app.prefs.smoothEdges() || app.isActiveSmoothBrush(),
                 settings.tool.flowing ? (settings.holdsInk() ? paint.brushInk : null) : watercolor ? paint.brushLoad : null,
-                calligraphy, downX, downY);
+                calligraphy, downX, downY, app.activeDryMode());
         if (settings.effectiveCursorMode(app.prefs.brushCursorMode()) == ToolSettings.CursorMode.DRAWING) {
             cursorStrokeActive = true;
             cursorStrokeSettings = settings;

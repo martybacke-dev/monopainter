@@ -5,8 +5,8 @@ import java.io.DataOutputStream;
 
 public final class BristleChecks {
     public static void main(String[] args) throws Exception {
-        direction(); flowingStrands(); settings();
-        System.out.println("PASS: signed push/pull gating, flowing bristle strands, flat-head width projection, preset persistence and TSP8 migration");
+        direction(); flowingStrands(); dryNibAndFelt(); settings();
+        System.out.println("PASS: signed push/pull gating, flowing bristle strands, dry nib/felt shaders, flat-head width projection, preset persistence and TSP8 migration");
     }
     private static void direction() {
         check(BrushDirection.resolve(0,60,0,17)==0,"Downward lean gives a horizontal broad edge");
@@ -144,6 +144,64 @@ public final class BristleChecks {
             }
         }
         return new int[]{hTrans, vTrans, ink, gaps};
+    }
+
+    private static void dryNibAndFelt() {
+        // 1. Dry nib at 0% leaves solid mask untouched; 60% breaks up crisply with voids.
+        ToolSettings wetPen = ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND).size(24).minimum(8).bristles(0);
+        ToolSettings dryPen = wetPen.bristles(60);
+        int w = 64, h = 64;
+        int[] solid = new int[w * h];
+        java.util.Arrays.fill(solid, 0xFF000000);
+        DryNibTexture wetTex = new DryNibTexture(BrushCatalog.DryMode.DRY_NIB, wetPen, 42);
+        wetTex.advanceSample(10, 32, 12, 0);
+        wetTex.advanceSample(30, 32, 12, 0);
+        wetTex.apply(solid, w, 0, 0, w, h, 0.5f, PaperTexture.Config.NONE, null);
+        check(countInked(solid) == w * h, "0% dryness leaves mask completely solid");
+
+        // 2. Faster strokes skip more ink than slow strokes; firmer pressure recovers ink.
+        int[] slowMask = new int[w * h], fastMask = new int[w * h], hardMask = new int[w * h];
+        java.util.Arrays.fill(slowMask, 0xFF000000);
+        java.util.Arrays.fill(fastMask, 0xFF000000);
+        java.util.Arrays.fill(hardMask, 0xFF000000);
+
+        DryNibTexture slowTex = new DryNibTexture(BrushCatalog.DryMode.DRY_NIB, dryPen, 123);
+        for (int i = 0; i < 10; i++) slowTex.advanceSample(10 + i * 1.5f, 32, 12, 0);
+        slowTex.setSegment(32, 32, 12, 0);
+        slowTex.apply(slowMask, w, 0, 0, w, h, 0.25f, PaperTexture.Config.NONE, null);
+
+        DryNibTexture fastTex = new DryNibTexture(BrushCatalog.DryMode.DRY_NIB, dryPen, 123);
+        for (int i = 0; i < 10; i++) fastTex.advanceSample(10 + i * 24f, 32, 12, 0);
+        fastTex.setSegment(32, 32, 12, 0);
+        fastTex.apply(fastMask, w, 0, 0, w, h, 0.25f, PaperTexture.Config.NONE, null);
+
+        DryNibTexture hardTex = new DryNibTexture(BrushCatalog.DryMode.DRY_NIB, dryPen, 123);
+        for (int i = 0; i < 10; i++) hardTex.advanceSample(10 + i * 24f, 32, 12, 0);
+        hardTex.setSegment(32, 32, 12, 0);
+        hardTex.apply(hardMask, w, 0, 0, w, h, 0.95f, PaperTexture.Config.NONE, null);
+
+        int slowInk = countInked(slowMask), fastInk = countInked(fastMask), hardInk = countInked(hardMask);
+        check(slowInk < w * h && slowInk > 200, "60% dry nib creates organic voids while keeping ink (" + slowInk + ")");
+        check(fastInk < slowInk, "Faster dry-nib stroke skips more ink than slow stroke (fast=" + fastInk + ", slow=" + slowInk + ")");
+        check(hardInk > fastInk, "Firmer pressure recovers more ink on dry nib (hard=" + hardInk + ", light=" + fastInk + ")");
+
+        // 3. Dry felt marker produces breakup and preserves outer-edge ink catch.
+        ToolSettings dryMarker = ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT)
+                .size(54).minimum(24).headThickness(20).tilt(false).angle(0).bristles(65);
+        int[] feltMask = new int[w * h];
+        java.util.Arrays.fill(feltMask, 0xFF000000);
+        DryNibTexture feltTex = new DryNibTexture(BrushCatalog.DryMode.DRY_FELT, dryMarker, 777);
+        for (int i = 0; i < 8; i++) feltTex.advanceSample(10 + i * 10f, 32, 27, 0);
+        feltTex.setSegment(32, 32, 27, 0);
+        feltTex.apply(feltMask, w, 0, 0, w, h, 0.4f, PaperTexture.Config.NONE, null);
+        int feltInk = countInked(feltMask);
+        check(feltInk > 200 && feltInk < w * h - 200, "Dry felt marker has both ink and dry skips (" + feltInk + ")");
+    }
+
+    private static int countInked(int[] mask) {
+        int n = 0;
+        for (int px : mask) if ((px >>> 24) >= 128) n++;
+        return n;
     }
 
     private static void settings() throws Exception {

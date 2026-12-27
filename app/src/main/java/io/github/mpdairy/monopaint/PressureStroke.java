@@ -44,6 +44,8 @@ final class PressureStroke implements DrawingStroke {
     /** Flowing multi-bristle strands when bristles are enabled on a brush; null for solid/water stamps. */
     private final BristleStrands strands;
     private final BristleStrands.MaskSink strandSink;
+    /** Dry-nib / dry-felt shader for non-bristle brushes when dryness > 0; null otherwise. */
+    private final DryNibTexture dryNib;
     private float calligraphyFactor = 0.55f;
     private float previousX, previousY, previousRadius, previousAngle, previousPull, previousPressure;
     /** Which side of a crescent head leads the stroke: +1, -1, or 0 until the pen first moves. */
@@ -77,19 +79,24 @@ final class PressureStroke implements DrawingStroke {
     }
     /** @param ink the water and ink the wet brush pen, or a brush in watercolor mode, holds between strokes; or null, and a brush paints without watercolor */
     PressureStroke(ToneDocument document, ToolSettings settings, int gray, WetWatercolor wet, boolean transparent, boolean erasing, boolean smooth, BrushInk ink) {
-        this(document, settings, gray, erasing ? null : wet, transparent, true, erasing, smooth, ink, false, 0f, 1f);
+        this(document, settings, gray, erasing ? null : wet, transparent, true, erasing, smooth, ink, false, 0f, 1f, BrushCatalog.DryMode.BRISTLE);
     }
     PressureStroke(ToneDocument document, ToolSettings settings, int gray, WetWatercolor wet, boolean transparent, boolean erasing, boolean smooth, BrushInk ink,
                    boolean directionalCalligraphy, float downX, float downY) {
-        this(document, settings, gray, erasing ? null : wet, transparent, true, erasing, smooth, ink, directionalCalligraphy, downX, downY);
+        this(document, settings, gray, erasing ? null : wet, transparent, true, erasing, smooth, ink, directionalCalligraphy, downX, downY, BrushCatalog.DryMode.BRISTLE);
+    }
+    PressureStroke(ToneDocument document, ToolSettings settings, int gray, WetWatercolor wet, boolean transparent, boolean erasing, boolean smooth, BrushInk ink,
+                   boolean directionalCalligraphy, float downX, float downY, BrushCatalog.DryMode dryMode) {
+        this(document, settings, gray, erasing ? null : wet, transparent, true, erasing, smooth, ink, directionalCalligraphy, downX, downY, dryMode);
     }
     private PressureStroke(ToneDocument document, ToolSettings settings, int gray, WetWatercolor wet,
                            boolean transparent, boolean canvasControls, boolean erasing, boolean smooth, BrushInk ink) {
-        this(document, settings, gray, wet, transparent, canvasControls, erasing, smooth, ink, false, 0f, 1f);
+        this(document, settings, gray, wet, transparent, canvasControls, erasing, smooth, ink, false, 0f, 1f, BrushCatalog.DryMode.BRISTLE);
     }
     private PressureStroke(ToneDocument document, ToolSettings settings, int gray, WetWatercolor wet,
                            boolean transparent, boolean canvasControls, boolean erasing, boolean smooth, BrushInk ink,
-                           boolean directionalCalligraphy, float downX, float downY) {
+                           boolean directionalCalligraphy, float downX, float downY, BrushCatalog.DryMode dryMode) {
+        if (dryMode == null) dryMode = BrushCatalog.DryMode.BRISTLE;
         this.directionalCalligraphy = directionalCalligraphy && !erasing;
         float downLen = (float) Math.hypot(downX, downY);
         this.downX = downLen > 1e-4f ? downX / downLen : 0f;
@@ -111,17 +118,21 @@ final class PressureStroke implements DrawingStroke {
         // Running-out paint changes per dab, so dabs cannot be unioned. Wet paint takes
         // each pixel once per stroke, and flowing paint is told how often to rub it again.
         batchFlat=load==null && settings.bristles==0 && settings.head==ToolSettings.Head.FLAT && (this.wet==null || !this.settings.tool.water);
-        boolean useFlowingStrands = this.settings.bristles > 0 && !erasing && !this.settings.tool.water;
+        boolean useFlowingStrands = dryMode == BrushCatalog.DryMode.BRISTLE && this.settings.bristles > 0 && !erasing && !this.settings.tool.water;
+        boolean useDryNib = dryMode != BrushCatalog.DryMode.BRISTLE && this.settings.bristles > 0 && !erasing && !this.settings.tool.water;
         if (useFlowingStrands) {
-            strands = new BristleStrands(this.settings, document.width, document.height, sweep, BristleStrands.nextStrokeSeed());
+            PaperTexture.Config pageTex = document.isMaskingTarget() ? PaperTexture.Config.NONE : document.paperTexture();
+            strands = new BristleStrands(this.settings, document.width, document.height, sweep, BristleStrands.nextStrokeSeed(), pageTex);
             strandSink = (maskBuf, stride, left, top, w, h, pressure, travelDist, avgRadius) -> {
                 if (load != null && travelDist > 0f) load.travel(travelDist * avgRadius * 2f / maximum);
                 commitMask(maskBuf, stride, left, top, w, h, 1f, null, pressure);
             };
+            dryNib = null;
             side = 0; mask = null; pixels = null; canvas = null;
             hits = null; hitPaint = null;
         } else {
             strands = null; strandSink = null;
+            dryNib = useDryNib ? new DryNibTexture(dryMode, this.settings, BristleStrands.nextStrokeSeed()) : null;
             side = (int)Math.ceil(BrushStamp.extent(settings, maximum / 2f) * 2) + 4 + (batchFlat||sweep?66:0);
             mask = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
             pixels = new int[side * side]; canvas = new Canvas(mask);
@@ -175,6 +186,9 @@ final class PressureStroke implements DrawingStroke {
             previousX = x; previousY = y; previousRadius = radius; previousAngle = continuousAngle;
             previousPull = pull; previousPressure = normalizedPressure; started = true;
             return;
+        }
+        if (dryNib != null) {
+            dryNib.advanceSample(x, y, radius, started ? previousAngle + turn : angle);
         }
         // Tilt supplies heading only; pressure alone selects the head size.
         if (!started) {
@@ -250,6 +264,11 @@ final class PressureStroke implements DrawingStroke {
             if(sweep)canvas.drawPath(outline,paint);
             int cropX=Math.max(0,(int)Math.floor(l)-1),cropY=Math.max(0,(int)Math.floor(t)-1);
             int w=Math.min(side,(int)Math.ceil(r)+1)-cropX,h=Math.min(side,(int)Math.ceil(bottom)+1)-cropY;
+            if (dryNib != null) {
+                float mid = (a + b) * 0.5f;
+                dryNib.setSegment((x0 + x1) * 0.5f, (y0 + y1) * 0.5f,
+                        previousRadius + (radius - previousRadius) * mid, previousAngle + turn * mid);
+            }
             if(w>0 && h>0)applyMask(left+cropX,top+cropY,cropX,cropY,w,h,1,hits,pressure);
         }
     }
@@ -274,6 +293,7 @@ final class PressureStroke implements DrawingStroke {
             if(w<=0||h<=0)return;
             left+=cropX;top+=cropY;
         }
+        if (dryNib != null) dryNib.setSegment(x, y, radius, angle);
         applyMask(left,top,cropX,cropY,w,h,pull,null,pressure);
     }
     /** @param hits null, or the buffer for a run drawn with {@link #hitPaint}, whose alpha counts stamps */
@@ -292,7 +312,9 @@ final class PressureStroke implements DrawingStroke {
     }
     private void commitMask(int[] maskBuf, int stride, int left, int top, int w, int h, float pull, byte[] hits, float pressure) {
         PaperTexture.Config texture = document.isMaskingTarget() ? PaperTexture.Config.NONE : document.paperTexture();
-        if (texture.isActive()) {
+        if (dryNib != null) {
+            dryNib.apply(maskBuf, stride, left, top, w, h, pressure, texture, hits);
+        } else if (texture.isActive()) {
             for (int row = 0; row < h; row++) for (int col = 0; col < w; col++) {
                 int i = row * stride + col, a = maskBuf[i] >>> 24;
                 if (a == 0) continue;

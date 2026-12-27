@@ -988,6 +988,12 @@ public final class PaintActivity extends Activity implements ControlHost {
         BrushCatalog.BrushEntry entry = brushEntryForSlot(active);
         return entry != null && entry.monoline;
     }
+    BrushCatalog.DryMode activeDryMode() {
+        int active = brushSlots == null ? -1 : brushSlots.activeSlot();
+        if (active < 0) return BrushCatalog.DryMode.BRISTLE;
+        BrushCatalog.BrushEntry entry = brushEntryForSlot(active);
+        return entry != null ? entry.dryMode : BrushCatalog.DryMode.BRISTLE;
+    }
     NotePenProfile activeNoteProfile() {
         int active = brushSlots == null ? -1 : brushSlots.activeSlot();
         if (active < 0) return null;

@@ -118,7 +118,8 @@ final class ToolSettingsPanel extends SidePanel {
             ToolControls.add(form, current, SettingsForm.textSize(app.prefs.largeSettingsText()),
                     activeEntry != null && activeEntry.monoline,
                     activeEntry != null ? activeEntry.dryMode : BrushCatalog.DryMode.BRISTLE,
-                    activeEntry != null && activeEntry.tiltPencil);
+                    activeEntry != null && activeEntry.tiltPencil,
+                    activeEntry != null && activeEntry.technicalPencil);
         }
 
         boolean controls = form != null && form.content.getChildCount() > 0;

@@ -28,10 +28,12 @@ public final class FeatureGuardChecks {
             BrushCatalog.ID_INK_GPEN, BrushCatalog.ID_INK_DIP,
             BrushCatalog.ID_INK_ITALIC, BrushCatalog.ID_INK_BRUSH,
             // Pencils & Dry Media
-            BrushCatalog.ID_DRY_2H, BrushCatalog.ID_DRY_HB,
-            BrushCatalog.ID_DRY_4B, BrushCatalog.ID_DRY_8B,
+            BrushCatalog.ID_DRY_4H, BrushCatalog.ID_DRY_2H,
+            BrushCatalog.ID_DRY_H, BrushCatalog.ID_DRY_HB,
+            BrushCatalog.ID_DRY_B, BrushCatalog.ID_DRY_2B,
+            BrushCatalog.ID_DRY_4B, BrushCatalog.ID_DRY_6B,
+            BrushCatalog.ID_DRY_8B, BrushCatalog.ID_DRY_TECHNICAL,
             BrushCatalog.ID_DRY_CHARCOAL, BrushCatalog.ID_DRY_PASTEL,
-            BrushCatalog.ID_DRY_TEST_PENCIL,
             // Markers & Highlighters
             BrushCatalog.ID_MARKER_CHISEL, BrushCatalog.ID_MARKER_ALCOHOL,
             BrushCatalog.ID_MARKER_FELT, BrushCatalog.ID_MARKER_HIGHLIGHTER,

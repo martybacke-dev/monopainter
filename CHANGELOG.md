@@ -6,12 +6,15 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
-- **Experimental tilt-driven Test Pencil**: Added **Test Pencil** under
-  **Pencils & Dry Media** with **Pressure sensitivity** and **Tilt fade**
-  sliders—pen pressure controls stroke darkness only (no effect on stroke
-  width/size), tilting the pen broadens the stroke gently from upright to 45°
-  and rapidly up to **Max diameter** past 45°, and **Tilt fade** softens broad
-  tilted strokes so you press harder or layer passes to build dark shading.
+- **9 tilt-driven Drawing Pencils (4H–8B) and Technical Pencil**: Replaced
+  the 4 graphite presets and experimental Test Pencil under **Pencils & Dry
+  Media** with a full 9-grade set (**4H, 2H, H, HB, B, 2B, 4B, 6B, 8B**), all
+  powered by the new tilt-driven pencil engine (width controlled purely by
+  tilt, **Pressure sensitivity** for darkness, and **Tilt fade** to soften
+  broad tilted shading). Also added **Technical Pencil**, a mechanical pencil
+  with fixed lead-size radio presets (`0.2–2.0 mm`), hardness grades
+  (`H, HB, B, 2B, 4B`), fine graphite tooth, subtle built-in pressure
+  darkening, a toolbar `mm` badge, and 2-finger on-canvas lead-size stepping.
 
 - **Fixed width for all Markers & Highlighters**: All four brushes in
   **Markers & Highlighters** (Chisel Marker, Round Alcohol Marker, Flat Felt

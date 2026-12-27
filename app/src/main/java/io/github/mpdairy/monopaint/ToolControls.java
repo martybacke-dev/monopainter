@@ -34,10 +34,16 @@ final class ToolControls {
     /** Adds the controls for the current tool with explicit monoline, dryness, and tilt-pencil style. */
     static void add(SettingsForm form, ToolSettings current, float textSize, boolean monoline,
                     BrushCatalog.DryMode dryMode, boolean tiltPencil) {
+        add(form, current, textSize, monoline, dryMode, tiltPencil, false);
+    }
+
+    /** Adds the controls for the current tool with full brush-style flags. */
+    static void add(SettingsForm form, ToolSettings current, float textSize, boolean monoline,
+                    BrushCatalog.DryMode dryMode, boolean tiltPencil, boolean technicalPencil) {
         if (dryMode == null) dryMode = BrushCatalog.DryMode.BRISTLE;
         switch (current.tool) {
             case BRUSH: case WATERCOLOR: case WET_WATERCOLOR: case FLAT_WASH: brush(form, current, textSize, monoline, dryMode); break;
-            case PENCIL: pencil(form, textSize, tiltPencil); break;
+            case PENCIL: pencil(form, textSize, tiltPencil, technicalPencil); break;
             case ERASER: eraser(form, textSize); break;
             case SOFTEN: soften(form, textSize); break;
             case AIRBRUSH: airbrush(form, current, textSize, monoline); break;
@@ -127,7 +133,46 @@ final class ToolControls {
             form.hint("Colors mingle while wet. White adds water; use the dryer to set.");
     }
 
-    private static void pencil(SettingsForm form, float textSize, boolean tiltPencil) {
+    private static void pencil(SettingsForm form, float textSize, boolean tiltPencil, boolean technicalPencil) {
+        if (technicalPencil) {
+            form.footprint(64, textSize);
+            form.hint("Fixed-width mechanical pencil with subtle pressure darkening.");
+            android.widget.TextView sizeLabel = new android.widget.TextView(form.context);
+            sizeLabel.setText("Lead size");
+            sizeLabel.setTextColor(android.graphics.Color.BLACK);
+            sizeLabel.setPadding(0, Ui.dp(form.context, 6), 0, 0);
+            form.content.addView(sizeLabel);
+            Integer[] sizeIndices = new Integer[BrushCatalog.TECH_WIDTHS_TENTHS.length];
+            for (int i = 0; i < sizeIndices.length; i++) sizeIndices[i] = i;
+            LinearLayout sizeGrid = form.radioGrid(3,
+                    i -> NotePenProfile.formatMm(BrushCatalog.TECH_WIDTHS_TENTHS[i]) + " mm",
+                    i -> "Lead size: " + NotePenProfile.formatMm(BrushCatalog.TECH_WIDTHS_TENTHS[i]) + " mm",
+                    s -> BrushCatalog.technicalWidthIndex(s.maximum),
+                    (s, i) -> {
+                        int px = BrushCatalog.technicalWidthPx(i);
+                        return s.size(px).minimum(px).options(px, true, false);
+                    },
+                    sizeIndices);
+            Tooltips.set(sizeGrid, "tool_setting.tech_lead_size");
+
+            android.widget.TextView gradeLabel = new android.widget.TextView(form.context);
+            gradeLabel.setText("Hardness");
+            gradeLabel.setTextColor(android.graphics.Color.BLACK);
+            gradeLabel.setPadding(0, Ui.dp(form.context, 8), 0, 0);
+            form.content.addView(gradeLabel);
+            Integer[] gradeIndices = new Integer[BrushCatalog.TECH_GRADE_LABELS.length];
+            for (int i = 0; i < gradeIndices.length; i++) gradeIndices[i] = i;
+            android.widget.RadioGroup gradeRow = form.radio(
+                    i -> BrushCatalog.TECH_GRADE_LABELS[i],
+                    i -> "Hardness: " + BrushCatalog.TECH_GRADE_LABELS[i],
+                    s -> BrushCatalog.technicalGradeIndex(s.hardness),
+                    (s, i) -> s.hardness(BrushCatalog.TECH_GRADE_HARDNESS[i]),
+                    gradeIndices);
+            for (int i = 0; i < gradeRow.getChildCount(); i++) {
+                Tooltips.set(gradeRow.getChildAt(i), "tool_setting.tech_hardness");
+            }
+            return;
+        }
         form.footprint(84, textSize);
         sizes(form, "diameter", 128);
         tagSlider(form.percent("Hardness", s -> s.hardness, ToolSettings::hardness), "tool_setting.hardness");

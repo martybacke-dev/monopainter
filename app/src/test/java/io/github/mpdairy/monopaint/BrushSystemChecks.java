@@ -19,7 +19,7 @@ public final class BrushSystemChecks {
 
     private static void testCatalogDefaultsAndFavorites() {
         BrushCatalog catalog = new BrushCatalog();
-        check(catalog.entries().size() == 45, "Should seed 45 built-in brushes (33 curated + 4 Note + 8 Legacy), got " + catalog.entries().size());
+        check(catalog.entries().size() == 50, "Should seed 50 built-in brushes (38 curated + 4 Note + 8 Legacy), got " + catalog.entries().size());
         check(catalog.categories().size() == 8
                         && catalog.categories().get(0).equals(BrushCatalog.CATEGORY_INKING)
                         && catalog.categories().get(1).equals(BrushCatalog.CATEGORY_DRY_MEDIA)
@@ -31,7 +31,7 @@ public final class BrushSystemChecks {
                         && catalog.categories().get(7).equals(BrushCatalog.CATEGORY_LEGACY),
                 "Built-ins should be ordered across all 8 categories");
         check(catalog.inCategory(BrushCatalog.CATEGORY_INKING).size() == 6, "Inking & Pens should have 6 brushes");
-        check(catalog.inCategory(BrushCatalog.CATEGORY_DRY_MEDIA).size() == 7, "Pencils & Dry Media should have 7 brushes");
+        check(catalog.inCategory(BrushCatalog.CATEGORY_DRY_MEDIA).size() == 12, "Pencils & Dry Media should have 12 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_MARKERS).size() == 4, "Markers & Highlighters should have 4 brushes");
         for (BrushCatalog.BrushEntry m : catalog.inCategory(BrushCatalog.CATEGORY_MARKERS)) {
             check(m.monoline && m.settings.minimum == m.settings.maximum,
@@ -340,7 +340,8 @@ public final class BrushSystemChecks {
         BrushCatalog.BrushEntry customChisel = catalog.copy(BrushCatalog.ID_MARKER_CHISEL, "My Chisel");
         BrushCatalog.BrushEntry customDip = catalog.copy(BrushCatalog.ID_INK_DIP, "My Dip");
         BrushCatalog.BrushEntry customHatch = catalog.copy(BrushCatalog.ID_TEX_CROSS_HATCH_1, "My Hatch");
-        BrushCatalog.BrushEntry customTestPencil = catalog.copy(BrushCatalog.ID_DRY_TEST_PENCIL, "My Test Pencil");
+        BrushCatalog.BrushEntry customHB = catalog.copy(BrushCatalog.ID_DRY_HB, "My HB Pencil");
+        BrushCatalog.BrushEntry customTech = catalog.copy(BrushCatalog.ID_DRY_TECHNICAL, "My Tech Pencil");
         BrushCatalog.BrushEntry needle = catalog.require(BrushCatalog.ID_NOTE_NEEDLE_PEN);
         needle.noteProfile.selectPreset(0);
         needle.noteProfile.stepWidth(1); // 0.1 -> 0.2
@@ -386,10 +387,15 @@ public final class BrushSystemChecks {
         BrushCatalog.BrushEntry decHatch = decoded.catalog.require(customHatch.id);
         check(decHatch.settings.pattern == ToolSettings.Pattern.CROSS_HATCH_1 && decHatch.monoline,
                 "Codec preserves Cross Hatch pattern and monoline flag");
-        BrushCatalog.BrushEntry decTestPencil = decoded.catalog.require(customTestPencil.id);
-        check(decTestPencil.tiltPencil && decoded.catalog.require(BrushCatalog.ID_DRY_TEST_PENCIL).tiltPencil,
-                "Codec v6 preserves tiltPencil flag on built-in and copied Test Pencil");
-        testTiltPencilBehavior(decoded.catalog.require(BrushCatalog.ID_DRY_TEST_PENCIL).settings);
+        BrushCatalog.BrushEntry decHB = decoded.catalog.require(customHB.id);
+        check(decHB.tiltPencil && !decHB.technicalPencil && decoded.catalog.require(BrushCatalog.ID_DRY_HB).tiltPencil,
+                "Codec v7 preserves tiltPencil flag on built-in and copied drawing pencils");
+        BrushCatalog.BrushEntry decTech = decoded.catalog.require(customTech.id);
+        check(decTech.technicalPencil && decTech.monoline && decTech.tiltPencil
+                        && decoded.catalog.require(BrushCatalog.ID_DRY_TECHNICAL).technicalPencil,
+                "Codec v7 preserves technicalPencil flag on built-in and copied Technical Pencil");
+        testTiltPencilBehavior(decoded.catalog.require(BrushCatalog.ID_DRY_HB).settings);
+        testTechnicalPencilBehavior(decoded.catalog);
         BrushCatalog.BrushEntry decodedNeedle = decoded.catalog.require(BrushCatalog.ID_NOTE_NEEDLE_PEN);
         check(decodedNeedle.noteProfile.activeIndex() == 0
                         && decodedNeedle.noteProfile.activeWidthTenths() == 2
@@ -455,6 +461,38 @@ public final class BrushSystemChecks {
                 "Higher Tilt fade must progressively lighten broad tilted strokes (" + noFadeBroad + " > " + defaultFadeBroad + " > " + fullFadeBroad + ")");
         check(fullFadeFirm > fullFadeBroad,
                 "Firm pressure still darkens a broad tilted stroke with Tilt fade enabled (" + fullFadeFirm + " vs " + fullFadeBroad + ")");
+    }
+
+    private static void testTechnicalPencilBehavior(BrushCatalog catalog) {
+        String[] grades = {
+                BrushCatalog.ID_DRY_4H, BrushCatalog.ID_DRY_2H, BrushCatalog.ID_DRY_H,
+                BrushCatalog.ID_DRY_HB, BrushCatalog.ID_DRY_B, BrushCatalog.ID_DRY_2B,
+                BrushCatalog.ID_DRY_4B, BrushCatalog.ID_DRY_6B, BrushCatalog.ID_DRY_8B
+        };
+        for (String id : grades) {
+            BrushCatalog.BrushEntry e = catalog.require(id);
+            check(e.tiltPencil && !e.technicalPencil, "Drawing pencil must use tilt-driven engine: " + id);
+        }
+        check(!catalog.require(BrushCatalog.ID_DRY_CHARCOAL).tiltPencil
+                        && !catalog.require(BrushCatalog.ID_DRY_PASTEL).tiltPencil,
+                "Vine Charcoal and Soft Chalk Pastel remain on their existing engine");
+
+        BrushCatalog.BrushEntry tech = catalog.require(BrushCatalog.ID_DRY_TECHNICAL);
+        check(tech.technicalPencil && tech.monoline && tech.tiltPencil, "Technical Pencil flags set");
+        check(tech.summary().equals("0.5 mm · HB · Fixed width"), "Technical Pencil summary: " + tech.summary());
+        check(BrushCatalog.TECH_WIDTHS_TENTHS.length == 9 && BrushCatalog.TECH_WIDTHS_PX.length == 9,
+                "Technical Pencil has 9 discrete lead sizes (0.2–2.0 mm)");
+        for (int i = 0; i < BrushCatalog.TECH_WIDTHS_PX.length; i++) {
+            int px = BrushCatalog.technicalWidthPx(i);
+            check(BrushCatalog.technicalWidthIndex(px) == i, "Technical width pixel mapping must be unique for index " + i);
+        }
+        // Zero tilt/pressure width change, subtle built-in pressure darkening.
+        check(ToolStroke.tiltPencilDiameter(tech.settings, 0f, 0f) == 6f
+                        && ToolStroke.tiltPencilDiameter(tech.settings, 65f, 0f) == 6f,
+                "Technical Pencil width is fixed regardless of tilt");
+        int light = sampleToneSum(tech.settings, 0.10f, 0f);
+        int firm = sampleToneSum(tech.settings, 0.55f, 0f);
+        check(light > 0 && firm > light, "Technical Pencil has subtle built-in pressure darkening (" + light + " vs " + firm + ")");
     }
 
     private static int sampleToneSum(ToolSettings settings, float pressure, float tiltY) {

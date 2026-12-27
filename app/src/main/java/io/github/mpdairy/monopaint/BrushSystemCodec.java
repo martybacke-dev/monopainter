@@ -19,6 +19,7 @@ final class BrushSystemCodec {
     private static final int MAGIC_V4 = 0x4d504204;
     private static final int MAGIC_V5 = 0x4d504205;
     private static final int MAGIC_V6 = 0x4d504206;
+    private static final int MAGIC_V7 = 0x4d504207;
     private static final int MAX_BYTES = 200_000;
 
     private BrushSystemCodec() { }
@@ -26,7 +27,7 @@ final class BrushSystemCodec {
     static byte[] encode(BrushCatalog catalog, BrushSlots slots) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
-        out.writeInt(MAGIC_V6);
+        out.writeInt(MAGIC_V7);
         out.writeInt(ToolLibrary.FORMAT);
 
         List<BrushCatalog.BrushEntry> all = catalog.entries();
@@ -61,6 +62,7 @@ final class BrushSystemCodec {
             out.writeBoolean(entry.directionalCalligraphy);
             out.writeByte(entry.dryMode.ordinal());
             out.writeBoolean(entry.tiltPencil);
+            out.writeBoolean(entry.technicalPencil);
         }
 
         out.writeInt(slots.visibleCount());
@@ -86,7 +88,7 @@ final class BrushSystemCodec {
         try {
             DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes));
             int magic = in.readInt();
-            if (magic != MAGIC_V1 && magic != MAGIC_V2 && magic != MAGIC_V3 && magic != MAGIC_V4 && magic != MAGIC_V5 && magic != MAGIC_V6) {
+            if (magic != MAGIC_V1 && magic != MAGIC_V2 && magic != MAGIC_V3 && magic != MAGIC_V4 && magic != MAGIC_V5 && magic != MAGIC_V6 && magic != MAGIC_V7) {
                 throw new IOException("Unknown brush system format");
             }
             int settingsVersion = in.readInt();
@@ -110,7 +112,12 @@ final class BrushSystemCodec {
                         existing.settings = profile.toToolSettings().cursor(settings.cursorMode, settings.ignoreSystemCursor);
                     } else if (existing.noteProfile == null && BrushCatalog.isBrushTool(settings.tool)) {
                         ToolSettings normalized = settings.automaticHead();
-                        if (existing.monoline) {
+                        if (existing.technicalPencil) {
+                            int px = BrushCatalog.technicalWidthPx(BrushCatalog.technicalWidthIndex(normalized.maximum));
+                            int h = BrushCatalog.TECH_GRADE_HARDNESS[BrushCatalog.technicalGradeIndex(normalized.hardness)];
+                            normalized = normalized.size(px).minimum(px).options(px, true, false)
+                                    .hardness(h).grain(0).pressureResponse(BrushCatalog.TECH_PRESSURE_SENSITIVITY).strength(0);
+                        } else if (existing.monoline) {
                             if (normalized.minimum != normalized.maximum) {
                                 normalized = normalized.minimum(normalized.maximum);
                             }
@@ -163,9 +170,10 @@ final class BrushSystemCodec {
                     dryMode = dModes[dOrd];
                 }
                 boolean tiltPencil = magic >= MAGIC_V6 && in.readBoolean();
+                boolean technicalPencil = magic >= MAGIC_V7 && in.readBoolean();
                 if (profile != null) current = profile.toToolSettings().cursor(current.cursorMode, current.ignoreSystemCursor);
                 catalog.addCustom(id, name, category, favorite, defaults, current, iconKind, monoline, profile,
-                        defaultMedium, smoothEdges, directionalCalligraphy, dryMode, tiltPencil);
+                        defaultMedium, smoothEdges, directionalCalligraphy, dryMode, tiltPencil, technicalPencil);
             }
 
             int visibleCount = in.readInt();
@@ -184,7 +192,11 @@ final class BrushSystemCodec {
                     throw new IOException("Invalid sub-brush count");
                 }
                 List<String> ids = new ArrayList<>(subCount);
-                for (int j = 0; j < subCount; j++) ids.add(in.readUTF());
+                for (int j = 0; j < subCount; j++) {
+                    String bid = in.readUTF();
+                    if ("builtin:dry_test_pencil".equals(bid)) bid = BrushCatalog.ID_DRY_HB;
+                    ids.add(bid);
+                }
                 slots.restoreSlotState(i, activeIndex, ids);
             }
             slots.sanitizeAgainst(catalog);

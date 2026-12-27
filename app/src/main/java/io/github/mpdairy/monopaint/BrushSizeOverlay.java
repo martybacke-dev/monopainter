@@ -159,6 +159,14 @@ final class BrushSizeOverlay {
               float pageScale, int uprightDeg, BrushSizeGesture.Target mode, ToolSettings settings,
               NotePenProfile noteProfile, boolean canRotateNib, boolean rotatingNib,
               boolean dragging, Consumer<Rect> changed) {
+        show(target, cx, cy, viewCx, viewCy, density, pageScale, uprightDeg, mode, settings,
+                noteProfile, false, canRotateNib, rotatingNib, dragging, changed);
+    }
+
+    void show(Bitmap target, float cx, float cy, float viewCx, float viewCy, float density,
+              float pageScale, int uprightDeg, BrushSizeGesture.Target mode, ToolSettings settings,
+              NotePenProfile noteProfile, boolean technicalPencil, boolean canRotateNib, boolean rotatingNib,
+              boolean dragging, Consumer<Rect> changed) {
         hasRotateKnob = false;
         if (target == null || target.isRecycled() || settings == null || mode == BrushSizeGesture.Target.NONE) return;
 
@@ -215,6 +223,9 @@ final class BrushSizeOverlay {
         } else if (noteProfile != null && noteProfile.hasWidthControls()) {
             valueText = String.format(Locale.US, "%d px (%s mm)",
                     pixelSize, NotePenProfile.formatMm(noteProfile.activeWidthTenths()));
+        } else if (technicalPencil) {
+            valueText = String.format(Locale.US, "%d px (%s mm)",
+                    pixelSize, BrushCatalog.technicalWidthCaption(pixelSize));
         } else if (canRotateNib) {
             valueText = pixelSize + " px \u00B7 " + settings.angle + "\u00B0";
         } else {

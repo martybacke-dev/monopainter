@@ -133,12 +133,65 @@ final class SettingsForm {
             choice.setChecked(value.equals(selected.apply(editor.current())));
         }
         content.addView(group);
+        refreshers.add(() -> {
+            T current = selected.apply(editor.current());
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View child = group.getChildAt(i);
+                if (child instanceof RadioButton) {
+                    ((RadioButton) child).setChecked(current != null && current.equals(child.getTag()));
+                }
+            }
+        });
         group.setOnCheckedChangeListener((g, id) -> {
+            if (syncing) return;
             View choice = g.findViewById(id);
             @SuppressWarnings("unchecked") T value = choice == null ? null : (T)choice.getTag();
             if (value != null) change(apply.apply(editor.current(), value));
         });
         return group;
+    }
+
+    /** A multi-row grid of mutually exclusive radio buttons, {@code columns} per row. */
+    final <T> LinearLayout radioGrid(int columns, Function<T, String> label, Function<T, String> description,
+                                     Function<ToolSettings, T> selected, BiFunction<ToolSettings, T, ToolSettings> apply,
+                                     T[] values) {
+        LinearLayout grid = new LinearLayout(context);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        java.util.ArrayList<RadioButton> buttons = new java.util.ArrayList<>(values.length);
+        for (int i = 0; i < values.length; i += columns) {
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            int end = Math.min(i + columns, values.length);
+            for (int j = i; j < end; j++) {
+                final T value = values[j];
+                RadioButton choice = new RadioButton(context);
+                choice.setId(View.generateViewId());
+                choice.setText(label.apply(value));
+                choice.setTextColor(Color.BLACK);
+                choice.setContentDescription(description.apply(value));
+                choice.setTag(value);
+                choice.setChecked(value.equals(selected.apply(editor.current())));
+                row.addView(choice, new LinearLayout.LayoutParams(0, dp(48), 1));
+                buttons.add(choice);
+                choice.setOnClickListener(v -> {
+                    if (syncing) return;
+                    for (RadioButton other : buttons) other.setChecked(other == choice);
+                    change(apply.apply(editor.current(), value));
+                });
+            }
+            for (int pad = end - i; pad < columns; pad++) {
+                row.addView(new View(context), new LinearLayout.LayoutParams(0, dp(48), 1));
+            }
+            grid.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+        content.addView(grid, new LinearLayout.LayoutParams(-1, -2));
+        refreshers.add(() -> {
+            T current = selected.apply(editor.current());
+            for (RadioButton b : buttons) {
+                b.setChecked(current != null && current.equals(b.getTag()));
+            }
+        });
+        return grid;
     }
 
     /** Shows {@code row} only while {@code shown} holds for the current settings. */

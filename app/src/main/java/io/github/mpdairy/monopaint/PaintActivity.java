@@ -1000,6 +1000,12 @@ public final class PaintActivity extends Activity implements ControlHost {
         BrushCatalog.BrushEntry entry = brushEntryForSlot(active);
         return entry != null && entry.tiltPencil;
     }
+    boolean isActiveTechnicalPencil() {
+        int active = brushSlots == null ? -1 : brushSlots.activeSlot();
+        if (active < 0) return false;
+        BrushCatalog.BrushEntry entry = brushEntryForSlot(active);
+        return entry != null && entry.technicalPencil;
+    }
     NotePenProfile activeNoteProfile() {
         int active = brushSlots == null ? -1 : brushSlots.activeSlot();
         if (active < 0) return null;
@@ -1020,6 +1026,15 @@ public final class PaintActivity extends Activity implements ControlHost {
                     library.edit(entry.settings);
                     saveToolState();
                     toolbar.refreshToolSelection();
+                }
+                return;
+            }
+            if (entry != null && entry.technicalPencil) {
+                if (applySize) {
+                    int px = BrushCatalog.technicalWidthPx(value);
+                    if (px != entry.settings.maximum) {
+                        editActiveBrush(entry.settings.size(px).minimum(px).options(px, true, false));
+                    }
                 }
                 return;
             }

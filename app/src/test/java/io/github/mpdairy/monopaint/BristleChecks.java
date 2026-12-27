@@ -185,17 +185,54 @@ public final class BristleChecks {
         check(fastInk < slowInk, "Faster dry-nib stroke skips more ink than slow stroke (fast=" + fastInk + ", slow=" + slowInk + ")");
         check(hardInk > fastInk, "Firmer pressure recovers more ink on dry nib (hard=" + hardInk + ", light=" + fastInk + ")");
 
-        // 3. Dry felt marker produces breakup and preserves outer-edge ink catch.
+        // 3. Stroke-following dry felt marker produces directional streaks and fills in on repeated passes.
+        // Move perpendicular to the flat edge (angle=0 -> vertical stroke) for the broad 48 px chisel sweep.
         ToolSettings dryMarker = ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT)
                 .size(54).minimum(24).headThickness(20).tilt(false).angle(0).bristles(65);
-        int[] feltMask = new int[w * h];
-        java.util.Arrays.fill(feltMask, 0xFF000000);
-        DryNibTexture feltTex = new DryNibTexture(BrushCatalog.DryMode.DRY_FELT, dryMarker, 777);
-        for (int i = 0; i < 8; i++) feltTex.advanceSample(10 + i * 10f, 32, 27, 0);
-        feltTex.setSegment(32, 32, 27, 0);
-        feltTex.apply(feltMask, w, 0, 0, w, h, 0.4f, PaperTexture.Config.NONE, null);
-        int feltInk = countInked(feltMask);
-        check(feltInk > 200 && feltInk < w * h - 200, "Dry felt marker has both ink and dry skips (" + feltInk + ")");
+        ToneDocument feltDoc = new ToneDocument(120, 220);
+        feltDoc.begin();
+        BristleStrands felt1 = new BristleStrands(dryMarker, feltDoc.width, feltDoc.height, false, 701,
+                PaperTexture.Config.NONE, BrushCatalog.DryMode.DRY_FELT);
+        BristleStrands.MaskSink feltSink = (mask, stride, left, top, mw, mh, p, d, r) -> feltDoc.paintMask(mask, stride, left, top, mw, mh, 0);
+        for (int i = 0; i <= 16; i++) felt1.sample(60f, 20 + i * 10f, 24f, 0f, 0.5f, feltSink);
+        felt1.finish(feltSink);
+        feltDoc.finish();
+        int pass1Ink = countTransitions(feltDoc, 30, 30, 90, 190)[2];
+        check(pass1Ink > 800 && pass1Ink < 60 * 160 - 800, "Dry felt pass 1 has both ink and dry skips (" + pass1Ink + ")");
+
+        // Two more passes over the exact same path must progressively fill in the gaps.
+        for (int seed : new int[]{702, 703}) {
+            feltDoc.begin();
+            BristleStrands feltNext = new BristleStrands(dryMarker, feltDoc.width, feltDoc.height, false, seed,
+                    PaperTexture.Config.NONE, BrushCatalog.DryMode.DRY_FELT);
+            for (int i = 0; i <= 16; i++) feltNext.sample(60f, 20 + i * 10f, 24f, 0f, 0.5f, feltSink);
+            feltNext.finish(feltSink);
+            feltDoc.finish();
+        }
+        int pass3Ink = countTransitions(feltDoc, 30, 30, 90, 190)[2];
+        check(pass3Ink > pass1Ink + 800, "Repeated dry-felt passes fill in gaps (pass1=" + pass1Ink + ", pass3=" + pass3Ink + ")");
+
+        // 4. Narrow dry pen with different per-stroke seeds also fills in when re-traced.
+        int[] penPass1 = new int[w * h], penPass2 = new int[w * h];
+        java.util.Arrays.fill(penPass1, 0xFF000000);
+        java.util.Arrays.fill(penPass2, 0xFF000000);
+        DryNibTexture p1 = new DryNibTexture(BrushCatalog.DryMode.DRY_NIB, dryPen, 501);
+        DryNibTexture p2 = new DryNibTexture(BrushCatalog.DryMode.DRY_NIB, dryPen, 999);
+        for (int i = 0; i < 8; i++) {
+            p1.advanceSample(10 + i * 12f, 32, 4, 0);
+            p2.advanceSample(10 + i * 12f, 32, 4, 0);
+        }
+        p1.setSegment(32, 32, 4, 0);
+        p2.setSegment(32, 32, 4, 0);
+        p1.apply(penPass1, w, 0, 0, w, h, 0.4f, PaperTexture.Config.NONE, null);
+        p2.apply(penPass2, w, 0, 0, w, h, 0.4f, PaperTexture.Config.NONE, null);
+        int unionInk = 0, firstOnly = 0;
+        for (int i = 0; i < w * h; i++) {
+            boolean a = (penPass1[i] >>> 24) >= 128, b = (penPass2[i] >>> 24) >= 128;
+            if (a) firstOnly++;
+            if (a || b) unionInk++;
+        }
+        check(unionInk > firstOnly + 150, "Second dry-pen stroke fills in gaps from first stroke (first=" + firstOnly + ", union=" + unionInk + ")");
     }
 
     private static int countInked(int[] mask) {

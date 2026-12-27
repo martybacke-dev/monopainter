@@ -20,6 +20,7 @@ final class DryNibTexture {
     private final ToolSettings settings;
     private final float dryness;
     private final int seed;
+    private final int grainOffX, grainOffY;
     private final float[] feltProfile;
 
     private boolean hasPrev;
@@ -36,6 +37,8 @@ final class DryNibTexture {
         this.settings = settings;
         this.dryness = Math.max(0f, Math.min(MAX_DRYNESS, settings.bristles)) / 100f;
         this.seed = seed;
+        this.grainOffX = seed & MASK;
+        this.grainOffY = (seed >>> 8) & MASK;
         if (this.mode == BrushCatalog.DryMode.DRY_FELT) {
             this.feltProfile = new float[FELT_SAMPLES];
             initFeltProfile();
@@ -116,17 +119,16 @@ final class DryNibTexture {
         byte[] grain = usePageTexture ? null : fineTile();
 
         // Speed increases starvation; firmer pressure squeezes more ink into paper valleys.
-        float baseThresh = dryness * (0.74f + 0.26f * speedFactor - 0.18f * p);
+        float baseThresh = dryness * (0.70f + 0.28f * speedFactor - 0.20f * p);
         boolean isFelt = mode == BrushCatalog.DryMode.DRY_FELT;
-        boolean narrowNib = !isFelt && span <= 10f;
         float invSpan = 1f / Math.max(1f, span);
-        float soft = isFelt ? 0.15f : 0.14f;
+        float soft = 0.14f;
         float invSoft = 1f / soft;
 
         for (int row = 0; row < h; row++) {
             int py = top + row;
             int rowBase = row * stride;
-            int gy = (py & MASK) * TILE;
+            int gy = ((py + grainOffY) & MASK) * TILE;
             float dy = py + 0.5f - segY;
             for (int col = 0; col < w; col++) {
                 int i = rowBase + col;
@@ -136,7 +138,7 @@ final class DryNibTexture {
                 int px = left + col;
                 float height = usePageTexture
                         ? pageTexture.height(px, py)
-                        : (grain[gy + (px & MASK)] & 255) / 255f;
+                        : (grain[gy + ((px + grainOffX) & MASK)] & 255) / 255f;
 
                 float thresh = baseThresh;
                 if (isFelt) {
@@ -145,15 +147,15 @@ final class DryNibTexture {
                     if (u < -1f) u = -1f;
                     else if (u > 1f) u = 1f;
                     float absU = Math.abs(u);
-                    // Subtle outer-edge catch on drying felt/chisel markers.
                     float edgeCatch = absU > 0.72f ? 0.13f * dryness * ((absU - 0.72f) / 0.28f) : 0f;
                     thresh += sampleFelt(u) * dryness - edgeCatch;
-                } else if (narrowNib) {
-                    // Longitudinal ink-flow skipping on thin pens and fineliners.
+                } else {
+                    // Longitudinal ink-flow sputtering along the stroke (fresh per stroke so re-tracing fills in).
                     float dx = px + 0.5f - segX;
                     float sAlong = arcLength + dx * tx + dy * ty;
-                    float flow = valueNoise1D(sAlong * 0.045f, seed ^ 0x51a7);
-                    thresh += (0.5f - flow) * 0.28f * dryness;
+                    float flow = 0.65f * valueNoise1D(sAlong * 0.055f, seed ^ 0x51a7)
+                            + 0.35f * valueNoise1D(sAlong * 0.14f, seed ^ 0x3c91);
+                    thresh += (0.5f - flow) * 0.48f * dryness;
                 }
 
                 float keep = (height - thresh + soft) * invSoft;

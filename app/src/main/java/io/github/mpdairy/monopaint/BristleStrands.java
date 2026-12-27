@@ -36,8 +36,10 @@ final class BristleStrands {
     private final ToolSettings settings;
     private final int docWidth, docHeight;
     private final boolean smooth;
+    private final BrushCatalog.DryMode dryMode;
     private final float amount;
     private final int seed;
+    private final int grainOffX, grainOffY;
     private final PaperTexture.Config pageTexture;
 
     // Pre-allocated per-strand geometry & state (zero allocations during sample()).
@@ -65,21 +67,33 @@ final class BristleStrands {
     private float speedFactor;
 
     BristleStrands(ToolSettings settings, int docWidth, int docHeight, boolean smooth, int seed) {
-        this(settings, docWidth, docHeight, smooth, seed, PaperTexture.Config.NONE);
+        this(settings, docWidth, docHeight, smooth, seed, PaperTexture.Config.NONE, BrushCatalog.DryMode.BRISTLE);
     }
 
     BristleStrands(ToolSettings settings, int docWidth, int docHeight, boolean smooth, int seed,
                    PaperTexture.Config pageTexture) {
+        this(settings, docWidth, docHeight, smooth, seed, pageTexture, BrushCatalog.DryMode.BRISTLE);
+    }
+
+    BristleStrands(ToolSettings settings, int docWidth, int docHeight, boolean smooth, int seed,
+                   PaperTexture.Config pageTexture, BrushCatalog.DryMode dryMode) {
         this.settings = settings;
         this.docWidth = docWidth;
         this.docHeight = docHeight;
         this.smooth = smooth;
-        this.amount = Math.max(0f, Math.min(1f, settings.bristles / 100f));
+        this.dryMode = dryMode == null ? BrushCatalog.DryMode.BRISTLE : dryMode;
+        int raw = this.dryMode == BrushCatalog.DryMode.BRISTLE
+                ? settings.bristles : Math.min(DryNibTexture.MAX_DRYNESS, settings.bristles);
+        this.amount = Math.max(0f, Math.min(1f, raw / 100f));
         this.seed = seed;
+        this.grainOffX = seed & 255;
+        this.grainOffY = (seed >>> 8) & 255;
         this.pageTexture = pageTexture == null ? PaperTexture.Config.NONE : pageTexture;
 
         int maxWidth = Math.max(4, settings.maximum);
-        this.count = Math.max(7, Math.min(32, Math.round(maxWidth * 0.28f) + 4));
+        this.count = this.dryMode == BrushCatalog.DryMode.BRISTLE
+                ? Math.max(7, Math.min(32, Math.round(maxWidth * 0.28f) + 4))
+                : Math.max(9, Math.min(36, Math.round(maxWidth * 0.38f) + 5));
 
         this.u = new float[count];
         this.baseHalf = new float[count];
@@ -100,38 +114,59 @@ final class BristleStrands {
     }
 
     private void initStrands(int maxWidth) {
-        // Build random clump attractors so hairs group into organic tufts rather than a uniform comb.
+        boolean isBristle = dryMode == BrushCatalog.DryMode.BRISTLE;
+        boolean isFelt = dryMode == BrushCatalog.DryMode.DRY_FELT;
+        // Build random clump attractors for bristles; felt/dry nib fibers stay straight and un-clumped.
         int clumps = Math.max(3, count / 5);
-        float[] attractors = new float[clumps];
-        for (int c = 0; c < clumps; c++) {
-            attractors[c] = -0.88f + 1.76f * ((c + 0.15f + 0.7f * rand(c, 11)) / clumps);
+        float[] attractors = isBristle ? new float[clumps] : null;
+        if (isBristle) {
+            for (int c = 0; c < clumps; c++) {
+                attractors[c] = -0.88f + 1.76f * ((c + 0.15f + 0.7f * rand(c, 11)) / clumps);
+            }
         }
 
         float step = 1.92f / count;
-        float clumpPull = 0.16f + 0.20f * amount;
-        float widthScale = 1.45f - 1.02f * (float) Math.pow(amount, 0.82);
-        float lengthScale = Math.max(14f, maxWidth * 0.9f);
+        float clumpPull = isBristle ? (0.16f + 0.20f * amount) : 0f;
+        float widthScale = isBristle
+                ? (1.45f - 1.02f * (float) Math.pow(amount, 0.82))
+                : (1.55f - 0.90f * (float) Math.pow(amount, 0.85));
+        float lengthScale = isBristle
+                ? Math.max(14f, maxWidth * 0.9f)
+                : Math.max(16f, maxWidth * 0.75f);
 
         for (int i = 0; i < count; i++) {
-            float pos = -0.96f + (i + 0.5f) * step + (rand(i, 1) - 0.5f) * step * 0.85f;
-            float nearest = attractors[0];
-            float bestDist = Math.abs(pos - nearest);
-            for (int c = 1; c < clumps; c++) {
-                float d = Math.abs(pos - attractors[c]);
-                if (d < bestDist) { bestDist = d; nearest = attractors[c]; }
+            float jitterScale = isBristle ? 0.85f : 0.45f;
+            float pos = -0.96f + (i + 0.5f) * step + (rand(i, 1) - 0.5f) * step * jitterScale;
+            if (isBristle) {
+                float nearest = attractors[0];
+                float bestDist = Math.abs(pos - nearest);
+                for (int c = 1; c < clumps; c++) {
+                    float d = Math.abs(pos - attractors[c]);
+                    if (d < bestDist) { bestDist = d; nearest = attractors[c]; }
+                }
+                pos += (nearest - pos) * clumpPull * (0.4f + 0.6f * rand(i, 2));
             }
-            pos += (nearest - pos) * clumpPull * (0.4f + 0.6f * rand(i, 2));
             pos = Math.max(-0.98f, Math.min(0.98f, pos));
             u[i] = pos;
 
-            // Vary strand width organically (some thick paint-loaded tufts, some fine hairs).
-            float sizeJitter = 0.50f + 0.85f * rand(i, 3);
+            // Vary strand width organically (bristles vary widely; felt/dry-nib fibers are finer and tighter).
+            float sizeJitter = isBristle ? (0.50f + 0.85f * rand(i, 3)) : (0.72f + 0.42f * rand(i, 3));
             float edgeTaper = settings.head == ToolSettings.Head.ROUND ? (1f - 0.25f * pos * pos)
                     : settings.head == ToolSettings.Head.FILBERT ? (1f - 0.15f * pos * pos) : 1f;
             baseHalf[i] = (1.0f / count) * widthScale * sizeJitter * edgeTaper;
 
-            // Outer hairs fray and dry slightly faster than core hairs.
-            skipBias[i] = rand(i, 4) + 0.28f * pos * pos;
+            if (isBristle) {
+                // Outer hairs fray and dry slightly faster than core hairs.
+                skipBias[i] = rand(i, 4) + 0.28f * pos * pos;
+            } else if (isFelt) {
+                // Drying felt/chisel markers starve in the middle while outer edges still catch ink.
+                float absP = Math.abs(pos);
+                float edgeBonus = absP > 0.72f ? -0.26f * ((absP - 0.72f) / 0.28f) : 0f;
+                skipBias[i] = rand(i, 4) * 0.85f + edgeBonus;
+            } else {
+                // Broad dry ink nibs starve evenly across the nib with crisp longitudinal skips.
+                skipBias[i] = rand(i, 4) * 0.90f;
+            }
             dryPhase[i] = rand(i, 5) * 512f;
             dryFreq[i] = (0.65f + 1.15f * rand(i, 6)) / lengthScale;
             wanderPhase[i] = rand(i, 7) * 512f;
@@ -286,16 +321,19 @@ final class BristleStrands {
                               float[] outX, float[] outY, float[] outR, boolean[] outActive) {
         float span = projectedSpan(radius, headAngle);
         float p = Math.max(0f, Math.min(1f, Float.isFinite(pressure) ? pressure : 0.5f));
-        // Speed increases dry-brush breakup; firmer pressure pushes more hairs into contact.
-        float baseSkip = Math.max(0f, (amount - 0.18f) * 0.72f) - 0.14f
-                + speedFactor * 0.20f * amount
-                - p * 0.12f * amount;
-        float distFray = Math.min(0.18f, s / 900f) * amount;
+        boolean isBristle = dryMode == BrushCatalog.DryMode.BRISTLE;
+        // Speed increases dry breakup; firmer pressure pushes more fibers/hairs into contact.
+        float baseSkip = isBristle
+                ? Math.max(0f, (amount - 0.18f) * 0.72f) - 0.14f + speedFactor * 0.20f * amount - p * 0.12f * amount
+                : Math.max(0f, (amount - 0.05f) * 0.88f) - 0.06f + speedFactor * 0.26f * amount - p * 0.16f * amount;
+        float distFray = isBristle ? Math.min(0.18f, s / 900f) * amount : 0f;
         // Very narrow tips keep core hairs active so light strokes don't disappear.
         boolean tinyTip = span < 2.2f;
 
         for (int i = 0; i < count; i++) {
-            float wander = (valueNoise1D(s * 0.014f + wanderPhase[i], seed ^ 0x1357) - 0.5f) * 0.06f * amount;
+            float wander = isBristle
+                    ? (valueNoise1D(s * 0.014f + wanderPhase[i], seed ^ 0x1357) - 0.5f) * 0.06f * amount
+                    : 0f;
             float uEff = Math.max(-1f, Math.min(1f, u[i] + wander));
             outX[i] = cx + nx * (uEff * span);
             outY[i] = cy + ny * (uEff * span);
@@ -303,7 +341,7 @@ final class BristleStrands {
             float n1 = valueNoise1D(s * dryFreq[i] + dryPhase[i], seed ^ (i * 0x45d9f3b));
             float n2 = valueNoise1D(s * dryFreq[i] * 0.35f + dryPhase[i] * 1.7f, seed ^ 0x7b1d);
             float wetness = 0.65f * n1 + 0.35f * n2;
-            float threshold = baseSkip + skipBias[i] * amount * 0.36f + distFray * u[i] * u[i];
+            float threshold = baseSkip + skipBias[i] * amount * (isBristle ? 0.36f : 0.42f) + distFray * u[i] * u[i];
 
             // Keep the innermost hair anchored on hairline tips.
             if (tinyTip && Math.abs(u[i]) < 0.20f) threshold = Math.min(threshold, 0.35f);
@@ -360,10 +398,11 @@ final class BristleStrands {
             rasterizeCapsule(left, top, w, h, prevSX[i], prevSY[i], r0, currSX[i], currSY[i], r1);
         }
 
-        // Crisp paper-valley dry-brush skipping on higher bristle settings and fast strokes.
+        // Crisp paper-valley dry skipping on higher dryness/bristle settings and fast strokes.
+        // Uses a per-stroke grain offset on smooth pages so repeated passes always fill in.
         if (amount > 0.25f) {
             float p = Math.max(0f, Math.min(1f, Float.isFinite(pressure) ? pressure : 0.5f));
-            float valleyThresh = (amount - 0.25f) * (0.28f + 0.26f * speedFactor) * (1f - 0.45f * p);
+            float valleyThresh = (amount - 0.25f) * (0.24f + 0.24f * speedFactor) * (1f - 0.45f * p);
             if (valleyThresh > 0.02f) {
                 boolean usePage = pageTexture.isActive();
                 float soft = 0.14f, invSoft = 1f / soft;
@@ -375,7 +414,7 @@ final class BristleStrands {
                         int a = buffer[idx] >>> 24;
                         if (a == 0) continue;
                         float hVal = usePage ? pageTexture.height(left + col, py)
-                                : DryNibTexture.coarseGrain(left + col, py);
+                                : DryNibTexture.coarseGrain(left + col + grainOffX, py + grainOffY);
                         float keep = (hVal - valleyThresh + soft) * invSoft;
                         if (keep <= 0f) buffer[idx] = 0;
                         else if (keep < 1f) buffer[idx] = Math.round(a * keep) << 24;

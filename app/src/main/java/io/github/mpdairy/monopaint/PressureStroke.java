@@ -118,11 +118,16 @@ final class PressureStroke implements DrawingStroke {
         // Running-out paint changes per dab, so dabs cannot be unioned. Wet paint takes
         // each pixel once per stroke, and flowing paint is told how often to rub it again.
         batchFlat=load==null && settings.bristles==0 && settings.head==ToolSettings.Head.FLAT && (this.wet==null || !this.settings.tool.water);
-        boolean useFlowingStrands = dryMode == BrushCatalog.DryMode.BRISTLE && this.settings.bristles > 0 && !erasing && !this.settings.tool.water;
-        boolean useDryNib = dryMode != BrushCatalog.DryMode.BRISTLE && this.settings.bristles > 0 && !erasing && !this.settings.tool.water;
+        // Narrow round dry pens (< 14 px) use solid-nib longitudinal sputtering;
+        // all bristle brushes, felt markers/highlighters, and broad dry pens use stroke-following strands.
+        boolean narrowDryPen = dryMode == BrushCatalog.DryMode.DRY_NIB
+                && this.settings.head == ToolSettings.Head.ROUND && this.settings.maximum < 14;
+        boolean useFlowingStrands = this.settings.bristles > 0 && !erasing && !this.settings.tool.water && !narrowDryPen;
+        boolean useDryNib = this.settings.bristles > 0 && !erasing && !this.settings.tool.water && narrowDryPen;
         if (useFlowingStrands) {
             PaperTexture.Config pageTex = document.isMaskingTarget() ? PaperTexture.Config.NONE : document.paperTexture();
-            strands = new BristleStrands(this.settings, document.width, document.height, sweep, BristleStrands.nextStrokeSeed(), pageTex);
+            strands = new BristleStrands(this.settings, document.width, document.height, sweep,
+                    BristleStrands.nextStrokeSeed(), pageTex, dryMode);
             strandSink = (maskBuf, stride, left, top, w, h, pressure, travelDist, avgRadius) -> {
                 if (load != null && travelDist > 0f) load.travel(travelDist * avgRadius * 2f / maximum);
                 commitMask(maskBuf, stride, left, top, w, h, 1f, null, pressure);

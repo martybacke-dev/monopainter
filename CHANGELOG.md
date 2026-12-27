@@ -6,15 +6,17 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
-- **On-canvas brush size gesture (2- and 3-finger hold + pen drag)**: Press
-  and hold **2 fingers** on the canvas (for minimum size, or width on
-  single-width brushes and Supernote Note pens) or **3 fingers** (for maximum
-  size on variable-width brushes) to enter brush size configuration mode. A
-  high-contrast on-screen overlay immediately appears showing the live brush
-  outline, current pixel size, and labeled **Decrease** / **Increase**
-  left/right arrows; touch the pen down and drag left or right to adjust, then
-  lift the pen to apply the new size (also reflected in the brush settings
-  panel).
+- **On-canvas brush size & nib angle gesture (2- and 3-finger hold + pen
+  drag)**: Press and hold **2 fingers** on the canvas (for minimum size, or
+  width on single-width brushes and Supernote Note pens) or **3 fingers** (for
+  maximum size on variable-width brushes) to enter configuration mode. A
+  fixed-size, high-contrast on-screen overlay immediately appears showing the
+  live brush outline at its current nib rotation, current pixel size, and
+  labeled **Decrease** / **Increase** left/right arrows; touch the pen down and
+  drag left or right to adjust, then lift the pen to apply (also reflected in
+  the brush settings panel). For shaped nibs (Flat and Filbert) opened with a
+  2-finger hold, a **Rotate Nib** control inside the box lets you rotate the
+  nib angle (`0°–180°`) live with the pen.
 
 - **Brush cursor (Off / Hover only / While drawing)**: Added an opt-in
   **Brush cursor** setting in **Settings** (default **Off**). **Hover only**

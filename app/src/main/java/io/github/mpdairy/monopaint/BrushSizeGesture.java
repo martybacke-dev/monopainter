@@ -4,7 +4,7 @@ import java.util.Arrays;
 
 /**
  * Pure-Java state machine for two- and three-finger hold + stylus horizontal drag
- * brush-size adjustment.
+ * brush-size and nib-angle configuration.
  *
  * <p>On Supernote tablets, capacitive touch and EMR stylus are separate input devices:
  * when 2 or 3 fingers are held on the canvas and the pen enters hover range, Android
@@ -17,6 +17,11 @@ import java.util.Arrays;
  *       fingers are down latches across the {@code ACTION_CANCEL} → pen arrival
  *       transition.</li>
  * </ul>
+ *
+ * <p>When opened with a 2-finger hold on a shaped nib (Flat or Filbert), the overlay also
+ * exposes a Rotate Nib control: tapping it toggles between size and nib-angle adjustment
+ * (keeping the overlay open), or pressing and dragging directly from it rotates live and
+ * commits on pen-up.
  */
 final class BrushSizeGesture {
     /** Hold duration distinguishing a size-config press from a quick Undo/Redo tap. */
@@ -25,6 +30,8 @@ final class BrushSizeGesture {
     static final long CANCEL_TO_PEN_MS = 180L;
     /** Max gap between stylus ACTION_HOVER_EXIT and stylus ACTION_DOWN when touching glass. */
     static final long HOVER_EXIT_TO_DOWN_MS = 200L;
+    /** Grace window after tapping the Rotate/Size toggle button inside the overlay. */
+    static final long TOGGLE_HOVER_EXIT_MS = 2500L;
 
     // Android MotionEvent masked action constants (kept pure-Java for host unit checks).
     static final int ACTION_DOWN = 0;
@@ -49,6 +56,11 @@ final class BrushSizeGesture {
         SINGLE_WIDTH
     }
 
+    enum UpResult {
+        COMMIT_AND_CLOSE,
+        STAY_OPEN
+    }
+
     private final float[] startX = new float[32];
     private final float[] startY = new float[32];
     private final boolean[] seen = new boolean[32];
@@ -65,20 +77,38 @@ final class BrushSizeGesture {
 
     private float dragStartX;
     private int initialValue;
+    private int dragStartValue;
     private int currentValue;
     private int minValue;
     private int maxValue;
+
+    private boolean canRotateNib;
+    private boolean rotatingNib;
+    private boolean startedOnRotateButton;
+    private boolean wasRotatingBeforePress;
+    private boolean movedDuringDrag;
+    private boolean stickyOpen;
+    private int initialAngle;
+    private int dragStartAngle;
+    private int currentAngle;
 
     State state() { return state; }
     Target target() { return target; }
     int fingerCount() { return fingerCount; }
     int currentValue() { return currentValue; }
     int initialValue() { return initialValue; }
+    int currentAngle() { return currentAngle; }
+    int initialAngle() { return initialAngle; }
+    boolean canRotateNib() { return canRotateNib; }
+    boolean isRotatingNib() { return rotatingNib; }
     long holdStartMs() { return holdStartMs; }
+    long hoverExitTimeoutMs() { return stickyOpen ? TOGGLE_HOVER_EXIT_MS : HOVER_EXIT_TO_DOWN_MS; }
     boolean isOverlayVisible() { return state == State.ARMED || state == State.DRAGGING; }
     boolean isDragging() { return state == State.DRAGGING; }
     boolean isArmedOrDragging() { return state == State.ARMED || state == State.DRAGGING; }
-    boolean hasChanged() { return currentValue != initialValue; }
+    boolean hasSizeChanged() { return currentValue != initialValue; }
+    boolean hasAngleChanged() { return canRotateNib && currentAngle != initialAngle; }
+    boolean hasChanged() { return hasSizeChanged() || hasAngleChanged(); }
 
     /**
      * Resolves which size dimension {@code fingers} (2 or 3) adjusts for the active brush.
@@ -122,6 +152,20 @@ final class BrushSizeGesture {
         }
     }
 
+    /** Applies optional size and/or nib-angle adjustments to {@code base}. */
+    static ToolSettings applySizeAndAngle(ToolSettings base, Target target, int value, boolean applySize,
+                                          int angle, boolean applyAngle) {
+        if (base == null) return null;
+        ToolSettings result = applySize ? applyValue(base, target, value) : base;
+        if (applyAngle && result.head != ToolSettings.Head.ROUND) {
+            int clamped = clamp(angle, 0, 180);
+            if (result.tilt || result.angle != clamped) {
+                result = result.tilt(false).angle(clamped);
+            }
+        }
+        return result;
+    }
+
     static int clamp(int value, int min, int max) {
         return Math.max(min, Math.min(max, value));
     }
@@ -136,6 +180,12 @@ final class BrushSizeGesture {
         holdStartMs = 0;
         canceledAtMs = 0;
         hoverExitAtMs = 0;
+        canRotateNib = false;
+        rotatingNib = false;
+        startedOnRotateButton = false;
+        wasRotatingBeforePress = false;
+        movedDuringDrag = false;
+        stickyOpen = false;
         Arrays.fill(seen, false);
     }
 
@@ -149,7 +199,6 @@ final class BrushSizeGesture {
         if (state == State.DRAGGING) return true;
 
         if (action == ACTION_DOWN) {
-            // A fresh finger touch while armed after pen canceled previous fingers restarts cleanly.
             reset();
             state = State.TRACKING;
             fingersDown = true;
@@ -180,7 +229,6 @@ final class BrushSizeGesture {
         if (action == ACTION_UP) {
             fingersDown = false;
             if (state == State.ARMED) {
-                // User lifted fingers without ever bringing the pen in → exit cleanly.
                 reset();
                 return true;
             }
@@ -196,14 +244,11 @@ final class BrushSizeGesture {
                 }
                 return true;
             }
-            // Lifting a finger during tracking ends hold detection (lets quick taps fire Undo/Redo).
             rejected = true;
             return false;
         }
 
         if (state == State.ARMED) {
-            // Allow a 3rd finger to land briefly right after arming if not yet hovering? No:
-            // once armed at 280 ms, keep the armed target steady while fingers remain held.
             return true;
         }
 
@@ -242,7 +287,6 @@ final class BrushSizeGesture {
 
     /**
      * Checks whether the stationary 2- or 3-finger hold has crossed {@link #HOLD_MS}.
-     * Call from a delayed timer posted when {@code fingerCount} reaches 2.
      *
      * @return true if this call transitioned the gesture into {@link State#ARMED}.
      */
@@ -296,19 +340,25 @@ final class BrushSizeGesture {
             return true;
         }
         if (state == State.ARMED && !fingersDown && !penHovering
-                && hoverExitAtMs > 0 && now - hoverExitAtMs >= HOVER_EXIT_TO_DOWN_MS) {
+                && hoverExitAtMs > 0 && now - hoverExitAtMs >= hoverExitTimeoutMs()) {
             reset();
             return true;
         }
         return false;
     }
 
-    /**
-     * Handles stylus touch-down.
-     *
-     * @return true if the pen-down is consumed to start brush-size dragging.
-     */
+    /** Handles stylus touch-down without hitting the rotate button. */
     boolean onPenDown(float viewX, long now, ToolSettings settings, boolean monoline, NotePenProfile noteProfile) {
+        return onPenDown(viewX, false, now, settings, monoline, noteProfile);
+    }
+
+    /**
+     * Handles stylus touch-down, optionally on the Rotate Nib button.
+     *
+     * @return true if the pen-down is consumed to start dragging or toggle rotate mode.
+     */
+    boolean onPenDown(float viewX, boolean hitRotateButton, long now,
+                      ToolSettings settings, boolean monoline, NotePenProfile noteProfile) {
         if (state == State.PENDING_PEN) {
             if (now - canceledAtMs <= CANCEL_TO_PEN_MS) {
                 if (!arm(settings, monoline, noteProfile)) {
@@ -324,28 +374,72 @@ final class BrushSizeGesture {
         state = State.DRAGGING;
         hoverExitAtMs = 0;
         dragStartX = viewX;
+        dragStartValue = currentValue;
+        dragStartAngle = currentAngle;
+        movedDuringDrag = false;
+        startedOnRotateButton = hitRotateButton && canRotateNib;
+        wasRotatingBeforePress = rotatingNib;
+        if (startedOnRotateButton && !rotatingNib) {
+            // Entering rotate mode immediately lets a press-and-drag from the button rotate live.
+            rotatingNib = true;
+        }
         return true;
+    }
+
+    /** Convenience overload for size-only horizontal drag (used by tests). */
+    boolean onPenMove(float viewX, float pxPerStep) {
+        return onPenMove(viewX, pxPerStep, pxPerStep, 0f);
     }
 
     /**
      * Handles horizontal stylus drag while {@link State#DRAGGING}.
      *
-     * @param viewX     current stylus X in upright view coordinates
-     * @param pxPerStep screen pixels of horizontal movement per 1 unit of size (or 1 Note step)
-     * @return true if {@link #currentValue()} changed
+     * @param viewX         current stylus X in upright view coordinates
+     * @param pxPerSizeStep screen pixels of horizontal movement per 1 unit of size (or 1 Note step)
+     * @param pxPerDeg      screen pixels of horizontal movement per 1 degree of nib rotation
+     * @param tapSlop       movement threshold distinguishing a tap on the Rotate button from a drag
+     * @return true if the live size or nib angle changed
      */
-    boolean onPenMove(float viewX, float pxPerStep) {
-        if (state != State.DRAGGING || pxPerStep <= 0f) return false;
-        int delta = Math.round((viewX - dragStartX) / pxPerStep);
-        int next = clamp(initialValue + delta, minValue, maxValue);
+    boolean onPenMove(float viewX, float pxPerSizeStep, float pxPerDeg, float tapSlop) {
+        if (state != State.DRAGGING) return false;
+        float dx = viewX - dragStartX;
+        if (Math.abs(dx) > tapSlop) {
+            movedDuringDrag = true;
+        }
+        if (startedOnRotateButton && !movedDuringDrag) {
+            return false;
+        }
+        if (rotatingNib) {
+            if (pxPerDeg <= 0f) return false;
+            int delta = Math.round(dx / pxPerDeg);
+            int next = clamp(dragStartAngle + delta, 0, 180);
+            if (next == currentAngle) return false;
+            currentAngle = next;
+            return true;
+        }
+        if (pxPerSizeStep <= 0f) return false;
+        int delta = Math.round(dx / pxPerSizeStep);
+        int next = clamp(dragStartValue + delta, minValue, maxValue);
         if (next == currentValue) return false;
         currentValue = next;
         return true;
     }
 
-    /** Finishes dragging on stylus lift. Caller reads {@link #currentValue()} / {@link #target()} before calling. */
-    void onPenUp() {
+    /**
+     * Finishes stylus touch. If the user tapped the Rotate button without dragging, toggles
+     * rotate mode and stays {@link State#ARMED} ({@link UpResult#STAY_OPEN}); otherwise
+     * resets to {@link State#IDLE} ({@link UpResult#COMMIT_AND_CLOSE}).
+     */
+    UpResult onPenUp() {
+        if (state == State.DRAGGING && startedOnRotateButton && !movedDuringDrag) {
+            rotatingNib = !wasRotatingBeforePress;
+            startedOnRotateButton = false;
+            stickyOpen = true;
+            state = State.ARMED;
+            return UpResult.STAY_OPEN;
+        }
         reset();
+        return UpResult.COMMIT_AND_CLOSE;
     }
 
     private boolean arm(ToolSettings settings, boolean monoline, NotePenProfile noteProfile) {
@@ -355,11 +449,17 @@ final class BrushSizeGesture {
             return false;
         }
         this.target = resolved;
+        this.canRotateNib = (fingerCount == 2 && noteProfile == null && settings.head != ToolSettings.Head.ROUND);
+        this.rotatingNib = false;
+        this.initialAngle = settings.angle;
+        this.dragStartAngle = settings.angle;
+        this.currentAngle = settings.angle;
         if (noteProfile != null) {
             int[] steps = NotePenProfile.allowedSteps(noteProfile.kind);
             this.minValue = 0;
             this.maxValue = Math.max(0, steps.length - 1);
             this.initialValue = noteProfile.activeStepIndex();
+            this.dragStartValue = this.initialValue;
             this.currentValue = this.initialValue;
         } else {
             int limit = ToolSettings.sizeLimit(settings.head);
@@ -381,6 +481,7 @@ final class BrushSizeGesture {
                     this.initialValue = settings.maximum;
                     break;
             }
+            this.dragStartValue = this.initialValue;
             this.currentValue = this.initialValue;
         }
         this.state = State.ARMED;

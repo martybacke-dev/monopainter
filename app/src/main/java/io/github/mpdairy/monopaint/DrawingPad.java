@@ -745,7 +745,7 @@ final class DrawingPad extends View {
             sizeGesture.onPenHoverExit(event.getEventTime());
             if (sizeGesture.isArmedOrDragging() && !sizeGesture.isDragging()) {
                 removeCallbacks(sizeHoverExpireCheck);
-                postDelayed(sizeHoverExpireCheck, BrushSizeGesture.HOVER_EXIT_TO_DOWN_MS + 20);
+                postDelayed(sizeHoverExpireCheck, sizeGesture.hoverExitTimeoutMs() + 20);
             }
         } else if (pointer == -1 && pickPointer == -1 && !fillGesture && !hasGradient()
                 && selection == null && floatingShape == null && !app.pickingShade && !app.canvasCovered()
@@ -872,7 +872,7 @@ final class DrawingPad extends View {
         if (sizePenPointer != -1) {
             int p = event.findPointerIndex(sizePenPointer);
             if (action == MotionEvent.ACTION_MOVE && p >= 0) {
-                if (sizeGesture.onPenMove(event.getX(p), sizeDragPxPerStep())) {
+                if (sizeGesture.onPenMove(event.getX(p), sizeDragPxPerStep(), dp(2f), dp(8f))) {
                     drawSizeOverlay(false);
                 }
                 return true;
@@ -889,7 +889,8 @@ final class DrawingPad extends View {
             return true;
         }
         if ((action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) && isPen(event, index)) {
-            if (sizeGesture.onPenDown(event.getX(index), event.getEventTime(), app.library.current(),
+            boolean hitRotate = sizeOverlay.hitRotateButton(event.getX(index), event.getY(index));
+            if (sizeGesture.onPenDown(event.getX(index), hitRotate, event.getEventTime(), app.library.current(),
                     app.isActiveMonoline(), app.activeNoteProfile())) {
                 sizePenPointer = event.getPointerId(index);
                 cancelSizeHoldTimer();
@@ -986,9 +987,11 @@ final class DrawingPad extends View {
             previewNote.setActiveStepIndex(sizeGesture.currentValue());
             previewSettings = previewNote.toToolSettings();
         } else {
-            previewSettings = BrushSizeGesture.applyValue(base, sizeGesture.target(), sizeGesture.currentValue());
+            previewSettings = BrushSizeGesture.applySizeAndAngle(base, sizeGesture.target(),
+                    sizeGesture.currentValue(), true, sizeGesture.currentAngle(), sizeGesture.canRotateNib());
         }
-        float[] center = {getWidth() * 0.5f, getHeight() * 0.5f};
+        float viewCx = getWidth() * 0.5f, viewCy = getHeight() * 0.5f;
+        float[] center = {viewCx, viewCy};
         int uprightDeg = 0;
         if (viewportBitmap == null) {
             viewToPage.mapPoints(center);
@@ -998,8 +1001,9 @@ final class DrawingPad extends View {
         }
         float scale = viewportBitmap == null ? 1f : pageScale();
         sizeOverlay.erase(presented(), this::queueView);
-        sizeOverlay.show(presented(), center[0], center[1], getResources().getDisplayMetrics().density,
-                scale, uprightDeg, sizeGesture.target(), previewSettings, previewNote,
+        sizeOverlay.show(presented(), center[0], center[1], viewCx, viewCy,
+                getResources().getDisplayMetrics().density, scale, uprightDeg, sizeGesture.target(),
+                previewSettings, previewNote, sizeGesture.canRotateNib(), sizeGesture.isRotatingNib(),
                 sizeGesture.isDragging(), this::queueView);
         lastSizeOverlayDrawMs = now;
         flush(true);
@@ -1019,15 +1023,21 @@ final class DrawingPad extends View {
     private void commitBrushSizeMode() {
         BrushSizeGesture.Target target = sizeGesture.target();
         int value = sizeGesture.currentValue();
-        boolean changed = sizeGesture.hasChanged();
+        boolean sizeChanged = sizeGesture.hasSizeChanged();
+        int angle = sizeGesture.currentAngle();
+        boolean angleChanged = sizeGesture.hasAngleChanged();
         sizePenPointer = -1;
         cancelSizeHoldTimer();
         removeCallbacks(sizeHoverExpireCheck);
-        sizeGesture.onPenUp();
+        BrushSizeGesture.UpResult result = sizeGesture.onPenUp();
         getParent().requestDisallowInterceptTouchEvent(false);
+        if (result == BrushSizeGesture.UpResult.STAY_OPEN) {
+            drawSizeOverlay(true);
+            return;
+        }
         hideSizeOverlay();
-        if (changed) {
-            app.commitBrushSizeAdjustment(target, value);
+        if (sizeChanged || angleChanged) {
+            app.commitBrushSizeAdjustment(target, value, sizeChanged, angle, angleChanged);
         }
     }
 

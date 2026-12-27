@@ -14,6 +14,7 @@ public final class BrushSizeGestureChecks {
         fastCancelThenPenHoverArms();
         quickTapAndDragDoNotArm();
         liftAndHoverExitCancelCleanly();
+        nibRotationViaRotateControl();
         System.out.println("BrushSizeGestureChecks OK");
     }
 
@@ -188,5 +189,47 @@ public final class BrushSizeGestureChecks {
         check(!g.onHoverExitTimeout(9700), "still waiting within HOVER_EXIT_TO_DOWN_MS");
         check(g.onHoverExitTimeout(9600 + BrushSizeGesture.HOVER_EXIT_TO_DOWN_MS), "expires after timeout");
         check(g.state() == BrushSizeGesture.State.IDLE, "reset to IDLE after hover exit timeout");
+    }
+
+    private static void nibRotationViaRotateControl() {
+        ToolSettings flat = ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT).angle(30);
+        ToolSettings round = ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND);
+        BrushSizeGesture g = new BrushSizeGesture();
+        int[] ids2 = {0, 1}; float[] x2 = {100, 200}; float[] y2 = {100, 200};
+
+        // Round brush does not expose nib rotation
+        g.onFingerEvent(BrushSizeGesture.ACTION_DOWN, 10000, new int[]{0}, new float[]{100}, new float[]{100}, 24);
+        g.onFingerEvent(BrushSizeGesture.ACTION_POINTER_DOWN, 10005, ids2, x2, y2, 24);
+        check(g.onHoldTimeout(10005 + BrushSizeGesture.HOLD_MS, round, false, null), "round arms");
+        check(!g.canRotateNib(), "round brush cannot rotate nib");
+        g.reset();
+
+        // Flat brush with 2-finger hold exposes nib rotation
+        g.onFingerEvent(BrushSizeGesture.ACTION_DOWN, 11000, new int[]{0}, new float[]{100}, new float[]{100}, 24);
+        g.onFingerEvent(BrushSizeGesture.ACTION_POINTER_DOWN, 11005, ids2, x2, y2, 24);
+        check(g.onHoldTimeout(11005 + BrushSizeGesture.HOLD_MS, flat, false, null), "flat arms");
+        check(g.canRotateNib() && !g.isRotatingNib(), "flat brush can rotate nib, starts in size mode");
+        check(g.currentAngle() == 30, "starts at current angle 30");
+
+        // Tap the Rotate Nib button -> toggles to rotate mode and stays open
+        check(g.onPenDown(400f, true, 11400, flat, false, null), "tap rotate button down");
+        check(g.onPenUp() == BrushSizeGesture.UpResult.STAY_OPEN, "tap rotate button stays open");
+        check(g.state() == BrushSizeGesture.State.ARMED && g.isRotatingNib(), "now ARMED in rotate mode");
+
+        // Drag pen right by +60 px at 2 px/deg -> +30 deg -> 60 deg
+        check(g.onPenDown(500f, false, 11700, flat, false, null), "pen down in rotate mode");
+        check(g.onPenMove(560f, 4f, 2f, 8f), "angle changed");
+        check(g.currentAngle() == 60, "angle rotated to 60");
+        check(g.onPenMove(1200f, 4f, 2f, 8f), "angle clamps at 180");
+        check(g.currentAngle() == 180, "angle clamped at 180");
+        check(g.onPenMove(100f, 4f, 2f, 8f), "angle clamps at 0");
+        check(g.currentAngle() == 0, "angle clamped at 0");
+        check(g.onPenMove(550f, 4f, 2f, 8f), "angle set to 55");
+        check(g.currentAngle() == 55, "angle is 55");
+
+        ToolSettings updated = BrushSizeGesture.applySizeAndAngle(flat, g.target(), g.currentValue(),
+                g.hasSizeChanged(), g.currentAngle(), g.hasAngleChanged());
+        check(updated.angle == 55 && !updated.tilt, "angle committed and follow-tilt turned off");
+        check(g.onPenUp() == BrushSizeGesture.UpResult.COMMIT_AND_CLOSE, "lift commits and closes");
     }
 }

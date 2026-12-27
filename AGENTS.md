@@ -31,6 +31,15 @@ ANDROID_HOME=$HOME/Android/Sdk ./gradlew :app:assembleDebug :app:assembleDebugAn
 Over ADB the Manta also reports its model as "Supernote Nomad". Tell the tablets
 apart by `adb shell wm size`: the Manta's panel is 1920x2560.
 
+# Feature regression guard
+
+Before installing or committing any update, always run `bash scripts/test_document.sh`
+(which includes `FeatureGuardChecks` and `TooltipCatalogChecks`) to verify that no
+existing tools, brushes, toolbar entries, settings controls, or device profiles
+were accidentally removed or broken. When adding new permanent features, tools,
+or built-in brushes, add them to `FeatureGuardChecks` so they remain protected
+in future updates.
+
 # Changelog
 
 Record every user-facing change in `CHANGELOG.md` under **Unreleased** as part

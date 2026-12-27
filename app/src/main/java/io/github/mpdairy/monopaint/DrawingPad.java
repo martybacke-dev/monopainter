@@ -492,7 +492,7 @@ final class DrawingPad extends View {
     }
     void disconnectDisplay() {
         clearHoverCursor();
-        cancelBrushSizeMode();
+        hideSizeOverlay();
         cancelWetCallback();
         removeCallbacks(marchTick); marching = false;
         removeCallbacks(retry);
@@ -565,7 +565,7 @@ final class DrawingPad extends View {
         queueView(previewArea); previewArea.setEmpty();
     }
     /** Finishes the gesture, sets wet paint and releases the panel, e.g. before a panel covers the canvas. */
-    void suspend() { finishStroke(); dryWet(); disconnectDisplay(); }
+    void suspend() { finishStroke(); cancelBrushSizeMode(); dryWet(); disconnectDisplay(); }
     private void flush(boolean force) {
         if (pending.isEmpty()) return;
         long elapsed = SystemClock.uptimeMillis() - lastPresent;
@@ -756,6 +756,7 @@ final class DrawingPad extends View {
                 cancelSizeHoldTimer();
                 removeCallbacks(sizeHoverExpireCheck);
                 fingerTaps.reset();
+                touchBlocked = true;
                 endNavigation();
                 clearHoverCursor();
                 drawSizeOverlay(true);
@@ -894,6 +895,7 @@ final class DrawingPad extends View {
                 cancelSizeHoldTimer();
                 removeCallbacks(sizeHoverExpireCheck);
                 fingerTaps.reset();
+                touchBlocked = true;
                 endNavigation();
                 clearHoverCursor();
                 getParent().requestDisallowInterceptTouchEvent(true);
@@ -947,6 +949,7 @@ final class DrawingPad extends View {
         if (sizeGesture.onHoldTimeout(SystemClock.uptimeMillis(), app.library.current(),
                 app.isActiveMonoline(), app.activeNoteProfile())) {
             fingerTaps.reset();
+            touchBlocked = true;
             endNavigation();
             clearHoverCursor();
             drawSizeOverlay(true);

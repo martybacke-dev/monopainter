@@ -7,10 +7,11 @@ with each change; when cutting a release, turn that section into
 ## 0.7 (Unreleased)
 
 - **Experimental tilt-driven Test Pencil**: Added **Test Pencil** under
-  **Pencils & Dry Media** with a **Pressure sensitivity** slider—pen pressure
-  controls stroke darkness only (no effect on stroke width/size), while tilting
-  the pen broadens the stroke gently from upright to 45° and then rapidly opens
-  up to **Max diameter** past 45°.
+  **Pencils & Dry Media** with **Pressure sensitivity** and **Tilt fade**
+  sliders—pen pressure controls stroke darkness only (no effect on stroke
+  width/size), tilting the pen broadens the stroke gently from upright to 45°
+  and rapidly up to **Max diameter** past 45°, and **Tilt fade** softens broad
+  tilted strokes so you press harder or layer passes to build dark shading.
 
 - **Fixed width for all Markers & Highlighters**: All four brushes in
   **Markers & Highlighters** (Chisel Marker, Round Alcohol Marker, Flat Felt

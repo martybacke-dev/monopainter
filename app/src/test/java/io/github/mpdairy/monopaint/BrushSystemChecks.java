@@ -445,6 +445,16 @@ public final class BrushSystemChecks {
                 "Firm pressure must darken Test Pencil much more than light pressure (" + medFirm + " vs " + medLight + ")");
         check(highLight < medLight,
                 "Higher pressure sensitivity makes light strokes fainter (" + highLight + " vs " + medLight + ")");
+
+        // Tilt fade softens broad tilted strokes relative to 0% tilt fade, and still darkens with firmer pressure.
+        int noFadeBroad = sampleToneSum(settings.strength(0), 0.35f, 65f);
+        int defaultFadeBroad = sampleToneSum(settings.strength(65), 0.35f, 65f);
+        int fullFadeBroad = sampleToneSum(settings.strength(100), 0.35f, 65f);
+        int fullFadeFirm = sampleToneSum(settings.strength(100), 0.60f, 65f);
+        check(defaultFadeBroad < noFadeBroad && fullFadeBroad < defaultFadeBroad,
+                "Higher Tilt fade must progressively lighten broad tilted strokes (" + noFadeBroad + " > " + defaultFadeBroad + " > " + fullFadeBroad + ")");
+        check(fullFadeFirm > fullFadeBroad,
+                "Firm pressure still darkens a broad tilted stroke with Tilt fade enabled (" + fullFadeFirm + " vs " + fullFadeBroad + ")");
     }
 
     private static int sampleToneSum(ToolSettings settings, float pressure, float tiltY) {

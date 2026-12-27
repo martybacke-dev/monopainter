@@ -139,7 +139,12 @@ final class ToolControls {
             form.hint("Higher pressure darkens the stroke without changing width.");
         }
         Tooltips.set(form.check("Broaden with tilt", s -> s.tilt, (s, tilt) -> s.options(s.tip, s.soft, tilt)), "tool_setting.broaden_tilt");
-        if (!tiltPencil) {
+        if (tiltPencil) {
+            SeekBar tiltFade = form.percent("Tilt fade", s -> s.strength, ToolSettings::strength);
+            tagSlider(tiltFade, "tool_setting.tilt_fade");
+            form.visibleWhen((View) tiltFade.getParent(), s -> s.tilt);
+            form.hint("Lightens broad tilted strokes so you press harder or layer passes to darken.");
+        } else {
             tagSlider(form.slider("Upright tip at full pressure", s -> "Upright tip\n" + s.tip + " px",
                     s -> s.minimum, s -> s.maximum, s -> s.tip, (s, tip) -> s.options(tip, s.soft, s.tilt)), "tool_setting.upright_tip");
         }

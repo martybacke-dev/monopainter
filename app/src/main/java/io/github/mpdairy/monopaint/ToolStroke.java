@@ -33,12 +33,15 @@ final class ToolStroke implements DrawingStroke {
         x=Math.max(-128,Math.min(document.width+128,x)); y=Math.max(-128,Math.min(document.height+128,y));
         float p=Math.max(0,Math.min(1,(pressure-.05f)/.40f));
         float pencilPressure = p;
+        float tiltFade = 0f;
         float diameter=settings.diameter(pressure), minor=diameter,angle=0;
         if(settings.tool==ToolSettings.Tool.PENCIL) {
             if (tiltPencil) {
-                diameter = tiltPencilDiameter(settings, tx, ty);
+                float tiltFactor = settings.tilt ? BrushDirection.pencilTilt(tx, ty) : 0f;
+                diameter = settings.minimum + (settings.maximum - settings.minimum) * tiltFactor;
                 minor = settings.minimum + (diameter - settings.minimum) * .22f;
                 pencilPressure = Math.max(0f, Math.min(1f, (pressure - .04f) / .56f));
+                tiltFade = tiltFactor * (settings.strength / 100f);
             } else {
                 float lean=settings.tilt?BrushDirection.lean(tx,ty):0;
                 float tip=settings.minimum+(settings.tip-settings.minimum)*p;
@@ -113,7 +116,7 @@ final class ToolStroke implements DrawingStroke {
         for(int i=1;i<=steps;i++) {
             float t=(float)i/steps,cx=px+(x-px)*t,cy=py+(y-py)*t;
             float size=previousDiameter+(diameter-previousDiameter)*t;
-            ToneDabs.pencil(document,cx,cy,size,Math.min(size,minor),angle,pencilPressure,gray,settings.hardness,settings.grain,erasing,tiltPencil ? settings.pressureResponse : -1);
+            ToneDabs.pencil(document,cx,cy,size,Math.min(size,minor),angle,pencilPressure,gray,settings.hardness,settings.grain,erasing,tiltPencil ? settings.pressureResponse : -1, tiltFade);
         }
         px=x;py=y;previousDiameter=diameter;
     }

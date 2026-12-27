@@ -97,9 +97,9 @@ final class ToneDabs {
         pencil(doc, cx, cy, major, minor, angle, pressure, gray, hardness, 0, erasing);
     }
     static void pencil(ToneDocument doc, float cx, float cy, float major, float minor, float angle, float pressure, int gray, int hardness, int grainSize, boolean erasing) {
-        pencil(doc, cx, cy, major, minor, angle, pressure, gray, hardness, grainSize, erasing, -1);
+        pencil(doc, cx, cy, major, minor, angle, pressure, gray, hardness, grainSize, erasing, -1, 0f);
     }
-    static void pencil(ToneDocument doc, float cx, float cy, float major, float minor, float angle, float pressure, int gray, int hardness, int grainSize, boolean erasing, int pressureSensitivity) {
+    static void pencil(ToneDocument doc, float cx, float cy, float major, float minor, float angle, float pressure, int gray, int hardness, int grainSize, boolean erasing, int pressureSensitivity, float tiltFade) {
         float cs=(float)Math.cos(angle), sn=(float)Math.sin(angle), radius=major/2;
         int l=Math.max(0,(int)Math.floor(cx-radius)),t=Math.max(0,(int)Math.floor(cy-radius));
         int r=Math.min(doc.width,(int)Math.ceil(cx+radius)),b=Math.min(doc.height,(int)Math.ceil(cy+radius));
@@ -110,13 +110,16 @@ final class ToneDabs {
         float edgeScale = 4f - 2.5f * g;
         float pressureAlpha;
         if (pressureSensitivity >= 0) {
+            float fade = Math.max(0f, Math.min(1f, tiltFade));
+            float effectiveP = Math.max(0f, Math.min(1f, pressure)) * (1f - 0.65f * fade);
+            float depositScale = 1f - 0.55f * fade;
             float sens = Math.max(0f, Math.min(1f, pressureSensitivity / 100f));
             float oneMinus = 1f - sens;
             float floor = 0.02f + 0.63f * oneMinus * oneMinus * oneMinus;
             float ceiling = 0.65f + 0.35f * Math.min(1f, sens * 2f);
             float gamma = 0.8f + 1.4f * sens;
-            float curved = (float) Math.pow(Math.max(0f, Math.min(1f, pressure)), gamma);
-            pressureAlpha = floor + (ceiling - floor) * curved;
+            float curved = (float) Math.pow(effectiveP, gamma);
+            pressureAlpha = (floor + (ceiling - floor) * curved) * depositScale;
         } else {
             pressureAlpha = .18f + .82f * pressure;
         }

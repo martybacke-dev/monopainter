@@ -15,8 +15,9 @@ with each change; when cutting a release, turn that section into
   labeled **Decrease** / **Increase** left/right arrows; touch the pen down and
   drag left or right to adjust, then lift the pen to apply (also reflected in
   the brush settings panel). For shaped nibs (Flat and Filbert) opened with a
-  2-finger hold, a **Rotate Nib** control inside the box lets you rotate the
-  nib angle (`0°–180°`) live with the pen.
+  2-finger hold, a circular Lasso-style rotate handle inside the box lets you
+  drag around the nib to rotate its angle (`0°–180°`, with 4° quarter-turn
+  snapping).
 
 - **Brush cursor (Off / Hover only / While drawing)**: Added an opt-in
   **Brush cursor** setting in **Settings** (default **Off**). **Hover only**

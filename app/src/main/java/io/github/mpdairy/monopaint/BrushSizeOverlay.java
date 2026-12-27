@@ -32,7 +32,10 @@ final class BrushSizeOverlay {
     private final Paint paint = new Paint();
     private final Path arrowPath = new Path();
     private final Rect savedRect = new Rect();
-    private final RectF rotateButtonViewRect = new RectF();
+    private final RectF arcBounds = new RectF();
+    private float rotateKnobViewX, rotateKnobViewY, rotateKnobHitRadius;
+    private float rotatePivotViewX, rotatePivotViewY;
+    private boolean hasRotateKnob;
     private int[] savedPixels = new int[0];
 
     BrushSizeOverlay() {
@@ -45,20 +48,23 @@ final class BrushSizeOverlay {
         return !savedRect.isEmpty();
     }
 
-    /** Whether {@code (viewX, viewY)} in upright view coordinates hits the Rotate Nib control. */
-    boolean hitRotateButton(float viewX, float viewY) {
-        return !rotateButtonViewRect.isEmpty() && rotateButtonViewRect.contains(viewX, viewY);
+    /** Whether {@code (viewX, viewY)} in upright view coordinates hits the circular rotate knob. */
+    boolean hitRotateKnob(float viewX, float viewY) {
+        return hasRotateKnob && Math.hypot(viewX - rotateKnobViewX, viewY - rotateKnobViewY) <= rotateKnobHitRadius;
     }
+
+    float rotatePivotViewX() { return rotatePivotViewX; }
+    float rotatePivotViewY() { return rotatePivotViewY; }
 
     /** Clears saved state without restoring (used after the presented raster is replaced). */
     void forget() {
         savedRect.setEmpty();
-        rotateButtonViewRect.setEmpty();
+        hasRotateKnob = false;
     }
 
     /** Restores the pixels saved before the last draw and notifies {@code changed}. */
     void erase(Bitmap target, Consumer<Rect> changed) {
-        rotateButtonViewRect.setEmpty();
+        hasRotateKnob = false;
         if (savedRect.isEmpty()) return;
         if (target != null && !target.isRecycled()) {
             int left = Math.max(0, savedRect.left);
@@ -81,12 +87,11 @@ final class BrushSizeOverlay {
 
     static float cardHeight(boolean canRotateNib, float dp) {
         float headerH = 44f * dp;
-        float previewAreaH = 148f * dp;
+        float previewAreaH = 168f * dp;
         float arrowH = 42f * dp;
-        float rotateRowH = canRotateNib ? 48f * dp : 0f;
         float hintH = 22f * dp;
         float padV = 12f * dp;
-        return padV + headerH + previewAreaH + arrowH + rotateRowH + hintH + padV;
+        return padV + headerH + previewAreaH + arrowH + hintH + padV;
     }
 
     /**
@@ -154,7 +159,7 @@ final class BrushSizeOverlay {
               float pageScale, int uprightDeg, BrushSizeGesture.Target mode, ToolSettings settings,
               NotePenProfile noteProfile, boolean canRotateNib, boolean rotatingNib,
               boolean dragging, Consumer<Rect> changed) {
-        rotateButtonViewRect.setEmpty();
+        hasRotateKnob = false;
         if (target == null || target.isRecycled() || settings == null || mode == BrushSizeGesture.Target.NONE) return;
 
         float dp = Math.max(1f, density);
@@ -165,9 +170,8 @@ final class BrushSizeOverlay {
         float availW = swapped ? target.getHeight() : target.getWidth();
         float cardW = cardWidth(availW, dp);
         float headerH = 44f * dp;
-        float previewAreaH = 148f * dp;
+        float previewAreaH = 168f * dp;
         float arrowH = 42f * dp;
-        float rotateRowH = canRotateNib ? 48f * dp : 0f;
         float hintH = 22f * dp;
         float padV = 12f * dp;
         float cardH = cardHeight(canRotateNib, dp);
@@ -211,6 +215,8 @@ final class BrushSizeOverlay {
         } else if (noteProfile != null && noteProfile.hasWidthControls()) {
             valueText = String.format(Locale.US, "%d px (%s mm)",
                     pixelSize, NotePenProfile.formatMm(noteProfile.activeWidthTenths()));
+        } else if (canRotateNib) {
+            valueText = pixelSize + " px \u00B7 " + settings.angle + "\u00B0";
         } else {
             valueText = pixelSize + " px";
         }
@@ -238,7 +244,9 @@ final class BrushSizeOverlay {
         float maxR = Math.max(2f, settings.maximum * 0.5f * scale);
         float minR = Math.max(1.5f, settings.minimum * 0.5f * scale);
         float maxFootprintExtent = footprintExtent(settings, maxR, scale);
-        float maxAllowedR = Math.min(previewAreaH * 0.5f - 8f * dp, cardW * 0.5f - 18f * dp);
+        float knobRadius = 15f * dp;
+        float maxAllowedR = Math.min(previewAreaH * 0.5f - (canRotateNib ? knobRadius + 14f * dp : 8f * dp),
+                cardW * 0.5f - 18f * dp);
         float drawScale = (maxFootprintExtent > maxAllowedR && maxFootprintExtent > 0f)
                 ? (maxAllowedR / maxFootprintExtent) : 1f;
         float dispMaxR = Math.max(2f, maxR * drawScale);
@@ -258,6 +266,35 @@ final class BrushSizeOverlay {
             if (dispMaxR - dispMinR >= 4f) {
                 drawProfile(canvas, 0f, previewCy, dispMinR, scale * drawScale, nibAngle, settings, true, REF_STROKE_PX);
             }
+        }
+
+        // Circular Lasso-style rotate handle orbiting the nib preview center (for shaped nibs on 2-finger hold)
+        if (canRotateNib) {
+            float orbitR = previewAreaH * 0.5f - knobRadius - 6f * dp;
+            double rad = Math.toRadians(nibAngle - 90.0);
+            float knobX = (float) (Math.cos(rad) * orbitR);
+            float knobY = previewCy + (float) (Math.sin(rad) * orbitR);
+
+            // Subtle guide stem connecting preview center to the circular rotate badge
+            paint.setPathEffect(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(Color.BLACK);
+            paint.setStrokeWidth(MIN_STROKE_PX);
+            float stemStart = Math.min(orbitR - knobRadius, dispMaxR * 0.35f);
+            float stemEnd = orbitR - knobRadius;
+            if (stemEnd > stemStart + 4f) {
+                canvas.drawLine((float) (Math.cos(rad) * stemStart), previewCy + (float) (Math.sin(rad) * stemStart),
+                        (float) (Math.cos(rad) * stemEnd), previewCy + (float) (Math.sin(rad) * stemEnd), paint);
+            }
+
+            drawLassoRotateBadge(canvas, knobX, knobY, knobRadius, rotatingNib);
+
+            rotatePivotViewX = viewCx;
+            rotatePivotViewY = viewCy + previewCy;
+            rotateKnobViewX = viewCx + knobX;
+            rotateKnobViewY = viewCy + knobY;
+            rotateKnobHitRadius = Math.max(knobRadius + 10f * dp, 26f * dp);
+            hasRotateKnob = true;
         }
 
         // 3. Left/Right arrow graphic with "Decrease" (left) and "Increase" (right)
@@ -307,52 +344,7 @@ final class BrushSizeOverlay {
         paint.setTextAlign(Paint.Align.RIGHT);
         canvas.drawText(incLabel, incTextRight, textY, paint);
 
-        // 4. Optional Rotate Nib control row (for shaped nibs on 2-finger hold)
-        if (canRotateNib) {
-            float btnTop = top + padV + headerH + previewAreaH + arrowH + 4f * dp;
-            float btnBottom = btnTop + 38f * dp;
-            float btnLeft = left + 20f * dp;
-            float btnRight = right - 20f * dp;
-
-            // Record hit rect in upright view coordinates with comfortable padding.
-            float padHit = 6f * dp;
-            rotateButtonViewRect.set(
-                    viewCx + btnLeft - padHit, viewCy + btnTop - padHit,
-                    viewCx + btnRight + padHit, viewCy + btnBottom + padHit);
-
-            // High-contrast button: inverted black/white when Rotate mode is active.
-            paint.setPathEffect(null);
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(rotatingNib ? Color.BLACK : Color.WHITE);
-            canvas.drawRect(btnLeft, btnTop, btnRight, btnBottom, paint);
-
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setColor(Color.BLACK);
-            paint.setStrokeWidth(BORDER_PX);
-            canvas.drawRect(btnLeft + BORDER_PX * 0.5f, btnTop + BORDER_PX * 0.5f,
-                    btnRight - BORDER_PX * 0.5f, btnBottom - BORDER_PX * 0.5f, paint);
-
-            int fg = rotatingNib ? Color.WHITE : Color.BLACK;
-            float btnMidY = (btnTop + btnBottom) * 0.5f;
-            String btnLabel = rotatingNib
-                    ? ("Size Mode  (" + pixelSize + " px)")
-                    : ("Rotate Nib  (" + settings.angle + "\u00B0)");
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(fg);
-            paint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-            paint.setTextAlign(Paint.Align.CENTER);
-            paint.setTextSize(14f * dp);
-            canvas.drawText(btnLabel, 8f * dp, btnMidY + 5f * dp, paint);
-
-            // Crisp rotate arc icon on the left side of the label
-            float labelHalfW = paint.measureText(btnLabel) * 0.5f;
-            float iconCx = 8f * dp - labelHalfW - 14f * dp;
-            if (iconCx > btnLeft + 14f * dp) {
-                drawRotateIcon(canvas, iconCx, btnMidY, 7f * dp, fg);
-            }
-        }
-
-        // 5. Status hint line at bottom
+        // 4. Status hint line at bottom
         paint.setColor(Color.BLACK);
         paint.setStyle(Paint.Style.FILL);
         paint.setTypeface(Typeface.SANS_SERIF);
@@ -360,10 +352,10 @@ final class BrushSizeOverlay {
         paint.setTextSize(12f * dp);
         String hint;
         if (dragging) {
-            hint = rotatingNib ? "Drag left/right to rotate \u00B7 lift pen to apply"
+            hint = rotatingNib ? "Drag around nib to rotate \u00B7 lift pen to apply"
                     : "Drag left/right \u00B7 lift pen to apply";
         } else {
-            hint = rotatingNib ? "Touch pen & drag left/right to rotate nib"
+            hint = canRotateNib ? "Drag left/right for size \u00B7 drag circle to rotate"
                     : "Touch pen & drag left/right";
         }
         canvas.drawText(hint, 0f, bottom - padV - 2f * dp, paint);
@@ -393,22 +385,41 @@ final class BrushSizeOverlay {
         canvas.drawPath(arrowPath, paint);
     }
 
-    private void drawRotateIcon(Canvas canvas, float cx, float cy, float r, int color) {
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setColor(color);
-        paint.setStrokeWidth(MIN_STROKE_PX);
+    /** Draws the circular Lasso-style rotate badge (circle + 260° arc + arrowhead inside). */
+    private void drawLassoRotateBadge(Canvas canvas, float cx, float cy, float radius, boolean active) {
+        float ring = MIN_STROKE_PX;
         paint.setPathEffect(null);
-        RectF oval = new RectF(cx - r, cy - r, cx + r, cy + r);
-        canvas.drawArc(oval, -60f, 270f, false, paint);
-        // Small arrowhead at the end of the arc (around 210 deg -> upper-left / top-right)
-        float tipX = cx + (float) (Math.cos(Math.toRadians(-60)) * r);
-        float tipY = cy + (float) (Math.sin(Math.toRadians(-60)) * r);
-        arrowPath.reset();
-        arrowPath.moveTo(tipX + 2f, tipY + 1f);
-        arrowPath.lineTo(tipX - 6f, tipY - 5f);
-        arrowPath.lineTo(tipX - 5f, tipY + 5f);
-        arrowPath.close();
         paint.setStyle(Paint.Style.FILL);
+        // Outer white halo so the circle pops cleanly over nib outlines.
+        paint.setColor(Color.WHITE);
+        canvas.drawCircle(cx, cy, radius + ring, paint);
+        // Outer black circle
+        paint.setColor(Color.BLACK);
+        canvas.drawCircle(cx, cy, radius, paint);
+        // Interior fill (inverted black with white arrow while actively rotating)
+        paint.setColor(active ? Color.BLACK : Color.WHITE);
+        canvas.drawCircle(cx, cy, Math.max(1f, radius - ring), paint);
+
+        int fg = active ? Color.WHITE : Color.BLACK;
+        paint.setColor(fg);
+        float r = radius * 0.52f;
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(MIN_STROKE_PX);
+        arcBounds.set(cx - r, cy - r, cx + r, cy + r);
+        // 260-degree clockwise arc ending near the top-right with an arrowhead (matches CanvasGuide.BADGE_ROTATE).
+        canvas.drawArc(arcBounds, 40f, 260f, false, paint);
+        double a = Math.toRadians(300.0);
+        float tipX = cx + (float) (Math.cos(a) * r);
+        float tipY = cy + (float) (Math.sin(a) * r);
+        float head = Math.max(5f, radius * 0.36f);
+        float tx = (float) (-Math.sin(a)), ty = (float) (Math.cos(a));
+        float nx = (float) (Math.cos(a)), ny = (float) (Math.sin(a));
+        paint.setStyle(Paint.Style.FILL);
+        arrowPath.reset();
+        arrowPath.moveTo(tipX + tx * head * 0.65f, tipY + ty * head * 0.65f);
+        arrowPath.lineTo(tipX - tx * head * 0.45f + nx * head * 0.55f, tipY - ty * head * 0.45f + ny * head * 0.55f);
+        arrowPath.lineTo(tipX - tx * head * 0.45f - nx * head * 0.55f, tipY - ty * head * 0.45f - ny * head * 0.55f);
+        arrowPath.close();
         canvas.drawPath(arrowPath, paint);
     }
 

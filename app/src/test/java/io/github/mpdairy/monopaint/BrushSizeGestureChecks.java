@@ -216,20 +216,25 @@ public final class BrushSizeGestureChecks {
         check(g.canRotateNib() && !g.isRotatingNib(), "flat brush can rotate nib, starts in size mode");
         check(g.currentAngle() == 30, "starts at current angle 30");
 
-        // Tap the Rotate Nib button -> toggles to rotate mode and stays open
-        check(g.onPenDown(400f, true, 11400, flat, false, null), "tap rotate button down");
-        check(g.onPenUp() == BrushSizeGesture.UpResult.STAY_OPEN, "tap rotate button stays open");
-        check(g.state() == BrushSizeGesture.State.ARMED && g.isRotatingNib(), "now ARMED in rotate mode");
+        // Grab the circular rotate knob at top (pivot=(500,500), start=(500,400) -> -90 deg)
+        check(g.onPenDown(500f, 400f, true, 500f, 500f, 11400, flat, false, null), "grab rotate knob");
+        check(g.isDragging() && g.isRotatingNib(), "immediately rotating nib");
 
-        // Drag pen right by +60 px at 2 px/deg -> +30 deg -> 60 deg
-        check(g.onPenDown(500f, false, 11700, flat, false, null), "pen down in rotate mode");
-        check(g.onPenMove(560f, 4f, 2f, 8f), "angle changed");
-        check(g.currentAngle() == 60, "angle rotated to 60");
-        check(g.onPenMove(1200f, 4f, 2f, 8f), "angle clamps at 180");
-        check(g.currentAngle() == 180, "angle clamped at 180");
-        check(g.onPenMove(100f, 4f, 2f, 8f), "angle clamps at 0");
-        check(g.currentAngle() == 0, "angle clamped at 0");
-        check(g.onPenMove(550f, 4f, 2f, 8f), "angle set to 55");
+        // Drag 60 deg clockwise around pivot -> 30 + 60 = 90 deg (snaps cleanly to 90)
+        float rad60 = (float) Math.toRadians(-90.0 + 60.0);
+        check(g.onPenMove(500f + (float) Math.cos(rad60) * 100f, 500f + (float) Math.sin(rad60) * 100f, 4f),
+                "angle changed to 90");
+        check(g.currentAngle() == 90, "snapped to 90 deg");
+
+        // Drag 58 deg clockwise -> 30 + 58 = 88 deg, within 4 deg of 90 -> still snaps to 90!
+        float rad58 = (float) Math.toRadians(-90.0 + 58.0);
+        g.onPenMove(500f + (float) Math.cos(rad58) * 100f, 500f + (float) Math.sin(rad58) * 100f, 4f);
+        check(g.currentAngle() == 90, "within 4 deg snaps to 90 deg");
+
+        // Drag 25 deg clockwise -> 30 + 25 = 55 deg (outside snap zone)
+        float rad25 = (float) Math.toRadians(-90.0 + 25.0);
+        check(g.onPenMove(500f + (float) Math.cos(rad25) * 100f, 500f + (float) Math.sin(rad25) * 100f, 4f),
+                "angle changed to 55");
         check(g.currentAngle() == 55, "angle is 55");
 
         ToolSettings updated = BrushSizeGesture.applySizeAndAngle(flat, g.target(), g.currentValue(),

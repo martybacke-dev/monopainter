@@ -28,6 +28,8 @@ final class BrushSizeGesture {
     static final long HOLD_MS = 280L;
     /** Max gap between finger ACTION_CANCEL and stylus hover/down arrival. */
     static final long CANCEL_TO_PEN_MS = 180L;
+    /** Quarter-turn snap threshold in degrees, matching {@link FloatingSelection}. */
+    static final double ROTATE_SNAP_DEG = 4.0;
     /** Inactivity auto-dismiss timeout once the configuration box is open. */
     static final long IDLE_DISMISS_MS = 6000L;
 
@@ -76,7 +78,8 @@ final class BrushSizeGesture {
     private float fingersMinX, fingersMinY, fingersMaxX, fingersMaxY;
     private boolean hasFingerBounds;
 
-    private float dragStartX;
+    private float dragStartX, dragStartY;
+    private float rotatePivotX, rotatePivotY;
     private int initialValue;
     private int dragStartValue;
     private int currentValue;
@@ -85,9 +88,6 @@ final class BrushSizeGesture {
 
     private boolean canRotateNib;
     private boolean rotatingNib;
-    private boolean startedOnRotateButton;
-    private boolean wasRotatingBeforePress;
-    private boolean movedDuringDrag;
     private int initialAngle;
     private int dragStartAngle;
     private int currentAngle;
@@ -188,9 +188,6 @@ final class BrushSizeGesture {
         hasFingerBounds = false;
         canRotateNib = false;
         rotatingNib = false;
-        startedOnRotateButton = false;
-        wasRotatingBeforePress = false;
-        movedDuringDrag = false;
         Arrays.fill(seen, false);
     }
 
@@ -373,18 +370,19 @@ final class BrushSizeGesture {
         return false;
     }
 
-    /** Handles stylus touch-down without hitting the rotate button. */
+    /** Handles stylus touch-down without hitting the rotate knob. */
     boolean onPenDown(float viewX, long now, ToolSettings settings, boolean monoline, NotePenProfile noteProfile) {
-        return onPenDown(viewX, false, now, settings, monoline, noteProfile);
+        return onPenDown(viewX, 0f, false, 0f, 0f, now, settings, monoline, noteProfile);
     }
 
     /**
-     * Handles stylus touch-down, optionally on the Rotate Nib button.
+     * Handles stylus touch-down. When {@code hitRotateKnob} is true on a shaped nib, enters
+     * circular angular-drag rotation around {@code (pivotX, pivotY)} matching the Lasso tool.
      *
-     * @return true if the pen-down is consumed to start dragging or toggle rotate mode.
+     * @return true if the pen-down is consumed to start size or nib-angle dragging.
      */
-    boolean onPenDown(float viewX, boolean hitRotateButton, long now,
-                      ToolSettings settings, boolean monoline, NotePenProfile noteProfile) {
+    boolean onPenDown(float viewX, float viewY, boolean hitRotateKnob, float pivotX, float pivotY,
+                      long now, ToolSettings settings, boolean monoline, NotePenProfile noteProfile) {
         if (state == State.PENDING_PEN) {
             if (now - canceledAtMs <= CANCEL_TO_PEN_MS) {
                 if (!arm(now, settings, monoline, noteProfile)) {
@@ -401,69 +399,57 @@ final class BrushSizeGesture {
         state = State.DRAGGING;
         lastActivityMs = now;
         dragStartX = viewX;
+        dragStartY = viewY;
+        rotatePivotX = pivotX;
+        rotatePivotY = pivotY;
         dragStartValue = currentValue;
         dragStartAngle = currentAngle;
-        movedDuringDrag = false;
-        startedOnRotateButton = hitRotateButton && canRotateNib;
-        wasRotatingBeforePress = rotatingNib;
-        if (startedOnRotateButton && !rotatingNib) {
-            rotatingNib = true;
-        }
+        rotatingNib = hitRotateKnob && canRotateNib;
         return true;
     }
 
     /** Convenience overload for size-only horizontal drag (used by tests). */
     boolean onPenMove(float viewX, float pxPerStep) {
-        return onPenMove(viewX, pxPerStep, pxPerStep, 0f);
+        return onPenMove(viewX, 0f, pxPerStep);
     }
 
     /**
-     * Handles horizontal stylus drag while {@link State#DRAGGING}.
+     * Handles stylus drag while {@link State#DRAGGING}.
+     * In nib-angle mode, uses the exact same {@code atan2} delta and 4° quarter-turn snap
+     * around the preview pivot as {@link FloatingSelection}.
      *
      * @param viewX         current stylus X in upright view coordinates
+     * @param viewY         current stylus Y in upright view coordinates
      * @param pxPerSizeStep screen pixels of horizontal movement per 1 unit of size (or 1 Note step)
-     * @param pxPerDeg      screen pixels of horizontal movement per 1 degree of nib rotation
-     * @param tapSlop       movement threshold distinguishing a tap on the Rotate button from a drag
      * @return true if the live size or nib angle changed
      */
-    boolean onPenMove(float viewX, float pxPerSizeStep, float pxPerDeg, float tapSlop) {
+    boolean onPenMove(float viewX, float viewY, float pxPerSizeStep) {
         if (state != State.DRAGGING) return false;
-        float dx = viewX - dragStartX;
-        if (Math.abs(dx) > tapSlop) {
-            movedDuringDrag = true;
-        }
-        if (startedOnRotateButton && !movedDuringDrag) {
-            return false;
-        }
         if (rotatingNib) {
-            if (pxPerDeg <= 0f) return false;
-            int delta = Math.round(dx / pxPerDeg);
-            int next = clamp(dragStartAngle + delta, 0, 180);
+            double turned = Math.toRadians(dragStartAngle)
+                    + Math.atan2(viewY - rotatePivotY, viewX - rotatePivotX)
+                    - Math.atan2(dragStartY - rotatePivotY, dragStartX - rotatePivotX);
+            double quarter = Math.PI / 2.0;
+            double nearest = Math.round(turned / quarter) * quarter;
+            double snapped = Math.abs(turned - nearest) <= Math.toRadians(ROTATE_SNAP_DEG) ? nearest : turned;
+            int deg = (int) Math.round(Math.toDegrees(snapped));
+            // Wrap symmetrically into [0, 180], preserving exact 180 when snapped there.
+            int mod = ((deg % 180) + 180) % 180;
+            int next = (mod == 0 && deg > 0 && (deg % 360) == 180) ? 180 : mod;
             if (next == currentAngle) return false;
             currentAngle = next;
             return true;
         }
         if (pxPerSizeStep <= 0f) return false;
-        int delta = Math.round(dx / pxPerSizeStep);
+        int delta = Math.round((viewX - dragStartX) / pxPerSizeStep);
         int next = clamp(dragStartValue + delta, minValue, maxValue);
         if (next == currentValue) return false;
         currentValue = next;
         return true;
     }
 
-    /**
-     * Finishes stylus touch. If the user tapped the Rotate button without dragging, toggles
-     * rotate mode and stays {@link State#ARMED} ({@link UpResult#STAY_OPEN}); otherwise
-     * resets to {@link State#IDLE} ({@link UpResult#COMMIT_AND_CLOSE}).
-     */
+    /** Finishes stylus drag and resets to {@link State#IDLE}. */
     UpResult onPenUp(long now) {
-        if (state == State.DRAGGING && startedOnRotateButton && !movedDuringDrag) {
-            rotatingNib = !wasRotatingBeforePress;
-            startedOnRotateButton = false;
-            lastActivityMs = now;
-            state = State.ARMED;
-            return UpResult.STAY_OPEN;
-        }
         reset();
         return UpResult.COMMIT_AND_CLOSE;
     }

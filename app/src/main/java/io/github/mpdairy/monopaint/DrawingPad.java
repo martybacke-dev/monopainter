@@ -873,7 +873,7 @@ final class DrawingPad extends View {
         if (sizePenPointer != -1) {
             int p = event.findPointerIndex(sizePenPointer);
             if (action == MotionEvent.ACTION_MOVE && p >= 0) {
-                if (sizeGesture.onPenMove(event.getX(p), sizeDragPxPerStep(), dp(2f), dp(8f))) {
+                if (sizeGesture.onPenMove(event.getX(p), event.getY(p), sizeDragPxPerStep())) {
                     drawSizeOverlay(false);
                 }
                 return true;
@@ -890,8 +890,10 @@ final class DrawingPad extends View {
             return true;
         }
         if ((action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) && isPen(event, index)) {
-            boolean hitRotate = sizeOverlay.hitRotateButton(event.getX(index), event.getY(index));
-            if (sizeGesture.onPenDown(event.getX(index), hitRotate, event.getEventTime(), app.library.current(),
+            boolean hitRotate = sizeOverlay.hitRotateKnob(event.getX(index), event.getY(index));
+            if (sizeGesture.onPenDown(event.getX(index), event.getY(index), hitRotate,
+                    sizeOverlay.rotatePivotViewX(), sizeOverlay.rotatePivotViewY(),
+                    event.getEventTime(), app.library.current(),
                     app.isActiveMonoline(), app.activeNoteProfile())) {
                 sizePenPointer = event.getPointerId(index);
                 cancelSizeHoldTimer();

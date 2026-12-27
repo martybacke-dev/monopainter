@@ -111,8 +111,8 @@ final class ToneDabs {
         float pressureAlpha;
         if (pressureSensitivity >= 0) {
             float fade = Math.max(0f, Math.min(1f, tiltFade));
-            float effectiveP = Math.max(0f, Math.min(1f, pressure)) * (1f - 0.65f * fade);
-            float depositScale = 1f - 0.55f * fade;
+            float effectiveP = Math.max(0f, Math.min(1f, pressure)) * (1f - 0.85f * fade);
+            float depositScale = 1f - 0.90f * fade;
             float sens = Math.max(0f, Math.min(1f, pressureSensitivity / 100f));
             float oneMinus = 1f - sens;
             float floor = 0.02f + 0.63f * oneMinus * oneMinus * oneMinus;

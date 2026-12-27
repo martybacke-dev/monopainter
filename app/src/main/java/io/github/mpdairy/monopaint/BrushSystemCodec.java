@@ -107,7 +107,16 @@ final class BrushSystemCodec {
                         existing.noteProfile = profile;
                         existing.settings = profile.toToolSettings().cursor(settings.cursorMode, settings.ignoreSystemCursor);
                     } else if (existing.noteProfile == null && BrushCatalog.isBrushTool(settings.tool)) {
-                        existing.settings = settings.automaticHead();
+                        ToolSettings normalized = settings.automaticHead();
+                        if (existing.monoline) {
+                            if (normalized.minimum != normalized.maximum) {
+                                normalized = normalized.minimum(normalized.maximum);
+                            }
+                            if (normalized.pressureResponse != existing.defaultSettings.pressureResponse) {
+                                normalized = normalized.pressureResponse(existing.defaultSettings.pressureResponse);
+                            }
+                        }
+                        existing.settings = normalized;
                     }
                 }
             }

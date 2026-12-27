@@ -33,6 +33,10 @@ public final class BrushSystemChecks {
         check(catalog.inCategory(BrushCatalog.CATEGORY_INKING).size() == 6, "Inking & Pens should have 6 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_DRY_MEDIA).size() == 6, "Pencils & Dry Media should have 6 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_MARKERS).size() == 4, "Markers & Highlighters should have 4 brushes");
+        for (BrushCatalog.BrushEntry m : catalog.inCategory(BrushCatalog.CATEGORY_MARKERS)) {
+            check(m.monoline && m.settings.minimum == m.settings.maximum,
+                    "All Markers & Highlighters should have fixed width: " + m.name);
+        }
         check(catalog.inCategory(BrushCatalog.CATEGORY_PAINT).size() == 5, "Paint & Bristle should have 5 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_WATERCOLOR).size() == 4, "Watercolor & Washes should have 4 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_TEXTURE).size() == 7, "Airbrush, Stipple & Texture should have 7 brushes");
@@ -242,8 +246,14 @@ public final class BrushSystemChecks {
         check(dipCopy.defaultMedium == BrushCatalog.MediumMode.OPAQUE && dipCopy.smoothEdges && dipCopy.directionalCalligraphy,
                 "Copy should preserve opaque medium, smooth edges, and directional calligraphy");
         BrushCatalog.BrushEntry markerCopy = catalog.copy(BrushCatalog.ID_MARKER_CHISEL, "My Chisel");
-        check(markerCopy.defaultMedium == BrushCatalog.MediumMode.TRANSPARENT && !markerCopy.settings.tilt && markerCopy.settings.angle == 35,
-                "Copy should preserve transparent glaze and fixed chisel angle");
+        check(markerCopy.monoline && markerCopy.settings.minimum == markerCopy.settings.maximum
+                        && markerCopy.defaultMedium == BrushCatalog.MediumMode.TRANSPARENT
+                        && !markerCopy.settings.tilt && markerCopy.settings.angle == 35,
+                "Copy should preserve fixed width, transparent glaze, and fixed chisel angle");
+        catalog.edit(BrushCatalog.ID_MARKER_ALCOHOL, catalog.require(BrushCatalog.ID_MARKER_ALCOHOL).settings.size(30).minimum(10));
+        BrushCatalog.BrushEntry alcohol = catalog.require(BrushCatalog.ID_MARKER_ALCOHOL);
+        check(alcohol.settings.minimum == 30 && alcohol.settings.maximum == 30,
+                "Editing a fixed-width marker keeps minimum equal to maximum");
     }
 
     private static int verticalSpread(ToneDocument doc) {

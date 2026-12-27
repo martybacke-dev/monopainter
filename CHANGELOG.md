@@ -6,6 +6,12 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Fixed width for all Markers & Highlighters**: All four brushes in
+  **Markers & Highlighters** (Chisel Marker, Round Alcohol Marker, Flat Felt
+  Marker, and Wide Highlighter) now draw at a constant, fixed width with a
+  single **Width** slider—just like the fixed-width pens—instead of varying
+  width with pen pressure.
+
 - **Dryness control for pens & markers and upgraded dry-brush bristles**:
   Brushes in **Inking & Pens** and **Markers & Highlighters** now show a
   **Dryness (0–80%)** slider instead of **Bristles**. Markers and highlighters

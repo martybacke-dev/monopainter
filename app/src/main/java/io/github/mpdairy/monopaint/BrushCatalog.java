@@ -153,17 +153,16 @@ final class BrushCatalog {
 
         // 3. Markers & Highlighters (4) — derived from MyPaint marker_fat/Marker/marker-01.
         addBuiltin(ID_MARKER_CHISEL, "Chisel Marker", CATEGORY_MARKERS,
-                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT).size(54).minimum(18)
-                        .headThickness(20).tilt(false).angle(35).pressureResponse(30),
-                IconKind.MARKER, false, MediumMode.TRANSPARENT, false, false);
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT).size(54).minimum(54)
+                        .headThickness(20).tilt(false).angle(35),
+                IconKind.MARKER, true, MediumMode.TRANSPARENT, false, false);
         addBuiltin(ID_MARKER_ALCOHOL, "Round Alcohol Marker", CATEGORY_MARKERS,
-                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND).size(44).minimum(16)
-                        .pressureResponse(25),
-                IconKind.MARKER, false, MediumMode.TRANSPARENT, false, false);
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND).size(44).minimum(44),
+                IconKind.MARKER, true, MediumMode.TRANSPARENT, false, false);
         addBuiltin(ID_MARKER_FELT, "Flat Felt Marker", CATEGORY_MARKERS,
-                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT).size(38).minimum(14)
-                        .headThickness(18).tilt(true).pressureResponse(35),
-                IconKind.MARKER, false, MediumMode.TRANSPARENT, false, false);
+                ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT).size(38).minimum(38)
+                        .headThickness(18).tilt(true),
+                IconKind.MARKER, true, MediumMode.TRANSPARENT, false, false);
         addBuiltin(ID_MARKER_HIGHLIGHTER, "Wide Highlighter", CATEGORY_MARKERS,
                 ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT).size(48).minimum(48)
                         .headThickness(20).tilt(false).angle(0),
@@ -347,6 +346,9 @@ final class BrushCatalog {
         BrushEntry entry = require(id);
         settings = settings.automaticHead();
         if (!isBrushTool(settings.tool)) throw new IllegalArgumentException("Not a brush tool: " + settings.tool);
+        if (entry.monoline && entry.noteProfile == null && settings.minimum != settings.maximum) {
+            settings = settings.minimum(settings.maximum);
+        }
         entry.settings = settings;
     }
 

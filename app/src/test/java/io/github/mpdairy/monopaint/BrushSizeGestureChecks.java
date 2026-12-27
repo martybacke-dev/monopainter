@@ -174,21 +174,26 @@ public final class BrushSizeGestureChecks {
         g.onFingerEvent(BrushSizeGesture.ACTION_DOWN, 8000, new int[]{0}, new float[]{100}, new float[]{100}, 24);
         g.onFingerEvent(BrushSizeGesture.ACTION_POINTER_DOWN, 8005, ids2, x2, y2, 24);
         check(g.onHoldTimeout(8005 + BrushSizeGesture.HOLD_MS, brush, false, null), "arms");
-        // Lift fingers without bringing pen in -> exits cleanly
+        check(g.hasFingerBounds() && g.fingersMinX() == 100 && g.fingersMaxX() == 200, "tracks finger bounds");
+        // Lifting the initial hold fingers keeps the box open so pen can still arrive cleanly.
         check(g.onFingerEvent(BrushSizeGesture.ACTION_UP, 8400, new int[]{0}, new float[]{100}, new float[]{100}, 24),
-                "consumed lift exits armed mode");
-        check(g.state() == BrushSizeGesture.State.IDLE, "back to IDLE after lift");
+                "consumed initial lift keeps box open");
+        check(g.state() == BrushSizeGesture.State.ARMED, "stays ARMED after initial hold lifts");
+        // A fresh finger tap after lifting dismisses the box cleanly.
+        check(g.onFingerEvent(BrushSizeGesture.ACTION_DOWN, 8600, new int[]{0}, new float[]{300}, new float[]{300}, 24),
+                "fresh finger tap dismisses");
+        check(g.state() == BrushSizeGesture.State.IDLE, "reset to IDLE after fresh finger tap");
 
-        // Armed -> fingers canceled by pen hover -> pen exits hover without touching down -> expires
+        // Armed -> fingers canceled by pen hover -> stays open briefly, expires after IDLE_DISMISS_MS
         g.onFingerEvent(BrushSizeGesture.ACTION_DOWN, 9000, new int[]{0}, new float[]{100}, new float[]{100}, 24);
         g.onFingerEvent(BrushSizeGesture.ACTION_POINTER_DOWN, 9005, ids2, x2, y2, 24);
         check(g.onHoldTimeout(9005 + BrushSizeGesture.HOLD_MS, brush, false, null), "arms again");
         g.onFingerEvent(BrushSizeGesture.ACTION_CANCEL, 9400, ids2, x2, y2, 24);
         g.onPenHover(9401, brush, false, null);
         g.onPenHoverExit(9600);
-        check(!g.onHoverExitTimeout(9700), "still waiting within HOVER_EXIT_TO_DOWN_MS");
-        check(g.onHoverExitTimeout(9600 + BrushSizeGesture.HOVER_EXIT_TO_DOWN_MS), "expires after timeout");
-        check(g.state() == BrushSizeGesture.State.IDLE, "reset to IDLE after hover exit timeout");
+        check(!g.onIdleTimeout(9900), "does not flicker away on brief hover exit");
+        check(g.onIdleTimeout(9600 + BrushSizeGesture.IDLE_DISMISS_MS), "expires cleanly after idle timeout");
+        check(g.state() == BrushSizeGesture.State.IDLE, "reset to IDLE after idle timeout");
     }
 
     private static void nibRotationViaRotateControl() {

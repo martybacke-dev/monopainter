@@ -28,10 +28,8 @@ final class BrushSizeGesture {
     static final long HOLD_MS = 280L;
     /** Max gap between finger ACTION_CANCEL and stylus hover/down arrival. */
     static final long CANCEL_TO_PEN_MS = 180L;
-    /** Max gap between stylus ACTION_HOVER_EXIT and stylus ACTION_DOWN when touching glass. */
-    static final long HOVER_EXIT_TO_DOWN_MS = 200L;
-    /** Grace window after tapping the Rotate/Size toggle button inside the overlay. */
-    static final long TOGGLE_HOVER_EXIT_MS = 2500L;
+    /** Inactivity auto-dismiss timeout once the configuration box is open. */
+    static final long IDLE_DISMISS_MS = 6000L;
 
     // Android MotionEvent masked action constants (kept pure-Java for host unit checks).
     static final int ACTION_DOWN = 0;
@@ -70,10 +68,13 @@ final class BrushSizeGesture {
     private int fingerCount;
     private boolean rejected;
     private boolean fingersDown;
-    private boolean penHovering;
+    private boolean initialHoldLifted;
     private long holdStartMs;
     private long canceledAtMs;
-    private long hoverExitAtMs;
+    private long lastActivityMs;
+
+    private float fingersMinX, fingersMinY, fingersMaxX, fingersMaxY;
+    private boolean hasFingerBounds;
 
     private float dragStartX;
     private int initialValue;
@@ -87,7 +88,6 @@ final class BrushSizeGesture {
     private boolean startedOnRotateButton;
     private boolean wasRotatingBeforePress;
     private boolean movedDuringDrag;
-    private boolean stickyOpen;
     private int initialAngle;
     private int dragStartAngle;
     private int currentAngle;
@@ -102,7 +102,12 @@ final class BrushSizeGesture {
     boolean canRotateNib() { return canRotateNib; }
     boolean isRotatingNib() { return rotatingNib; }
     long holdStartMs() { return holdStartMs; }
-    long hoverExitTimeoutMs() { return stickyOpen ? TOGGLE_HOVER_EXIT_MS : HOVER_EXIT_TO_DOWN_MS; }
+    long idleDismissMs() { return IDLE_DISMISS_MS; }
+    boolean hasFingerBounds() { return hasFingerBounds; }
+    float fingersMinX() { return fingersMinX; }
+    float fingersMinY() { return fingersMinY; }
+    float fingersMaxX() { return fingersMaxX; }
+    float fingersMaxY() { return fingersMaxY; }
     boolean isOverlayVisible() { return state == State.ARMED || state == State.DRAGGING; }
     boolean isDragging() { return state == State.DRAGGING; }
     boolean isArmedOrDragging() { return state == State.ARMED || state == State.DRAGGING; }
@@ -176,16 +181,16 @@ final class BrushSizeGesture {
         fingerCount = 0;
         rejected = false;
         fingersDown = false;
-        penHovering = false;
+        initialHoldLifted = false;
         holdStartMs = 0;
         canceledAtMs = 0;
-        hoverExitAtMs = 0;
+        lastActivityMs = 0;
+        hasFingerBounds = false;
         canRotateNib = false;
         rotatingNib = false;
         startedOnRotateButton = false;
         wasRotatingBeforePress = false;
         movedDuringDrag = false;
-        stickyOpen = false;
         Arrays.fill(seen, false);
     }
 
@@ -199,6 +204,11 @@ final class BrushSizeGesture {
         if (state == State.DRAGGING) return true;
 
         if (action == ACTION_DOWN) {
+            // A fresh finger touch after the initial hold fingers lifted dismisses the open box.
+            if (state == State.ARMED && initialHoldLifted) {
+                reset();
+                return true;
+            }
             reset();
             state = State.TRACKING;
             fingersDown = true;
@@ -214,7 +224,9 @@ final class BrushSizeGesture {
         if (action == ACTION_CANCEL) {
             fingersDown = false;
             if (state == State.ARMED) {
+                initialHoldLifted = true;
                 canceledAtMs = time;
+                lastActivityMs = time;
                 return true;
             }
             if (state == State.TRACKING && !rejected && (fingerCount == 2 || fingerCount == 3)) {
@@ -229,7 +241,10 @@ final class BrushSizeGesture {
         if (action == ACTION_UP) {
             fingersDown = false;
             if (state == State.ARMED) {
-                reset();
+                // Keep the box open after the initial 2/3-finger hold lifts so the user
+                // can comfortably bring the pen down without the box vanishing.
+                initialHoldLifted = true;
+                lastActivityMs = time;
                 return true;
             }
             reset();
@@ -237,10 +252,11 @@ final class BrushSizeGesture {
         }
 
         if (action == ACTION_POINTER_UP) {
-            int remaining = ids.length - 1;
             if (state == State.ARMED) {
-                if (remaining <= 0) {
-                    reset();
+                if (ids.length - 1 <= 0) {
+                    fingersDown = false;
+                    initialHoldLifted = true;
+                    lastActivityMs = time;
                 }
                 return true;
             }
@@ -269,12 +285,18 @@ final class BrushSizeGesture {
     }
 
     private void recordPointers(int[] ids, float[] xs, float[] ys, float slop) {
+        float minX = Float.POSITIVE_INFINITY, minY = Float.POSITIVE_INFINITY;
+        float maxX = Float.NEGATIVE_INFINITY, maxY = Float.NEGATIVE_INFINITY;
         for (int i = 0; i < ids.length; i++) {
             int id = ids[i];
             if (id < 0 || id >= 32) {
                 rejected = true;
                 continue;
             }
+            if (xs[i] < minX) minX = xs[i];
+            if (ys[i] < minY) minY = ys[i];
+            if (xs[i] > maxX) maxX = xs[i];
+            if (ys[i] > maxY) maxY = ys[i];
             if (!seen[id]) {
                 seen[id] = true;
                 startX[id] = xs[i];
@@ -282,6 +304,13 @@ final class BrushSizeGesture {
             } else if (Math.hypot(xs[i] - startX[id], ys[i] - startY[id]) > slop) {
                 rejected = true;
             }
+        }
+        if (minX <= maxX && minY <= maxY) {
+            fingersMinX = minX;
+            fingersMinY = minY;
+            fingersMaxX = maxX;
+            fingersMaxY = maxY;
+            hasFingerBounds = true;
         }
     }
 
@@ -294,7 +323,7 @@ final class BrushSizeGesture {
         if (state != State.TRACKING || rejected || !fingersDown) return false;
         if (fingerCount != 2 && fingerCount != 3) return false;
         if (now - holdStartMs < HOLD_MS) return false;
-        return arm(settings, monoline, noteProfile);
+        return arm(now, settings, monoline, noteProfile);
     }
 
     /**
@@ -305,8 +334,8 @@ final class BrushSizeGesture {
     boolean onPenHover(long now, ToolSettings settings, boolean monoline, NotePenProfile noteProfile) {
         if (state == State.PENDING_PEN) {
             if (now - canceledAtMs <= CANCEL_TO_PEN_MS) {
-                if (arm(settings, monoline, noteProfile)) {
-                    penHovering = true;
+                if (arm(now, settings, monoline, noteProfile)) {
+                    initialHoldLifted = true;
                     return true;
                 }
             }
@@ -314,33 +343,30 @@ final class BrushSizeGesture {
             return false;
         }
         if (state == State.ARMED) {
-            penHovering = true;
-            hoverExitAtMs = 0;
+            lastActivityMs = now;
         }
         return false;
     }
 
     /** Notifies that the stylus left hover range. */
     void onPenHoverExit(long now) {
-        penHovering = false;
-        if (state == State.ARMED && !fingersDown) {
-            hoverExitAtMs = now;
+        if (state == State.ARMED) {
+            lastActivityMs = now;
         }
     }
 
     /**
-     * Checks whether an armed gesture whose fingers were canceled and whose pen exited hover
-     * should expire because the user pulled the pen away without touching down.
+     * Checks whether a pending or idle armed gesture should expire.
      *
      * @return true if the gesture expired and was reset to {@link State#IDLE}.
      */
-    boolean onHoverExitTimeout(long now) {
+    boolean onIdleTimeout(long now) {
         if (state == State.PENDING_PEN && now - canceledAtMs > CANCEL_TO_PEN_MS) {
             reset();
             return true;
         }
-        if (state == State.ARMED && !fingersDown && !penHovering
-                && hoverExitAtMs > 0 && now - hoverExitAtMs >= hoverExitTimeoutMs()) {
+        if (state == State.ARMED && !fingersDown
+                && lastActivityMs > 0 && now - lastActivityMs >= IDLE_DISMISS_MS) {
             reset();
             return true;
         }
@@ -361,10 +387,11 @@ final class BrushSizeGesture {
                       ToolSettings settings, boolean monoline, NotePenProfile noteProfile) {
         if (state == State.PENDING_PEN) {
             if (now - canceledAtMs <= CANCEL_TO_PEN_MS) {
-                if (!arm(settings, monoline, noteProfile)) {
+                if (!arm(now, settings, monoline, noteProfile)) {
                     reset();
                     return false;
                 }
+                initialHoldLifted = true;
             } else {
                 reset();
                 return false;
@@ -372,7 +399,7 @@ final class BrushSizeGesture {
         }
         if (state != State.ARMED) return false;
         state = State.DRAGGING;
-        hoverExitAtMs = 0;
+        lastActivityMs = now;
         dragStartX = viewX;
         dragStartValue = currentValue;
         dragStartAngle = currentAngle;
@@ -380,7 +407,6 @@ final class BrushSizeGesture {
         startedOnRotateButton = hitRotateButton && canRotateNib;
         wasRotatingBeforePress = rotatingNib;
         if (startedOnRotateButton && !rotatingNib) {
-            // Entering rotate mode immediately lets a press-and-drag from the button rotate live.
             rotatingNib = true;
         }
         return true;
@@ -430,11 +456,11 @@ final class BrushSizeGesture {
      * rotate mode and stays {@link State#ARMED} ({@link UpResult#STAY_OPEN}); otherwise
      * resets to {@link State#IDLE} ({@link UpResult#COMMIT_AND_CLOSE}).
      */
-    UpResult onPenUp() {
+    UpResult onPenUp(long now) {
         if (state == State.DRAGGING && startedOnRotateButton && !movedDuringDrag) {
             rotatingNib = !wasRotatingBeforePress;
             startedOnRotateButton = false;
-            stickyOpen = true;
+            lastActivityMs = now;
             state = State.ARMED;
             return UpResult.STAY_OPEN;
         }
@@ -442,13 +468,18 @@ final class BrushSizeGesture {
         return UpResult.COMMIT_AND_CLOSE;
     }
 
-    private boolean arm(ToolSettings settings, boolean monoline, NotePenProfile noteProfile) {
+    UpResult onPenUp() {
+        return onPenUp(lastActivityMs);
+    }
+
+    private boolean arm(long now, ToolSettings settings, boolean monoline, NotePenProfile noteProfile) {
         Target resolved = resolveTarget(fingerCount, settings, monoline, noteProfile);
         if (resolved == Target.NONE) {
             reset();
             return false;
         }
         this.target = resolved;
+        this.lastActivityMs = now;
         this.canRotateNib = (fingerCount == 2 && noteProfile == null && settings.head != ToolSettings.Head.ROUND);
         this.rotatingNib = false;
         this.initialAngle = settings.angle;

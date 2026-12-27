@@ -148,7 +148,8 @@ final class DrawingPad extends View {
     // Two/three-finger hold + pen drag brush-size configuration
     private final BrushSizeGesture sizeGesture = new BrushSizeGesture();
     private final BrushSizeOverlay sizeOverlay = new BrushSizeOverlay();
-    private boolean sizePreviewActive, sizeHoldScheduled;
+    private boolean sizePreviewActive, sizeHoldScheduled, sizeOverlayPosLocked;
+    private float sizeOverlayViewCx, sizeOverlayViewCy;
     private int sizePenPointer = -1;
     private long lastSizeOverlayDrawMs;
     private final Runnable sizeHoldCheck = this::checkSizeHold;
@@ -744,8 +745,7 @@ final class DrawingPad extends View {
         if (event.getActionMasked() == MotionEvent.ACTION_HOVER_EXIT) {
             sizeGesture.onPenHoverExit(event.getEventTime());
             if (sizeGesture.isArmedOrDragging() && !sizeGesture.isDragging()) {
-                removeCallbacks(sizeHoverExpireCheck);
-                postDelayed(sizeHoverExpireCheck, sizeGesture.hoverExitTimeoutMs() + 20);
+                scheduleSizeIdleExpire();
             }
         } else if (pointer == -1 && pickPointer == -1 && !fillGesture && !hasGradient()
                 && selection == null && floatingShape == null && !app.pickingShade && !app.canvasCovered()
@@ -754,16 +754,17 @@ final class DrawingPad extends View {
                     app.isActiveMonoline(), app.activeNoteProfile());
             if (newlyArmed) {
                 cancelSizeHoldTimer();
-                removeCallbacks(sizeHoverExpireCheck);
                 fingerTaps.reset();
                 touchBlocked = true;
                 endNavigation();
                 clearHoverCursor();
+                lockSizeOverlayPosition();
                 drawSizeOverlay(true);
+                scheduleSizeIdleExpire();
                 return true;
             }
             if (sizeGesture.isArmedOrDragging()) {
-                removeCallbacks(sizeHoverExpireCheck);
+                scheduleSizeIdleExpire();
                 clearHoverCursor();
                 return true;
             }
@@ -899,6 +900,7 @@ final class DrawingPad extends View {
                 touchBlocked = true;
                 endNavigation();
                 clearHoverCursor();
+                if (!sizeOverlayPosLocked) lockSizeOverlayPosition();
                 getParent().requestDisallowInterceptTouchEvent(true);
                 drawSizeOverlay(true);
                 return true;
@@ -931,9 +933,12 @@ final class DrawingPad extends View {
             cancelSizeHoldTimer();
             removeCallbacks(sizeHoverExpireCheck);
             postDelayed(sizeHoverExpireCheck, BrushSizeGesture.CANCEL_TO_PEN_MS + 20);
+        } else if (st == BrushSizeGesture.State.ARMED) {
+            scheduleSizeIdleExpire();
         } else if (st == BrushSizeGesture.State.IDLE) {
             cancelSizeHoldTimer();
             removeCallbacks(sizeHoverExpireCheck);
+            sizeOverlayPosLocked = false;
             if (sizeOverlay.isVisible() || sizePreviewActive) hideSizeOverlay();
         }
         return consumed;
@@ -953,14 +958,36 @@ final class DrawingPad extends View {
             touchBlocked = true;
             endNavigation();
             clearHoverCursor();
+            lockSizeOverlayPosition();
             drawSizeOverlay(true);
+            scheduleSizeIdleExpire();
         }
     }
 
+    private void scheduleSizeIdleExpire() {
+        removeCallbacks(sizeHoverExpireCheck);
+        postDelayed(sizeHoverExpireCheck, sizeGesture.idleDismissMs() + 50);
+    }
+
     private void checkSizeHoverExpire() {
-        if (sizeGesture.onHoverExitTimeout(SystemClock.uptimeMillis())) {
+        if (sizeGesture.onIdleTimeout(SystemClock.uptimeMillis())) {
+            sizeOverlayPosLocked = false;
             hideSizeOverlay();
         }
+    }
+
+    private void lockSizeOverlayPosition() {
+        float dp = getResources().getDisplayMetrics().density;
+        float viewW = getWidth(), viewH = getHeight();
+        float cardW = BrushSizeOverlay.cardWidth(viewW, dp);
+        float cardH = BrushSizeOverlay.cardHeight(sizeGesture.canRotateNib(), dp);
+        float[] pos = BrushSizeOverlay.chooseCardCenter(viewW, viewH, cardW, cardH, dp,
+                sizeGesture.hasFingerBounds(),
+                sizeGesture.fingersMinX(), sizeGesture.fingersMinY(),
+                sizeGesture.fingersMaxX(), sizeGesture.fingersMaxY());
+        sizeOverlayViewCx = pos[0];
+        sizeOverlayViewCy = pos[1];
+        sizeOverlayPosLocked = true;
     }
 
     private float sizeDragPxPerStep() {
@@ -990,7 +1017,8 @@ final class DrawingPad extends View {
             previewSettings = BrushSizeGesture.applySizeAndAngle(base, sizeGesture.target(),
                     sizeGesture.currentValue(), true, sizeGesture.currentAngle(), sizeGesture.canRotateNib());
         }
-        float viewCx = getWidth() * 0.5f, viewCy = getHeight() * 0.5f;
+        if (!sizeOverlayPosLocked) lockSizeOverlayPosition();
+        float viewCx = sizeOverlayViewCx, viewCy = sizeOverlayViewCy;
         float[] center = {viewCx, viewCy};
         int uprightDeg = 0;
         if (viewportBitmap == null) {
@@ -1029,12 +1057,14 @@ final class DrawingPad extends View {
         sizePenPointer = -1;
         cancelSizeHoldTimer();
         removeCallbacks(sizeHoverExpireCheck);
-        BrushSizeGesture.UpResult result = sizeGesture.onPenUp();
+        BrushSizeGesture.UpResult result = sizeGesture.onPenUp(SystemClock.uptimeMillis());
         getParent().requestDisallowInterceptTouchEvent(false);
         if (result == BrushSizeGesture.UpResult.STAY_OPEN) {
             drawSizeOverlay(true);
+            scheduleSizeIdleExpire();
             return;
         }
+        sizeOverlayPosLocked = false;
         hideSizeOverlay();
         if (sizeChanged || angleChanged) {
             app.commitBrushSizeAdjustment(target, value, sizeChanged, angle, angleChanged);
@@ -1043,6 +1073,7 @@ final class DrawingPad extends View {
 
     private void cancelBrushSizeMode() {
         sizePenPointer = -1;
+        sizeOverlayPosLocked = false;
         cancelSizeHoldTimer();
         removeCallbacks(sizeHoverExpireCheck);
         sizeGesture.reset();

@@ -75,6 +75,73 @@ final class BrushSizeOverlay {
         savedRect.setEmpty();
     }
 
+    static float cardWidth(float availW, float dp) {
+        return Math.max(220f * dp, Math.min(340f * dp, availW - 24f * dp));
+    }
+
+    static float cardHeight(boolean canRotateNib, float dp) {
+        float headerH = 44f * dp;
+        float previewAreaH = 148f * dp;
+        float arrowH = 42f * dp;
+        float rotateRowH = canRotateNib ? 48f * dp : 0f;
+        float hintH = 22f * dp;
+        float padV = 12f * dp;
+        return padV + headerH + previewAreaH + arrowH + rotateRowH + hintH + padV;
+    }
+
+    /**
+     * Picks an upright view center for the card that avoids overlapping the user's fingers
+     * whenever space is available.
+     */
+    static float[] chooseCardCenter(float viewW, float viewH, float cardW, float cardH, float dp,
+                                    boolean hasFingers, float fMinX, float fMinY, float fMaxX, float fMaxY) {
+        float pad = 12f * dp;
+        float minCx = Math.min(viewW * 0.5f, cardW * 0.5f + pad);
+        float maxCx = Math.max(viewW * 0.5f, viewW - cardW * 0.5f - pad);
+        float minCy = Math.min(viewH * 0.5f, cardH * 0.5f + pad);
+        float maxCy = Math.max(viewH * 0.5f, viewH - cardH * 0.5f - pad);
+
+        float centerX = clampF(viewW * 0.5f, minCx, maxCx);
+        float centerY = clampF(viewH * 0.5f, minCy, maxCy);
+        if (!hasFingers) return new float[]{centerX, centerY};
+
+        float margin = 36f * dp;
+        float fl = fMinX - margin, ft = fMinY - margin, fr = fMaxX + margin, fb = fMaxY + margin;
+
+        float[][] candidates = {
+                {centerX, centerY},
+                {centerX, clampF(ft - cardH * 0.5f, minCy, maxCy)},
+                {centerX, clampF(fb + cardH * 0.5f, minCy, maxCy)},
+                {clampF(fr + cardW * 0.5f, minCx, maxCx), centerY},
+                {clampF(fl - cardW * 0.5f, minCx, maxCx), centerY},
+                {minCx, minCy},
+                {maxCx, minCy},
+                {minCx, maxCy},
+                {maxCx, maxCy}
+        };
+
+        float bestX = centerX, bestY = centerY;
+        float bestOverlap = Float.POSITIVE_INFINITY;
+        for (float[] c : candidates) {
+            float l = c[0] - cardW * 0.5f, t = c[1] - cardH * 0.5f;
+            float r = c[0] + cardW * 0.5f, b = c[1] + cardH * 0.5f;
+            float ow = Math.max(0f, Math.min(r, fr) - Math.max(l, fl));
+            float oh = Math.max(0f, Math.min(b, fb) - Math.max(t, ft));
+            float overlap = ow * oh;
+            if (overlap < bestOverlap) {
+                bestOverlap = overlap;
+                bestX = c[0];
+                bestY = c[1];
+                if (overlap == 0f) break;
+            }
+        }
+        return new float[]{bestX, bestY};
+    }
+
+    private static float clampF(float v, float min, float max) {
+        return Math.max(min, Math.min(max, v));
+    }
+
     /**
      * Draws the fixed-size brush-size / nib-angle HUD centered at {@code (cx, cy)} in
      * {@code target} coordinates, rotated by {@code uprightDeg} so text and arrows always read
@@ -95,15 +162,15 @@ final class BrushSizeOverlay {
 
         // Strictly fixed box dimensions (independent of brush size or nib angle).
         boolean swapped = (Math.abs(uprightDeg) % 180) == 90;
-        float availW = (swapped ? target.getHeight() : target.getWidth()) - 24f * dp;
-        float cardW = Math.max(220f * dp, Math.min(340f * dp, availW));
+        float availW = swapped ? target.getHeight() : target.getWidth();
+        float cardW = cardWidth(availW, dp);
         float headerH = 44f * dp;
         float previewAreaH = 148f * dp;
         float arrowH = 42f * dp;
         float rotateRowH = canRotateNib ? 48f * dp : 0f;
         float hintH = 22f * dp;
         float padV = 12f * dp;
-        float cardH = padV + headerH + previewAreaH + arrowH + rotateRowH + hintH + padV;
+        float cardH = cardHeight(canRotateNib, dp);
 
         // Clamp card center so it stays fully inside target bounds.
         float halfW = (swapped ? cardH : cardW) * 0.5f + 6f;

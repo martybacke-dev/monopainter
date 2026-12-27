@@ -462,6 +462,10 @@ final class BrushCatalog {
             this.directionalCalligraphy = directionalCalligraphy;
         }
 
+        boolean fixedHead() {
+            return CATEGORY_MARKERS.equals(category) || CATEGORY_INKING.equals(category);
+        }
+
         boolean isModified() {
             return noteProfile != null
                     ? noteProfile.isModified() || settings.cursorMode != ToolSettings.CursorMode.OFF || settings.ignoreSystemCursor

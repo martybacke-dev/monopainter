@@ -68,7 +68,8 @@ final class ToolSettingsPanel extends SidePanel {
             panel.addView(previewView, prevParams);
         }
 
-        LinearLayout variants = ToolControls.variants(app, current, shapeChosen(),
+        boolean allowHeadChoice = activeEntry == null || !activeEntry.fixedHead();
+        LinearLayout variants = ToolControls.variants(app, current, shapeChosen(), allowHeadChoice,
                 head -> {
                     if (isBrushSlot) {
                         app.editActiveBrush(current.head(head).automaticHead());

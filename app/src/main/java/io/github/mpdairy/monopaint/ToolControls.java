@@ -210,8 +210,9 @@ final class ToolControls {
     }
 
     /** The variant row above a tool's controls, or null for tools without variants. */
-    static LinearLayout variants(Context context, ToolSettings current, boolean shapeChosen, Consumer<ToolSettings.Head> head,
-                                 Consumer<ToolSettings.Tool> pen, Consumer<ToolSettings.Gradient> fill, Consumer<ToolSettings.Shape> shape) {
+    static LinearLayout variants(Context context, ToolSettings current, boolean shapeChosen, boolean allowHeadChoice,
+                                 Consumer<ToolSettings.Head> head, Consumer<ToolSettings.Tool> pen,
+                                 Consumer<ToolSettings.Gradient> fill, Consumer<ToolSettings.Shape> shape) {
         LinearLayout row = new LinearLayout(context);
         if (current.tool.water) {
             row.setContentDescription("Brush pens");
@@ -223,6 +224,7 @@ final class ToolControls {
                 SettingsForm.addChoice(row, button, 84);
             }
         } else if (current.isBrush()) {
+            if (!allowHeadChoice) return null;
             row.setContentDescription("Brush tips");
             for (ToolSettings.Head choice : ToolSettings.Head.values()) {
                 Button button = SettingsForm.choice(context, choice.label, ToolIcons.tip(choice), current.head == choice, () -> head.accept(choice));

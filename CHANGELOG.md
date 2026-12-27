@@ -6,6 +6,11 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Cleaner settings for fixed-shape brushes**: Removed the Round / Flat /
+  Filbert tip selector from the settings panels for brushes in **Markers &
+  Highlighters** and **Inking & Pens**, since each of those brushes has a
+  predefined tip shape.
+
 - **Automatic toolbar restore on tablet wake**: If both control panels are
   hidden (Canvas only mode) when the tablet goes to sleep, waking the tablet
   now brings both panels back automatically so a blank page never looks like a

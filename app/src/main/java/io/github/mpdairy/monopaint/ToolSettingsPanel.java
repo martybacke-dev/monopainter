@@ -120,7 +120,8 @@ final class ToolSettingsPanel extends SidePanel {
                     activeEntry != null ? activeEntry.dryMode : BrushCatalog.DryMode.BRISTLE,
                     activeEntry != null && activeEntry.tiltPencil,
                     activeEntry != null && activeEntry.technicalPencil,
-                    activeEntry == null || activeEntry.supportsOilPaint());
+                    activeEntry == null || activeEntry.supportsOilPaint(),
+                    activeEntry != null && activeEntry.technicalFineliner);
         }
 
         boolean controls = form != null && form.content.getChildCount() > 0;

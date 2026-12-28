@@ -219,6 +219,15 @@ final class BrushSizeOverlay {
               float pageScale, int uprightDeg, BrushSizeGesture.Target mode, ToolSettings settings,
               NotePenProfile noteProfile, boolean technicalPencil, boolean canRotateNib, boolean rotatingNib,
               int knobAngleDeg, boolean dragging, Consumer<Rect> changed) {
+        show(target, cx, cy, viewCx, viewCy, density, pageScale, uprightDeg, mode, settings,
+                noteProfile, technicalPencil, false, canRotateNib, rotatingNib, knobAngleDeg, dragging, changed);
+    }
+
+    void show(Bitmap target, float cx, float cy, float viewCx, float viewCy, float density,
+              float pageScale, int uprightDeg, BrushSizeGesture.Target mode, ToolSettings settings,
+              NotePenProfile noteProfile, boolean technicalPencil, boolean technicalFineliner,
+              boolean canRotateNib, boolean rotatingNib,
+              int knobAngleDeg, boolean dragging, Consumer<Rect> changed) {
         hasRotateKnob = false;
         hasSizeValueHit = false;
         hasAngleValueHit = false;
@@ -277,6 +286,9 @@ final class BrushSizeOverlay {
         } else if (technicalPencil) {
             sizeText = String.format(Locale.US, "%d px (%s mm)",
                     pixelSize, BrushCatalog.technicalWidthCaption(pixelSize));
+        } else if (technicalFineliner) {
+            sizeText = String.format(Locale.US, "%d px (%s)",
+                    pixelSize, BrushCatalog.finelinerLabel(pixelSize));
         } else {
             sizeText = pixelSize + " px";
         }

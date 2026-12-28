@@ -69,6 +69,37 @@ final class BrushCatalog {
     static final String ID_DRY_CHARCOAL = "builtin:dry_charcoal";
     static final String ID_DRY_PASTEL = "builtin:dry_pastel";
 
+    /** Technical Fineliner discrete Micron nib sizes (code, nominal mm, and 300 DPI pixels). */
+    static final String[] FINELINER_CODES = {"003", "005", "01", "02", "03", "04", "05", "08", "10", "12"};
+    static final String[] FINELINER_MM    = {"0.15", "0.20", "0.25", "0.30", "0.35", "0.40", "0.45", "0.50", "0.60", "0.70"};
+    static final int[] FINELINER_WIDTHS_PX = {2, 3, 4, 5, 6, 7, 8, 9, 11, 13};
+
+    static int finelinerWidthIndex(int px) {
+        int best = 0, bestDist = Math.abs(px - FINELINER_WIDTHS_PX[0]);
+        for (int i = 1; i < FINELINER_WIDTHS_PX.length; i++) {
+            int d = Math.abs(px - FINELINER_WIDTHS_PX[i]);
+            if (d < bestDist) { best = i; bestDist = d; }
+        }
+        return best;
+    }
+
+    static int finelinerWidthPx(int index) {
+        return FINELINER_WIDTHS_PX[Math.max(0, Math.min(FINELINER_WIDTHS_PX.length - 1, index))];
+    }
+
+    static String finelinerCode(int px) {
+        return FINELINER_CODES[finelinerWidthIndex(px)];
+    }
+
+    static String finelinerMm(int px) {
+        return FINELINER_MM[finelinerWidthIndex(px)];
+    }
+
+    static String finelinerLabel(int px) {
+        int idx = finelinerWidthIndex(px);
+        return FINELINER_CODES[idx] + " \u00B7 " + FINELINER_MM[idx] + " mm";
+    }
+
     /** Technical Pencil discrete lead sizes in tenths of mm and 300 DPI pixels. */
     static final int[] TECH_WIDTHS_TENTHS = {2, 3, 4, 5, 7, 9, 10, 12, 20};
     static final int[] TECH_WIDTHS_PX     = {2, 4, 5, 6, 8, 11, 12, 14, 24};
@@ -150,7 +181,8 @@ final class BrushCatalog {
         // 1. Inking & Pens (6) — derived from MyPaint pen/pointy_ink/slow_ink & ISO nib widths.
         addBuiltin(ID_INK_TECHNICAL, "Technical Fineliner", CATEGORY_INKING,
                 ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND).size(4).minimum(4),
-                IconKind.NEEDLE_PEN, true, MediumMode.OPAQUE, true, false);
+                IconKind.NEEDLE_PEN, true, MediumMode.OPAQUE, true, false,
+                defaultDryMode(CATEGORY_INKING), false, false, true);
         addBuiltin(ID_INK_MONOLINE, "Monoline Ink", CATEGORY_INKING,
                 ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.ROUND).size(10).minimum(10),
                 IconKind.NEEDLE_PEN, true, MediumMode.OPAQUE, true, false);
@@ -366,9 +398,17 @@ final class BrushCatalog {
                             IconKind iconKind, boolean monoline, MediumMode defaultMedium,
                             boolean smoothEdges, boolean directionalCalligraphy, DryMode dryMode,
                             boolean tiltPencil, boolean technicalPencil) {
+        addBuiltin(id, name, category, defaults, iconKind, monoline, defaultMedium,
+                smoothEdges, directionalCalligraphy, dryMode, tiltPencil, technicalPencil, false);
+    }
+
+    private void addBuiltin(String id, String name, String category, ToolSettings defaults,
+                            IconKind iconKind, boolean monoline, MediumMode defaultMedium,
+                            boolean smoothEdges, boolean directionalCalligraphy, DryMode dryMode,
+                            boolean tiltPencil, boolean technicalPencil, boolean technicalFineliner) {
         entries.put(id, new BrushEntry(id, name, category, true, false, defaults, defaults,
                 iconKind, monoline, null, defaultMedium, smoothEdges, directionalCalligraphy, dryMode,
-                tiltPencil, technicalPencil));
+                tiltPencil, technicalPencil, technicalFineliner));
     }
 
     private void addNoteBuiltin(String id, String name, NotePenProfile profile,
@@ -435,6 +475,10 @@ final class BrushCatalog {
             int h = TECH_GRADE_HARDNESS[technicalGradeIndex(settings.hardness)];
             settings = settings.size(px).minimum(px).options(px, true, false)
                     .hardness(h).grain(0).pressureResponse(TECH_PRESSURE_SENSITIVITY).strength(0);
+        } else if (entry.technicalFineliner) {
+            int px = finelinerWidthPx(finelinerWidthIndex(settings.maximum));
+            settings = settings.head(ToolSettings.Head.ROUND).size(px).minimum(px)
+                    .pressureResponse(entry.defaultSettings.pressureResponse);
         } else if (entry.monoline && entry.noteProfile == null && settings.minimum != settings.maximum) {
             settings = settings.minimum(settings.maximum);
         }
@@ -464,7 +508,7 @@ final class BrushCatalog {
         return addCustom(UUID.randomUUID().toString(), validName(newName), CATEGORY_CUSTOM, true,
                 source.settings, source.settings, source.iconKind, source.monoline, clonedProfile,
                 source.defaultMedium, source.smoothEdges, source.directionalCalligraphy, source.dryMode,
-                source.tiltPencil, source.technicalPencil);
+                source.tiltPencil, source.technicalPencil, source.technicalFineliner);
     }
 
     BrushEntry addCustom(String id, String name, String category, boolean favorite,
@@ -515,6 +559,15 @@ final class BrushCatalog {
                          NotePenProfile noteProfile, MediumMode defaultMedium, boolean smoothEdges,
                          boolean directionalCalligraphy, DryMode dryMode, boolean tiltPencil,
                          boolean technicalPencil) {
+        return addCustom(id, name, category, favorite, defaults, current, iconKind, monoline, noteProfile,
+                defaultMedium, smoothEdges, directionalCalligraphy, dryMode, tiltPencil, technicalPencil, false);
+    }
+
+    BrushEntry addCustom(String id, String name, String category, boolean favorite,
+                         ToolSettings defaults, ToolSettings current, IconKind iconKind, boolean monoline,
+                         NotePenProfile noteProfile, MediumMode defaultMedium, boolean smoothEdges,
+                         boolean directionalCalligraphy, DryMode dryMode, boolean tiltPencil,
+                         boolean technicalPencil, boolean technicalFineliner) {
         if (customCount() >= MAX_CUSTOM_BRUSHES) {
             throw new IllegalStateException("The brush library is full (" + MAX_CUSTOM_BRUSHES + " custom brushes)");
         }
@@ -527,7 +580,7 @@ final class BrushCatalog {
                 false, favorite, defaults.automaticHead(), current.automaticHead(),
                 iconKind == null ? IconKind.DEFAULT : iconKind, monoline, noteProfile,
                 defaultMedium == null ? MediumMode.NONE : defaultMedium, smoothEdges, directionalCalligraphy,
-                dryMode == null ? DryMode.BRISTLE : dryMode, tiltPencil, technicalPencil);
+                dryMode == null ? DryMode.BRISTLE : dryMode, tiltPencil, technicalPencil, technicalFineliner);
         if (!entry.supportsOilPaint() && entry.settings.limitsPaint()) {
             entry.settings = entry.settings.oilPaint(false);
         }
@@ -586,11 +639,12 @@ final class BrushCatalog {
         final DryMode dryMode;
         final boolean tiltPencil;
         final boolean technicalPencil;
+        final boolean technicalFineliner;
 
         BrushEntry(String id, String name, String category, boolean builtin, boolean favorite,
                    ToolSettings defaultSettings, ToolSettings settings) {
             this(id, name, category, builtin, favorite, defaultSettings, settings,
-                    IconKind.DEFAULT, false, null, MediumMode.NONE, false, false, DryMode.BRISTLE, false, false);
+                    IconKind.DEFAULT, false, null, MediumMode.NONE, false, false, DryMode.BRISTLE, false, false, false);
         }
 
         BrushEntry(String id, String name, String category, boolean builtin, boolean favorite,
@@ -598,7 +652,7 @@ final class BrushCatalog {
                    NotePenProfile noteProfile, MediumMode defaultMedium, boolean smoothEdges,
                    boolean directionalCalligraphy, DryMode dryMode) {
             this(id, name, category, builtin, favorite, defaultSettings, settings, iconKind, monoline,
-                    noteProfile, defaultMedium, smoothEdges, directionalCalligraphy, dryMode, false, false);
+                    noteProfile, defaultMedium, smoothEdges, directionalCalligraphy, dryMode, false, false, false);
         }
 
         BrushEntry(String id, String name, String category, boolean builtin, boolean favorite,
@@ -606,13 +660,22 @@ final class BrushCatalog {
                    NotePenProfile noteProfile, MediumMode defaultMedium, boolean smoothEdges,
                    boolean directionalCalligraphy, DryMode dryMode, boolean tiltPencil) {
             this(id, name, category, builtin, favorite, defaultSettings, settings, iconKind, monoline,
-                    noteProfile, defaultMedium, smoothEdges, directionalCalligraphy, dryMode, tiltPencil, false);
+                    noteProfile, defaultMedium, smoothEdges, directionalCalligraphy, dryMode, tiltPencil, false, false);
         }
 
         BrushEntry(String id, String name, String category, boolean builtin, boolean favorite,
                    ToolSettings defaultSettings, ToolSettings settings, IconKind iconKind, boolean monoline,
                    NotePenProfile noteProfile, MediumMode defaultMedium, boolean smoothEdges,
                    boolean directionalCalligraphy, DryMode dryMode, boolean tiltPencil, boolean technicalPencil) {
+            this(id, name, category, builtin, favorite, defaultSettings, settings, iconKind, monoline,
+                    noteProfile, defaultMedium, smoothEdges, directionalCalligraphy, dryMode, tiltPencil, technicalPencil, false);
+        }
+
+        BrushEntry(String id, String name, String category, boolean builtin, boolean favorite,
+                   ToolSettings defaultSettings, ToolSettings settings, IconKind iconKind, boolean monoline,
+                   NotePenProfile noteProfile, MediumMode defaultMedium, boolean smoothEdges,
+                   boolean directionalCalligraphy, DryMode dryMode, boolean tiltPencil, boolean technicalPencil,
+                   boolean technicalFineliner) {
             this.id = id;
             this.name = name;
             this.category = category;
@@ -629,16 +692,18 @@ final class BrushCatalog {
             this.dryMode = dryMode == null ? DryMode.BRISTLE : dryMode;
             this.tiltPencil = tiltPencil;
             this.technicalPencil = technicalPencil;
+            this.technicalFineliner = technicalFineliner;
         }
 
         boolean fixedHead() {
-            return CATEGORY_MARKERS.equals(category) || CATEGORY_INKING.equals(category);
+            return CATEGORY_MARKERS.equals(category) || CATEGORY_INKING.equals(category) || technicalFineliner;
         }
 
         boolean supportsOilPaint() {
             return !CATEGORY_INKING.equals(category)
                     && !CATEGORY_MARKERS.equals(category)
                     && !CATEGORY_WATERCOLOR.equals(category)
+                    && !technicalFineliner
                     && dryMode == DryMode.BRISTLE
                     && defaultMedium != MediumMode.WATERCOLOR;
         }
@@ -667,6 +732,13 @@ final class BrushCatalog {
             }
             if (technicalPencil) {
                 return technicalWidthCaption(settings.maximum) + " mm · " + technicalGradeLabel(settings.hardness) + " · Fixed width";
+            }
+            if (technicalFineliner) {
+                String base = finelinerCode(settings.maximum) + " (" + finelinerMm(settings.maximum) + " mm) · Fixed width";
+                if (settings.bristles > 0) {
+                    base += " · Dry " + Math.min(DryNibTexture.MAX_DRYNESS, settings.bristles) + "%";
+                }
+                return base;
             }
             ToolSettings s = settings;
             StringBuilder out = new StringBuilder();

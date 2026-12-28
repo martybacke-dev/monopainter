@@ -14,6 +14,7 @@ public final class BrushSystemChecks {
         testNewEngineExtensionsAndFixedAngle();
         testCrossHatchBrushes();
         testOilPaintEligibility();
+        testTechnicalFinelinerBehavior();
         testCodecRoundTripAndCorruption();
         System.out.println("Brush system checks passed");
     }
@@ -494,6 +495,47 @@ public final class BrushSystemChecks {
         int light = sampleToneSum(tech.settings, 0.10f, 0f);
         int firm = sampleToneSum(tech.settings, 0.55f, 0f);
         check(light > 0 && firm > light, "Technical Pencil has subtle built-in pressure darkening (" + light + " vs " + firm + ")");
+    }
+
+    private static void testTechnicalFinelinerBehavior() throws Exception {
+        BrushCatalog catalog = new BrushCatalog();
+        BrushCatalog.BrushEntry fineliner = catalog.require(BrushCatalog.ID_INK_TECHNICAL);
+        check(fineliner.technicalFineliner && fineliner.monoline && fineliner.fixedHead(),
+                "Technical Fineliner flags set");
+        check(fineliner.summary().equals("01 (0.25 mm) · Fixed width"),
+                "Technical Fineliner default summary: " + fineliner.summary());
+        check(BrushCatalog.FINELINER_CODES.length == 10
+                        && BrushCatalog.FINELINER_MM.length == 10
+                        && BrushCatalog.FINELINER_WIDTHS_PX.length == 10,
+                "Technical Fineliner has 10 Micron nib sizes (003–12)");
+        for (int i = 0; i < BrushCatalog.FINELINER_WIDTHS_PX.length; i++) {
+            int px = BrushCatalog.finelinerWidthPx(i);
+            check(BrushCatalog.finelinerWidthIndex(px) == i,
+                    "Fineliner width pixel mapping must be unique for index " + i);
+            if (i > 0) check(px > BrushCatalog.FINELINER_WIDTHS_PX[i - 1],
+                    "Fineliner pixel widths must be strictly increasing");
+        }
+        // Editing cannot make Technical Fineliner variable-width or non-round.
+        catalog.edit(BrushCatalog.ID_INK_TECHNICAL,
+                fineliner.settings.size(10).minimum(2).head(ToolSettings.Head.FLAT));
+        BrushCatalog.BrushEntry edited = catalog.require(BrushCatalog.ID_INK_TECHNICAL);
+        check(edited.settings.head == ToolSettings.Head.ROUND
+                        && edited.settings.minimum == edited.settings.maximum
+                        && BrushCatalog.finelinerWidthPx(BrushCatalog.finelinerWidthIndex(edited.settings.maximum)) == edited.settings.maximum,
+                "Technical Fineliner stays fixed-width round and snapped to a Micron preset");
+
+        // Copy and Codec v8 preserve technicalFineliner flag.
+        BrushCatalog.BrushEntry copy = catalog.copy(BrushCatalog.ID_INK_TECHNICAL, "My Micron");
+        check(copy.technicalFineliner && copy.monoline && copy.fixedHead() && !copy.supportsOilPaint(),
+                "Copied Technical Fineliner keeps fixed fineliner properties");
+        BrushSlots slots = new BrushSlots(4);
+        byte[] encoded = BrushSystemCodec.encode(catalog, slots);
+        BrushSystemCodec.Decoded decoded = BrushSystemCodec.decode(encoded);
+        BrushCatalog.BrushEntry decBuiltin = decoded.catalog.require(BrushCatalog.ID_INK_TECHNICAL);
+        BrushCatalog.BrushEntry decCopy = decoded.catalog.require(copy.id);
+        check(decBuiltin.technicalFineliner && decCopy.technicalFineliner
+                        && decBuiltin.settings.minimum == decBuiltin.settings.maximum,
+                "Codec v8 preserves technicalFineliner on built-in and copied brushes");
     }
 
     private static void testOilPaintEligibility() throws Exception {

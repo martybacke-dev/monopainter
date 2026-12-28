@@ -47,9 +47,17 @@ final class ToolControls {
     static void add(SettingsForm form, ToolSettings current, float textSize, boolean monoline,
                     BrushCatalog.DryMode dryMode, boolean tiltPencil, boolean technicalPencil,
                     boolean allowOilPaint) {
+        add(form, current, textSize, monoline, dryMode, tiltPencil, technicalPencil, allowOilPaint, false);
+    }
+
+    /** Adds the controls for the current tool with full brush-style flags. */
+    static void add(SettingsForm form, ToolSettings current, float textSize, boolean monoline,
+                    BrushCatalog.DryMode dryMode, boolean tiltPencil, boolean technicalPencil,
+                    boolean allowOilPaint, boolean technicalFineliner) {
         if (dryMode == null) dryMode = BrushCatalog.DryMode.BRISTLE;
         switch (current.tool) {
-            case BRUSH: case WATERCOLOR: case WET_WATERCOLOR: case FLAT_WASH: brush(form, current, textSize, monoline, dryMode, allowOilPaint); break;
+            case BRUSH: case WATERCOLOR: case WET_WATERCOLOR: case FLAT_WASH:
+                brush(form, current, textSize, monoline, dryMode, allowOilPaint, technicalFineliner); break;
             case PENCIL: pencil(form, textSize, tiltPencil, technicalPencil); break;
             case ERASER: eraser(form, textSize); break;
             case SOFTEN: soften(form, textSize); break;
@@ -84,14 +92,34 @@ final class ToolControls {
     }
 
     private static void brush(SettingsForm form, ToolSettings current, float textSize, boolean monoline,
-                              BrushCatalog.DryMode dryMode, boolean allowOilPaint) {
+                              BrushCatalog.DryMode dryMode, boolean allowOilPaint, boolean technicalFineliner) {
         ToolSettings.Head head = current.head;
-        form.hint(monoline
+        form.hint(technicalFineliner
+                ? "Fixed-width technical fineliner · no pressure variation"
+                : monoline
                 ? (head == ToolSettings.Head.FLAT ? "Constant-width flat edge" : "Constant-width line · no pressure variation")
                 : head == ToolSettings.Head.ROUND ? "Even in every direction"
                 : head == ToolSettings.Head.FLAT ? "Fine, straight edge · follows tilt" : "Full, rounded edge · follows tilt");
-        form.footprint(112, textSize);
-        if (monoline) {
+        form.footprint(technicalFineliner ? 64 : 112, textSize);
+        if (technicalFineliner) {
+            android.widget.TextView sizeLabel = new android.widget.TextView(form.context);
+            sizeLabel.setText("Nib size");
+            sizeLabel.setTextColor(android.graphics.Color.BLACK);
+            sizeLabel.setPadding(0, Ui.dp(form.context, 6), 0, 0);
+            form.content.addView(sizeLabel);
+            Integer[] sizeIndices = new Integer[BrushCatalog.FINELINER_CODES.length];
+            for (int i = 0; i < sizeIndices.length; i++) sizeIndices[i] = i;
+            LinearLayout sizeGrid = form.radioGrid(2,
+                    i -> BrushCatalog.FINELINER_CODES[i] + " \u00B7 " + BrushCatalog.FINELINER_MM[i] + " mm",
+                    i -> "Fineliner size " + BrushCatalog.FINELINER_CODES[i] + " (" + BrushCatalog.FINELINER_MM[i] + " mm)",
+                    s -> BrushCatalog.finelinerWidthIndex(s.maximum),
+                    (s, i) -> {
+                        int px = BrushCatalog.finelinerWidthPx(i);
+                        return s.size(px).minimum(px);
+                    },
+                    sizeIndices);
+            Tooltips.set(sizeGrid, "tool_setting.fineliner_size");
+        } else if (monoline) {
             tagSlider(form.slider("Width",
                     s -> String.format(java.util.Locale.US, "Width\n%d px (%.1f mm)", s.maximum, s.maximum / 11.811f),
                     s -> 2, s -> ToolSettings.sizeLimit(head), s -> s.maximum,

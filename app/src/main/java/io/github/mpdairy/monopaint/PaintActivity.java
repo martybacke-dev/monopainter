@@ -1017,6 +1017,12 @@ public final class PaintActivity extends Activity implements ControlHost {
         BrushCatalog.BrushEntry entry = brushEntryForSlot(active);
         return entry != null && entry.technicalPencil;
     }
+    boolean isActiveTechnicalFineliner() {
+        int active = brushSlots == null ? -1 : brushSlots.activeSlot();
+        if (active < 0) return false;
+        BrushCatalog.BrushEntry entry = brushEntryForSlot(active);
+        return entry != null && entry.technicalFineliner;
+    }
     NotePenProfile activeNoteProfile() {
         int active = brushSlots == null ? -1 : brushSlots.activeSlot();
         if (active < 0) return null;
@@ -1045,6 +1051,15 @@ public final class PaintActivity extends Activity implements ControlHost {
                     int px = BrushCatalog.technicalWidthPx(value);
                     if (px != entry.settings.maximum) {
                         editActiveBrush(entry.settings.size(px).minimum(px).options(px, true, false));
+                    }
+                }
+                return;
+            }
+            if (entry != null && entry.technicalFineliner) {
+                if (applySize) {
+                    int px = BrushCatalog.finelinerWidthPx(value);
+                    if (px != entry.settings.maximum) {
+                        editActiveBrush(entry.settings.size(px).minimum(px));
                     }
                 }
                 return;

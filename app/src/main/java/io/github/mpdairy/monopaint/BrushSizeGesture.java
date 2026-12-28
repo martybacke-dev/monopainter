@@ -326,10 +326,15 @@ final class BrushSizeGesture {
     }
 
     boolean onHoldTimeout(long now, ToolSettings settings, boolean monoline, NotePenProfile noteProfile, boolean technicalPencil) {
+        return onHoldTimeout(now, settings, monoline, noteProfile, technicalPencil, false);
+    }
+
+    boolean onHoldTimeout(long now, ToolSettings settings, boolean monoline, NotePenProfile noteProfile,
+                          boolean technicalPencil, boolean technicalFineliner) {
         if (state != State.TRACKING || rejected || !fingersDown) return false;
         if (fingerCount != 2 && fingerCount != 3) return false;
         if (now - holdStartMs < HOLD_MS) return false;
-        return arm(now, settings, monoline, noteProfile, technicalPencil);
+        return arm(now, settings, monoline, noteProfile, technicalPencil, technicalFineliner);
     }
 
     /**
@@ -342,9 +347,14 @@ final class BrushSizeGesture {
     }
 
     boolean onPenHover(long now, ToolSettings settings, boolean monoline, NotePenProfile noteProfile, boolean technicalPencil) {
+        return onPenHover(now, settings, monoline, noteProfile, technicalPencil, false);
+    }
+
+    boolean onPenHover(long now, ToolSettings settings, boolean monoline, NotePenProfile noteProfile,
+                       boolean technicalPencil, boolean technicalFineliner) {
         if (state == State.PENDING_PEN) {
             if (now - canceledAtMs <= CANCEL_TO_PEN_MS) {
-                if (arm(now, settings, monoline, noteProfile, technicalPencil)) {
+                if (arm(now, settings, monoline, noteProfile, technicalPencil, technicalFineliner)) {
                     initialHoldLifted = true;
                     return true;
                 }
@@ -401,9 +411,15 @@ final class BrushSizeGesture {
 
     boolean onPenDown(float viewX, float viewY, boolean hitRotateKnob, float pivotX, float pivotY,
                       long now, ToolSettings settings, boolean monoline, NotePenProfile noteProfile, boolean technicalPencil) {
+        return onPenDown(viewX, viewY, hitRotateKnob, pivotX, pivotY, now, settings, monoline, noteProfile, technicalPencil, false);
+    }
+
+    boolean onPenDown(float viewX, float viewY, boolean hitRotateKnob, float pivotX, float pivotY,
+                      long now, ToolSettings settings, boolean monoline, NotePenProfile noteProfile,
+                      boolean technicalPencil, boolean technicalFineliner) {
         if (state == State.PENDING_PEN) {
             if (now - canceledAtMs <= CANCEL_TO_PEN_MS) {
-                if (!arm(now, settings, monoline, noteProfile, technicalPencil)) {
+                if (!arm(now, settings, monoline, noteProfile, technicalPencil, technicalFineliner)) {
                     reset();
                     return false;
                 }
@@ -479,7 +495,8 @@ final class BrushSizeGesture {
         return onPenUp(lastActivityMs);
     }
 
-    private boolean arm(long now, ToolSettings settings, boolean monoline, NotePenProfile noteProfile, boolean technicalPencil) {
+    private boolean arm(long now, ToolSettings settings, boolean monoline, NotePenProfile noteProfile,
+                        boolean technicalPencil, boolean technicalFineliner) {
         Target resolved = resolveTarget(fingerCount, settings, monoline, noteProfile);
         if (resolved == Target.NONE) {
             reset();
@@ -487,7 +504,8 @@ final class BrushSizeGesture {
         }
         this.target = resolved;
         this.lastActivityMs = now;
-        this.canRotateNib = (fingerCount == 2 && noteProfile == null && !technicalPencil && settings.head != ToolSettings.Head.ROUND);
+        this.canRotateNib = (fingerCount == 2 && noteProfile == null && !technicalPencil && !technicalFineliner
+                && settings.head != ToolSettings.Head.ROUND);
         this.rotatingNib = false;
         this.initialAngle = settings.angle;
         this.dragStartAngle = settings.angle;
@@ -505,6 +523,12 @@ final class BrushSizeGesture {
             this.minValue = 0;
             this.maxValue = BrushCatalog.TECH_WIDTHS_PX.length - 1;
             this.initialValue = BrushCatalog.technicalWidthIndex(settings.maximum);
+            this.dragStartValue = this.initialValue;
+            this.currentValue = this.initialValue;
+        } else if (technicalFineliner) {
+            this.minValue = 0;
+            this.maxValue = BrushCatalog.FINELINER_WIDTHS_PX.length - 1;
+            this.initialValue = BrushCatalog.finelinerWidthIndex(settings.maximum);
             this.dragStartValue = this.initialValue;
             this.currentValue = this.initialValue;
         } else {

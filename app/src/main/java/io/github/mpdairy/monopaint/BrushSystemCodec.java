@@ -20,6 +20,7 @@ final class BrushSystemCodec {
     private static final int MAGIC_V5 = 0x4d504205;
     private static final int MAGIC_V6 = 0x4d504206;
     private static final int MAGIC_V7 = 0x4d504207;
+    private static final int MAGIC_V8 = 0x4d504208;
     private static final int MAX_BYTES = 200_000;
 
     private BrushSystemCodec() { }
@@ -27,7 +28,7 @@ final class BrushSystemCodec {
     static byte[] encode(BrushCatalog catalog, BrushSlots slots) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
-        out.writeInt(MAGIC_V7);
+        out.writeInt(MAGIC_V8);
         out.writeInt(ToolLibrary.FORMAT);
 
         List<BrushCatalog.BrushEntry> all = catalog.entries();
@@ -63,6 +64,7 @@ final class BrushSystemCodec {
             out.writeByte(entry.dryMode.ordinal());
             out.writeBoolean(entry.tiltPencil);
             out.writeBoolean(entry.technicalPencil);
+            out.writeBoolean(entry.technicalFineliner);
         }
 
         out.writeInt(slots.visibleCount());
@@ -88,7 +90,7 @@ final class BrushSystemCodec {
         try {
             DataInputStream in = new DataInputStream(new ByteArrayInputStream(bytes));
             int magic = in.readInt();
-            if (magic != MAGIC_V1 && magic != MAGIC_V2 && magic != MAGIC_V3 && magic != MAGIC_V4 && magic != MAGIC_V5 && magic != MAGIC_V6 && magic != MAGIC_V7) {
+            if (magic != MAGIC_V1 && magic != MAGIC_V2 && magic != MAGIC_V3 && magic != MAGIC_V4 && magic != MAGIC_V5 && magic != MAGIC_V6 && magic != MAGIC_V7 && magic != MAGIC_V8) {
                 throw new IOException("Unknown brush system format");
             }
             int settingsVersion = in.readInt();
@@ -117,6 +119,10 @@ final class BrushSystemCodec {
                             int h = BrushCatalog.TECH_GRADE_HARDNESS[BrushCatalog.technicalGradeIndex(normalized.hardness)];
                             normalized = normalized.size(px).minimum(px).options(px, true, false)
                                     .hardness(h).grain(0).pressureResponse(BrushCatalog.TECH_PRESSURE_SENSITIVITY).strength(0);
+                        } else if (existing.technicalFineliner) {
+                            int px = BrushCatalog.finelinerWidthPx(BrushCatalog.finelinerWidthIndex(normalized.maximum));
+                            normalized = normalized.head(ToolSettings.Head.ROUND).size(px).minimum(px)
+                                    .pressureResponse(existing.defaultSettings.pressureResponse);
                         } else if (existing.monoline) {
                             if (normalized.minimum != normalized.maximum) {
                                 normalized = normalized.minimum(normalized.maximum);
@@ -174,9 +180,10 @@ final class BrushSystemCodec {
                 }
                 boolean tiltPencil = magic >= MAGIC_V6 && in.readBoolean();
                 boolean technicalPencil = magic >= MAGIC_V7 && in.readBoolean();
+                boolean technicalFineliner = magic >= MAGIC_V8 && in.readBoolean();
                 if (profile != null) current = profile.toToolSettings().cursor(current.cursorMode, current.ignoreSystemCursor);
                 catalog.addCustom(id, name, category, favorite, defaults, current, iconKind, monoline, profile,
-                        defaultMedium, smoothEdges, directionalCalligraphy, dryMode, tiltPencil, technicalPencil);
+                        defaultMedium, smoothEdges, directionalCalligraphy, dryMode, tiltPencil, technicalPencil, technicalFineliner);
             }
 
             int visibleCount = in.readInt();

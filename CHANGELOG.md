@@ -6,6 +6,11 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Micron nib-size presets for Technical Fineliner**: Replaced the width
+  slider on **Technical Fineliner** with a fixed-width radio-button grid of 10
+  Micron nib sizes (**003 · 0.15 mm** through **12 · 0.70 mm**), a toolbar nib
+  code badge (`003`–`12`), and 2-finger on-canvas nib-size stepping.
+
 - **Fill Lasso selection with Paint Bucket**: While a Lasso selection is
   floating, tapping the **Paint Bucket** recolors the selected pixels to your
   current shade (preserving soft edges) while keeping the selection floating on

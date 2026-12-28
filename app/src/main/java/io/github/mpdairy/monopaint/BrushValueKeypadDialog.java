@@ -18,7 +18,8 @@ final class BrushValueKeypadDialog {
     private BrushValueKeypadDialog() { }
 
     static void showSize(PaintActivity app, BrushSizeGesture.Target target,
-                         ToolSettings current, NotePenProfile noteProfile, boolean technicalPencil) {
+                         ToolSettings current, NotePenProfile noteProfile,
+                         boolean technicalPencil, boolean technicalFineliner) {
         if (current == null || target == BrushSizeGesture.Target.NONE) return;
 
         final int minPx;
@@ -32,6 +33,10 @@ final class BrushValueKeypadDialog {
         } else if (technicalPencil) {
             minPx = BrushCatalog.TECH_WIDTHS_PX[0];
             maxPx = BrushCatalog.TECH_WIDTHS_PX[BrushCatalog.TECH_WIDTHS_PX.length - 1];
+            initialPx = current.maximum;
+        } else if (technicalFineliner) {
+            minPx = BrushCatalog.FINELINER_WIDTHS_PX[0];
+            maxPx = BrushCatalog.FINELINER_WIDTHS_PX[BrushCatalog.FINELINER_WIDTHS_PX.length - 1];
             initialPx = current.maximum;
         } else {
             int limit = ToolSettings.sizeLimit(current.head);
@@ -74,6 +79,14 @@ final class BrushValueKeypadDialog {
                                     NotePenProfile.formatMm(BrushCatalog.TECH_WIDTHS_TENTHS[idx]),
                                     BrushCatalog.TECH_WIDTHS_PX[idx]);
                         }
+                        : technicalFineliner
+                        ? px -> {
+                            int idx = BrushCatalog.finelinerWidthIndex(px);
+                            return String.format(Locale.US, "Snaps to %s \u00B7 %s mm (%d px)",
+                                    BrushCatalog.FINELINER_CODES[idx],
+                                    BrushCatalog.FINELINER_MM[idx],
+                                    BrushCatalog.FINELINER_WIDTHS_PX[idx]);
+                        }
                         : null,
                 enteredPx -> {
                     int commitVal = enteredPx;
@@ -81,6 +94,8 @@ final class BrushValueKeypadDialog {
                         commitVal = nearestNoteStep(noteProfile, enteredPx);
                     } else if (technicalPencil) {
                         commitVal = BrushCatalog.technicalWidthIndex(enteredPx);
+                    } else if (technicalFineliner) {
+                        commitVal = BrushCatalog.finelinerWidthIndex(enteredPx);
                     }
                     app.commitBrushSizeAdjustment(target, commitVal, true, current.angle, false);
                 });

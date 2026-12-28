@@ -268,7 +268,8 @@ final class Toolbar {
     private void presentSlot(ToolButton button, int slotIndex, BrushCatalog.BrushEntry entry) {
         button.iconOnly(ToolIcons.of(entry));
         String caption = entry.noteProfile != null ? entry.noteProfile.widthCaption()
-                : entry.technicalPencil ? BrushCatalog.technicalWidthCaption(entry.settings.maximum) : null;
+                : entry.technicalPencil ? BrushCatalog.technicalWidthCaption(entry.settings.maximum)
+                : entry.technicalFineliner ? BrushCatalog.finelinerCode(entry.settings.maximum) : null;
         if (!java.util.Objects.equals(button.caption, caption)) {
             button.caption = caption;
             button.invalidate();

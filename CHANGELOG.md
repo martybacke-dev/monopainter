@@ -6,6 +6,13 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Fill Lasso selection with Paint Bucket**: While a Lasso selection is
+  floating, tapping the **Paint Bucket** recolors the selected pixels to your
+  current shade (preserving soft edges) while keeping the selection floating on
+  the Lasso tool. You can also pick a new shade from the color bar or
+  eyedropper while a selection is floating and tap Paint Bucket again before
+  placing it.
+
 - **Snappier on-canvas brush size & nib rotation, smooth 360° knob orbit, and
   exact-entry keypad**: Optimized the 2- and 3-finger hold brush size and
   nib-angle overlay with single-region incremental updates and display-paced

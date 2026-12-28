@@ -419,7 +419,7 @@ public final class PaintActivity extends Activity implements ControlHost {
             if (busy()) return;
             boolean colorControl = button == eyedropperButton || button == eraseButton;
             if (button != eyedropperButton) setPickingShade(false);
-            if (!colorControl || !pad.hasGradient()) pad.finishStroke();
+            if (!(colorControl && pad.hasGradient()) && !(button == eyedropperButton && pad.hasSelection())) pad.finishStroke();
             action.run();
         });
         return button;
@@ -916,6 +916,10 @@ public final class PaintActivity extends Activity implements ControlHost {
     }
     void selectUtilityTool(ToolSettings.Tool tool) {
         if (busy()) return;
+        if (tool == ToolSettings.Tool.FILL && pad.hasSelection()) {
+            pad.fillSelection(paint.gray);
+            return;
+        }
         pad.finishStroke();
         brushSlots.clearActiveSlot();
         library.select(tool);
@@ -1185,7 +1189,7 @@ public final class PaintActivity extends Activity implements ControlHost {
     void selectShade(int value) {
         if (busy()) return;
         setPickingShade(false);
-        if (!pad.hasGradient()) pad.finishStroke();
+        if (!pad.hasGradient() && !pad.hasSelection()) pad.finishStroke();
         setEraseMode(false); setMaskingFluid(false);
         // A brush pen holding no ink lays no color: choosing one goes back to the brush last in use.
         if (library.current().tool.water && !library.current().holdsInk()) toolbar.returnToBrush();

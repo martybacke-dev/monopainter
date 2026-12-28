@@ -33,7 +33,7 @@ final class FloatingSelection {
      * the knob stays where the pen left it; -1 until then. Once inside the piece it stays inside.
      */
     private int knobEdge = -1;
-    private boolean knobInside, turning, modified;
+    private boolean knobInside, turning, modified, recolored;
     /** Lazily traced closed contours in piece pixel coordinates. */
     private float[][] contours;
 
@@ -119,8 +119,8 @@ final class FloatingSelection {
                                     float centerX, float centerY, float scale, double angle) {
         if (width <= 0 || height <= 0 || tones.length != width * height || alpha.length != tones.length)
             throw new IllegalArgumentException("Invalid pasted selection");
-        FloatingSelection copy = new FloatingSelection(document.width, document.height, width, height, tones, alpha,
-                false, 0, 0, false);
+        FloatingSelection copy = new FloatingSelection(document.width, document.height, width, height,
+                tones.clone(), alpha.clone(), false, 0, 0, false);
         copy.centerX = centerX; copy.centerY = centerY;
         copy.scale = clampScale(scale, width, height, document.width, document.height);
         copy.angle = angle;
@@ -376,11 +376,24 @@ final class FloatingSelection {
     }
     /** Ends a drag. */
     void release() { turning = false; }
+    /** Recolors all non-transparent pixels in the floating piece to {@code shade}, keeping alpha coverage. */
+    boolean fill(int shade) {
+        byte target = (byte)Math.max(0, Math.min(255, shade));
+        boolean changed = false;
+        for (int i = 0; i < tones.length; i++) {
+            if (alpha[i] != 0 && tones[i] != target) {
+                tones[i] = target;
+                changed = true;
+            }
+        }
+        if (changed) recolored = true;
+        return changed;
+    }
     /** Whether the user has dragged, rotated, or scaled this floating piece since it appeared. */
     boolean modified() { return modified; }
     /** Whether the piece would land just as it was lifted, changing nothing. */
     boolean unmoved() {
-        return lifted && angle == 0 && scale == 1 && centerX == cutX + width / 2f && centerY == cutY + height / 2f;
+        return lifted && !recolored && angle == 0 && scale == 1 && centerX == cutX + width / 2f && centerY == cutY + height / 2f;
     }
 
     // Placing

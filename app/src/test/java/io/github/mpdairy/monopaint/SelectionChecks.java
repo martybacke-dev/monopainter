@@ -5,7 +5,7 @@ import java.util.Arrays;
 public final class SelectionChecks {
     public static void main(String[] args) {
         liftAndMove(); unmovedPlacesNothing(); loopShape(); quarterTurn(); scaleHoldsCorner(); handles();
-        deleteSelection(); copyAndPaste(); multiPasteRepeatsTransform(); pasteAcrossPages();
+        deleteSelection(); fillSelection(); fillPastedDoesNotMutateClipboard(); copyAndPaste(); multiPasteRepeatsTransform(); pasteAcrossPages();
         importAsLayer(); importOntoLayer(); emptyLoop(); importedGrays();
         contoursRect(); contoursTriangle(); contoursIslands(); contoursTransformed();
         System.out.println("Selection checks passed");
@@ -324,6 +324,38 @@ public final class SelectionChecks {
         float[] afterContour = piece.contoursOnPage()[0];
         check(Math.abs(afterContour[0] - afterCorners[0]) < 1e-2 && Math.abs(afterContour[1] - afterCorners[1]) < 1e-2,
                 "Scaled and rotated contour stays aligned with piece");
+    }
+    private static void fillSelection() {
+        ToneDocument doc = new ToneDocument(120, 100);
+        doc.begin();
+        for (int y = 20; y < 30; y++) for (int x = 30; x < 40; x++) doc.paintTone(x, y, 40, x == 30 ? 128 : 255);
+        doc.finish();
+        byte[] before = doc.snapshot();
+        FloatingSelection piece = FloatingSelection.lift(doc, new float[]{30, 20, 40, 20, 30, 30}, 3);
+        check(!piece.fill(40), "Filling with the same shade is a no-op");
+        check(piece.unmoved(), "No-op fill keeps unmoved state");
+        check(piece.fill(180), "Filling with a new shade changes lifted pixels");
+        check(!piece.unmoved(), "Recolored selection will commit even if not moved");
+        check(!piece.modified(), "Fill alone does not mark transform as modified");
+        check(Arrays.equals(before, doc.snapshot()), "Fill leaves document untouched while floating");
+        check(piece.place(doc), "Placing a recolored unmoved selection commits the new shade");
+        check(doc.layerTone(30, 21) == (180 * 128 + 255 * 127 + 127) / 255 && doc.opacity(30, 21) == 128,
+                "Fill preserves partial alpha coverage");
+        check(doc.layerTone(32, 22) == 180 && doc.opacity(32, 22) == 255, "Fill recolors opaque pixels inside the loop");
+        check(doc.layerTone(38, 28) == 40 && doc.opacity(38, 28) == 255, "Pixels outside the loop stay untouched");
+        check(doc.opacity(10, 10) == 0, "Empty space stays transparent");
+        byte[] after = doc.snapshot();
+        check(doc.undo() && Arrays.equals(before, doc.snapshot()), "One undo restores original tones");
+        check(doc.redo() && Arrays.equals(after, doc.snapshot()), "Redo reapplies the filled selection");
+    }
+    private static void fillPastedDoesNotMutateClipboard() {
+        ToneDocument doc = square();
+        FloatingSelection lifted = FloatingSelection.lift(doc, box(10, 10, 70, 60), 4);
+        SelectionClipboard clipboard = SelectionClipboard.copy(lifted, doc);
+        FloatingSelection firstPaste = clipboard.paste(doc, 10, 10, 60, 50);
+        check(firstPaste.fill(200), "Pasted selection can be filled");
+        FloatingSelection secondPaste = clipboard.paste(doc, 10, 10, 60, 50);
+        check((secondPaste.tones[0] & 255) == 40, "Filling a pasted selection does not alter clipboard pixels");
     }
     private static void check(boolean condition, String message) { if (!condition) throw new AssertionError(message); }
 }

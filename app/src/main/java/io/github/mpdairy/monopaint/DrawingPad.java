@@ -1586,6 +1586,15 @@ final class DrawingPad extends View {
         eraseGuide(); drawSelectionFrame(); flush(true);
         postDelayed(marchTick, MARCH_INTERVAL_MS);
     }
+    /** Recolors all non-transparent pixels in the floating selection to {@code shade}, keeping it floating. */
+    void fillSelection(int shade) {
+        if (selection == null || document == null) return;
+        if (selectionHandle != FloatingSelection.NONE) releaseSelection();
+        if (!selection.fill(shade)) return;
+        stopSelectionMarch(true);
+        showSelection(); flush(true);
+        startSelectionMarch();
+    }
     /** Copies the currently floating selection to the clipboard. */
     void copySelection() {
         if (selection == null || document == null) return;

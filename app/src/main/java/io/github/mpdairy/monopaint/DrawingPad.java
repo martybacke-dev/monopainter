@@ -151,11 +151,10 @@ final class DrawingPad extends View {
     private boolean sizePreviewActive, sizeHoldScheduled, sizeOverlayPosLocked, sizeOverlayFrameScheduled;
     private float sizeOverlayViewCx, sizeOverlayViewCy;
     private int sizePenPointer = -1;
+    /** Pending header value tap: 0 = none, 1 = size keypad, 2 = rotation angle keypad. */
+    private int sizeValueTap;
     private long lastSizeOverlayDrawMs;
-    private final Runnable sizeOverlayFrame = () -> {
-        sizeOverlayFrameScheduled = false;
-        drawSizeOverlay(true);
-    };
+    private final Runnable sizeOverlayFrame = this::runSizeOverlayFrame;
     private final Runnable sizeHoldCheck = this::checkSizeHold;
     private final Runnable sizeHoverExpireCheck = this::checkSizeHoverExpire;
 
@@ -876,6 +875,27 @@ final class DrawingPad extends View {
         int action = event.getActionMasked(), index = event.getActionIndex();
         if (sizePenPointer != -1) {
             int p = event.findPointerIndex(sizePenPointer);
+            if (sizeValueTap != 0) {
+                if (action == MotionEvent.ACTION_CANCEL) {
+                    cancelBrushSizeMode();
+                    return true;
+                }
+                if (action == MotionEvent.ACTION_UP
+                        || (action == MotionEvent.ACTION_POINTER_UP && event.getPointerId(index) == sizePenPointer)) {
+                    int tap = sizeValueTap;
+                    BrushSizeGesture.Target target = sizeGesture.target();
+                    int angle = sizeGesture.currentAngle();
+                    cancelBrushSizeMode();
+                    if (tap == 1) {
+                        BrushValueKeypadDialog.showSize(app, target, app.library.current(),
+                                app.activeNoteProfile(), app.isActiveTechnicalPencil());
+                    } else if (tap == 2) {
+                        BrushValueKeypadDialog.showAngle(app, target, angle);
+                    }
+                    return true;
+                }
+                return true;
+            }
             if (action == MotionEvent.ACTION_MOVE && p >= 0) {
                 if (sizeGesture.onPenMove(event.getX(p), event.getY(p), sizeDragPxPerStep())) {
                     drawSizeOverlay(false);
@@ -894,8 +914,27 @@ final class DrawingPad extends View {
             return true;
         }
         if ((action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) && isPen(event, index)) {
-            boolean hitRotate = sizeOverlay.hitRotateKnob(event.getX(index), event.getY(index));
-            if (sizeGesture.onPenDown(event.getX(index), event.getY(index), hitRotate,
+            float penX = event.getX(index), penY = event.getY(index);
+            if (sizeGesture.isOverlayVisible()) {
+                if (sizeOverlay.hitAngleValue(penX, penY)) {
+                    sizeValueTap = 2;
+                    sizePenPointer = event.getPointerId(index);
+                    cancelSizeHoldTimer();
+                    removeCallbacks(sizeHoverExpireCheck);
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                }
+                if (sizeOverlay.hitSizeValue(penX, penY)) {
+                    sizeValueTap = 1;
+                    sizePenPointer = event.getPointerId(index);
+                    cancelSizeHoldTimer();
+                    removeCallbacks(sizeHoverExpireCheck);
+                    getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                }
+            }
+            boolean hitRotate = sizeOverlay.hitRotateKnob(penX, penY);
+            if (sizeGesture.onPenDown(penX, penY, hitRotate,
                     sizeOverlay.rotatePivotViewX(), sizeOverlay.rotatePivotViewY(),
                     event.getEventTime(), app.library.current(),
                     app.isActiveMonoline(), app.activeNoteProfile(), app.isActiveTechnicalPencil())) {
@@ -1003,22 +1042,33 @@ final class DrawingPad extends View {
         return current != null && current.head == ToolSettings.Head.FLAT ? dp(2.5f) : dp(3.5f);
     }
 
+    private void runSizeOverlayFrame() {
+        sizeOverlayFrameScheduled = false;
+        if (!pending.isEmpty()) {
+            sizeOverlayFrameScheduled = true;
+            postDelayed(sizeOverlayFrame, 16);
+            return;
+        }
+        drawSizeOverlay(true);
+    }
+
     private void drawSizeOverlay(boolean immediate) {
         if (!sizeGesture.isOverlayVisible() || presented() == null) return;
         long now = SystemClock.uptimeMillis();
         if (!immediate && sizeOverlay.isVisible()) {
+            long interval = previewDirect != null ? 24L : 40L;
             long elapsed = now - lastSizeOverlayDrawMs;
-            if (elapsed < 16) {
+            if (!pending.isEmpty() || elapsed < interval) {
                 if (!sizeOverlayFrameScheduled) {
                     sizeOverlayFrameScheduled = true;
-                    postDelayed(sizeOverlayFrame, 16 - elapsed);
+                    long delay = !pending.isEmpty() ? 16L : Math.max(8L, interval - elapsed);
+                    postDelayed(sizeOverlayFrame, delay);
                 }
                 return;
             }
         }
         removeCallbacks(sizeOverlayFrame);
         sizeOverlayFrameScheduled = false;
-        lastSizeOverlayDrawMs = now;
         if (!sizePreviewActive && previewDirect == null) {
             beginFastPreview();
             sizePreviewActive = (previewDirect != null);
@@ -1053,8 +1103,9 @@ final class DrawingPad extends View {
         sizeOverlay.show(presented(), center[0], center[1], viewCx, viewCy,
                 getResources().getDisplayMetrics().density, scale, uprightDeg, sizeGesture.target(),
                 previewSettings, previewNote, technicalPencil, sizeGesture.canRotateNib(), sizeGesture.isRotatingNib(),
-                sizeGesture.isDragging(), this::queueView);
+                sizeGesture.knobAngle(), sizeGesture.isDragging(), this::queueView);
         flush(true);
+        lastSizeOverlayDrawMs = SystemClock.uptimeMillis();
     }
 
     private void hideSizeOverlay() {
@@ -1095,6 +1146,7 @@ final class DrawingPad extends View {
 
     private void cancelBrushSizeMode() {
         sizePenPointer = -1;
+        sizeValueTap = 0;
         sizeOverlayPosLocked = false;
         cancelSizeHoldTimer();
         removeCallbacks(sizeHoverExpireCheck);

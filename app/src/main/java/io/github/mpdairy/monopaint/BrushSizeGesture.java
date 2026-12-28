@@ -91,14 +91,19 @@ final class BrushSizeGesture {
     private int initialAngle;
     private int dragStartAngle;
     private int currentAngle;
+    private int dragStartKnobAngle;
+    private int knobAngle;
 
     State state() { return state; }
     Target target() { return target; }
     int fingerCount() { return fingerCount; }
     int currentValue() { return currentValue; }
     int initialValue() { return initialValue; }
+    int minValue() { return minValue; }
+    int maxValue() { return maxValue; }
     int currentAngle() { return currentAngle; }
     int initialAngle() { return initialAngle; }
+    int knobAngle() { return knobAngle; }
     boolean canRotateNib() { return canRotateNib; }
     boolean isRotatingNib() { return rotatingNib; }
     long holdStartMs() { return holdStartMs; }
@@ -417,6 +422,7 @@ final class BrushSizeGesture {
         rotatePivotY = pivotY;
         dragStartValue = currentValue;
         dragStartAngle = currentAngle;
+        dragStartKnobAngle = knobAngle;
         rotatingNib = hitRotateKnob && canRotateNib;
         return true;
     }
@@ -439,18 +445,20 @@ final class BrushSizeGesture {
     boolean onPenMove(float viewX, float viewY, float pxPerSizeStep) {
         if (state != State.DRAGGING) return false;
         if (rotatingNib) {
-            double turned = Math.toRadians(dragStartAngle)
+            double turned = Math.toRadians(dragStartKnobAngle)
                     + Math.atan2(viewY - rotatePivotY, viewX - rotatePivotX)
                     - Math.atan2(dragStartY - rotatePivotY, dragStartX - rotatePivotX);
             double quarter = Math.PI / 2.0;
             double nearest = Math.round(turned / quarter) * quarter;
             double snapped = Math.abs(turned - nearest) <= Math.toRadians(ROTATE_SNAP_DEG) ? nearest : turned;
             int deg = (int) Math.round(Math.toDegrees(snapped));
-            // Wrap symmetrically into [0, 180], preserving exact 180 when snapped there.
-            int mod = ((deg % 180) + 180) % 180;
-            int next = (mod == 0 && deg > 0 && (deg % 360) == 180) ? 180 : mod;
-            if (next == currentAngle) return false;
-            currentAngle = next;
+            // Keep the orbiting handle continuous across the full 360° circle (no 180° jump
+            // at 12 or 6 o'clock), while wrapping the symmetric nib angle into [0, 180].
+            int nextKnob = ((deg % 360) + 360) % 360;
+            int nextAngle = (nextKnob == 180) ? 180 : (nextKnob % 180);
+            if (nextKnob == knobAngle && nextAngle == currentAngle) return false;
+            knobAngle = nextKnob;
+            currentAngle = nextAngle;
             return true;
         }
         if (pxPerSizeStep <= 0f) return false;
@@ -484,6 +492,8 @@ final class BrushSizeGesture {
         this.initialAngle = settings.angle;
         this.dragStartAngle = settings.angle;
         this.currentAngle = settings.angle;
+        this.dragStartKnobAngle = settings.angle;
+        this.knobAngle = settings.angle;
         if (noteProfile != null) {
             int[] steps = NotePenProfile.allowedSteps(noteProfile.kind);
             this.minValue = 0;

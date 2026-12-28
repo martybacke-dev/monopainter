@@ -39,18 +39,21 @@ final class BrushSizeOverlay {
     private final RectF prevPreviewDirty = new RectF();
     private final RectF curPreviewDirty = new RectF();
     private final RectF unionPreviewDirty = new RectF();
+    private final RectF frameCardDirty = new RectF();
     private final RectF tempCardRect = new RectF();
+    private final RectF sizeValueViewRect = new RectF();
+    private final RectF angleValueViewRect = new RectF();
     private final Rect targetDirty = new Rect();
     private float rotateKnobViewX, rotateKnobViewY, rotateKnobHitRadius;
     private float rotatePivotViewX, rotatePivotViewY;
-    private boolean hasRotateKnob;
+    private boolean hasRotateKnob, hasSizeValueHit, hasAngleValueHit;
     private boolean cardDrawn;
     private Bitmap drawnTarget;
     private float drawnCx, drawnCy, drawnCardW, drawnCardH;
     private int drawnUprightDeg;
     private BrushSizeGesture.Target drawnMode;
     private boolean drawnCanRotateNib, drawnRotatingNib, drawnDragging;
-    private String drawnValueText;
+    private String drawnSizeText, drawnAngleText;
     private float prevValueLeft;
     private int[] savedPixels = new int[0];
 
@@ -69,6 +72,16 @@ final class BrushSizeOverlay {
         return hasRotateKnob && Math.hypot(viewX - rotateKnobViewX, viewY - rotateKnobViewY) <= rotateKnobHitRadius;
     }
 
+    /** Whether {@code (viewX, viewY)} in upright view coordinates hits the upper-right size value box. */
+    boolean hitSizeValue(float viewX, float viewY) {
+        return hasSizeValueHit && sizeValueViewRect.contains(viewX, viewY);
+    }
+
+    /** Whether {@code (viewX, viewY)} in upright view coordinates hits the upper-right rotation angle box. */
+    boolean hitAngleValue(float viewX, float viewY) {
+        return hasAngleValueHit && angleValueViewRect.contains(viewX, viewY);
+    }
+
     float rotatePivotViewX() { return rotatePivotViewX; }
     float rotatePivotViewY() { return rotatePivotViewY; }
 
@@ -77,17 +90,23 @@ final class BrushSizeOverlay {
         savedRect.setEmpty();
         prevPreviewDirty.setEmpty();
         hasRotateKnob = false;
+        hasSizeValueHit = false;
+        hasAngleValueHit = false;
         cardDrawn = false;
         drawnTarget = null;
-        drawnValueText = null;
+        drawnSizeText = null;
+        drawnAngleText = null;
     }
 
     /** Restores the pixels saved before the last draw and notifies {@code changed}. */
     void erase(Bitmap target, Consumer<Rect> changed) {
         hasRotateKnob = false;
+        hasSizeValueHit = false;
+        hasAngleValueHit = false;
         cardDrawn = false;
         drawnTarget = null;
-        drawnValueText = null;
+        drawnSizeText = null;
+        drawnAngleText = null;
         prevPreviewDirty.setEmpty();
         if (savedRect.isEmpty()) return;
         if (target != null && !target.isRecycled()) {
@@ -191,7 +210,18 @@ final class BrushSizeOverlay {
               float pageScale, int uprightDeg, BrushSizeGesture.Target mode, ToolSettings settings,
               NotePenProfile noteProfile, boolean technicalPencil, boolean canRotateNib, boolean rotatingNib,
               boolean dragging, Consumer<Rect> changed) {
+        show(target, cx, cy, viewCx, viewCy, density, pageScale, uprightDeg, mode, settings,
+                noteProfile, technicalPencil, canRotateNib, rotatingNib,
+                settings != null ? settings.angle : 0, dragging, changed);
+    }
+
+    void show(Bitmap target, float cx, float cy, float viewCx, float viewCy, float density,
+              float pageScale, int uprightDeg, BrushSizeGesture.Target mode, ToolSettings settings,
+              NotePenProfile noteProfile, boolean technicalPencil, boolean canRotateNib, boolean rotatingNib,
+              int knobAngleDeg, boolean dragging, Consumer<Rect> changed) {
         hasRotateKnob = false;
+        hasSizeValueHit = false;
+        hasAngleValueHit = false;
         if (target == null || target.isRecycled() || settings == null || mode == BrushSizeGesture.Target.NONE) return;
 
         float dp = Math.max(1f, density);
@@ -240,23 +270,21 @@ final class BrushSizeOverlay {
 
         int pixelSize = (mode == BrushSizeGesture.Target.MINIMUM) ? settings.minimum : settings.maximum;
         String title = rotatingNib ? "NIB ANGLE" : modeLabel(mode);
-        String valueText;
-        if (rotatingNib) {
-            valueText = settings.angle + "\u00B0";
-        } else if (noteProfile != null && noteProfile.hasWidthControls()) {
-            valueText = String.format(Locale.US, "%d px (%s mm)",
+        String sizeText;
+        if (noteProfile != null && noteProfile.hasWidthControls()) {
+            sizeText = String.format(Locale.US, "%d px (%s mm)",
                     pixelSize, NotePenProfile.formatMm(noteProfile.activeWidthTenths()));
         } else if (technicalPencil) {
-            valueText = String.format(Locale.US, "%d px (%s mm)",
+            sizeText = String.format(Locale.US, "%d px (%s mm)",
                     pixelSize, BrushCatalog.technicalWidthCaption(pixelSize));
-        } else if (canRotateNib) {
-            valueText = pixelSize + " px \u00B7 " + settings.angle + "\u00B0";
         } else {
-            valueText = pixelSize + " px";
+            sizeText = pixelSize + " px";
         }
+        String angleText = canRotateNib ? (settings.angle + "\u00B0") : null;
 
         float headerBaseline = top + padV + 26f * dp;
         float headerBottom = divY - MIN_STROKE_PX * 0.5f - 1f;
+        frameCardDirty.setEmpty();
 
         if (!incremental) {
             // Outer white halo + white card fill + thick 4 px black border for maximum contrast.
@@ -271,7 +299,8 @@ final class BrushSizeOverlay {
             canvas.drawRect(left + BORDER_PX * 0.5f, top + BORDER_PX * 0.5f,
                     right - BORDER_PX * 0.5f, bottom - BORDER_PX * 0.5f, paint);
 
-            drawHeaderText(canvas, left, right, headerBaseline, dp, title, valueText, true);
+            drawHeader(canvas, left, right, innerTop, headerBottom, headerBaseline, viewCx, viewCy,
+                    dp, title, sizeText, angleText, true);
 
             // High-contrast divider under header (3 px)
             paint.setStyle(Paint.Style.STROKE);
@@ -279,27 +308,31 @@ final class BrushSizeOverlay {
             canvas.drawLine(left + 12f * dp, divY, right - 12f * dp, divY, paint);
         } else {
             boolean titleChanged = rotatingNib != drawnRotatingNib || mode != drawnMode;
-            boolean valueChanged = !valueText.equals(drawnValueText);
+            boolean valueChanged = !sizeText.equals(drawnSizeText)
+                    || (angleText == null ? drawnAngleText != null : !angleText.equals(drawnAngleText));
             if (titleChanged) {
                 tempCardRect.set(innerLeft, innerTop, innerRight, headerBottom);
                 paint.setPathEffect(null);
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(Color.WHITE);
                 canvas.drawRect(tempCardRect, paint);
-                drawHeaderText(canvas, left, right, headerBaseline, dp, title, valueText, true);
-                emitCardRect(tempCardRect, clampedX, clampedY, uprightDeg, changed);
+                drawHeader(canvas, left, right, innerTop, headerBottom, headerBaseline, viewCx, viewCy,
+                        dp, title, sizeText, angleText, true);
+                frameCardDirty.union(tempCardRect);
             } else if (valueChanged) {
-                paint.setTypeface(BOLD_SANS);
-                paint.setTextSize(22f * dp);
-                float curValueLeft = right - 16f * dp - paint.measureText(valueText);
-                float clearLeft = Math.max(innerLeft, Math.min(prevValueLeft, curValueLeft) - 6f * dp);
+                float curLeft = measureHeaderValuesLeft(right, dp, sizeText, angleText);
+                float clearLeft = Math.max(innerLeft, Math.min(prevValueLeft, curLeft) - 4f * dp);
                 tempCardRect.set(clearLeft, innerTop, innerRight, headerBottom);
                 paint.setPathEffect(null);
                 paint.setStyle(Paint.Style.FILL);
                 paint.setColor(Color.WHITE);
                 canvas.drawRect(tempCardRect, paint);
-                drawHeaderText(canvas, left, right, headerBaseline, dp, title, valueText, false);
-                emitCardRect(tempCardRect, clampedX, clampedY, uprightDeg, changed);
+                drawHeader(canvas, left, right, innerTop, headerBottom, headerBaseline, viewCx, viewCy,
+                        dp, title, sizeText, angleText, false);
+                frameCardDirty.union(tempCardRect);
+            } else {
+                // Keep hit rects updated even when header text did not change.
+                updateHeaderHitRects(right, innerTop, headerBottom, viewCx, viewCy, dp, sizeText, angleText);
             }
         }
 
@@ -318,8 +351,9 @@ final class BrushSizeOverlay {
         float dispMaxR = Math.max(2f, maxR * drawScale);
         float dispMinR = Math.max(1.5f, minR * drawScale);
         float nibAngle = settings.head != ToolSettings.Head.ROUND ? settings.angle : 0f;
+        float handleAngle = canRotateNib ? knobAngleDeg : nibAngle;
 
-        computePreviewDirty(curPreviewDirty, previewCy, dispMaxR, scale * drawScale, nibAngle,
+        computePreviewDirty(curPreviewDirty, previewCy, dispMaxR, scale * drawScale, nibAngle, handleAngle,
                 settings, canRotateNib, previewAreaH, knobRadius, dp,
                 innerLeft, previewTop, innerRight, previewBottom);
 
@@ -354,10 +388,10 @@ final class BrushSizeOverlay {
             }
         }
 
-        // Circular Lasso-style rotate handle orbiting the nib preview center (for shaped nibs on 2-finger hold)
+        // Circular Lasso-style rotate handle orbiting the nib preview center (continuous 360° orbit)
         if (canRotateNib) {
             float orbitR = previewAreaH * 0.5f - knobRadius - 6f * dp;
-            double rad = Math.toRadians(nibAngle - 90.0);
+            double rad = Math.toRadians(handleAngle - 90.0);
             float knobX = (float) (Math.cos(rad) * orbitR);
             float knobY = previewCy + (float) (Math.sin(rad) * orbitR);
 
@@ -384,8 +418,8 @@ final class BrushSizeOverlay {
         }
         canvas.restoreToCount(previewClip);
 
-        if (incremental) {
-            emitCardRect(unionPreviewDirty, clampedX, clampedY, uprightDeg, changed);
+        if (incremental && !unionPreviewDirty.isEmpty()) {
+            frameCardDirty.union(unionPreviewDirty);
         }
 
         // 3. Left/Right arrow graphic with "Decrease" (left) and "Increase" (right) — static after initial draw
@@ -459,12 +493,12 @@ final class BrushSizeOverlay {
                 hint = rotatingNib ? "Drag around nib to rotate \u00B7 lift pen to apply"
                         : "Drag left/right \u00B7 lift pen to apply";
             } else {
-                hint = canRotateNib ? "Drag left/right for size \u00B7 drag circle to rotate"
-                        : "Touch pen & drag left/right";
+                hint = canRotateNib ? "Drag for size/angle \u00B7 tap value for keypad"
+                        : "Drag left/right \u00B7 tap size for keypad";
             }
             canvas.drawText(hint, 0f, bottom - padV - 2f * dp, paint);
             if (incremental) {
-                emitCardRect(tempCardRect, clampedX, clampedY, uprightDeg, changed);
+                frameCardDirty.union(tempCardRect);
             }
         }
 
@@ -481,30 +515,118 @@ final class BrushSizeOverlay {
         drawnCanRotateNib = canRotateNib;
         drawnRotatingNib = rotatingNib;
         drawnDragging = dragging;
-        drawnValueText = valueText;
+        drawnSizeText = sizeText;
+        drawnAngleText = angleText;
         prevPreviewDirty.set(curPreviewDirty);
 
-        if (!incremental && changed != null) changed.accept(new Rect(savedRect));
+        if (!incremental) {
+            if (changed != null) changed.accept(new Rect(savedRect));
+        } else if (!frameCardDirty.isEmpty()) {
+            // Emit one combined dirty patch so each frame performs a single e-ink present ioctl.
+            emitCardRect(frameCardDirty, clampedX, clampedY, uprightDeg, changed);
+        }
     }
 
-    private void drawHeaderText(Canvas canvas, float left, float right, float baseline, float dp,
-                                String title, String valueText, boolean drawTitle) {
-        paint.setStyle(Paint.Style.FILL);
+    private float measureHeaderValuesLeft(float right, float dp, String sizeText, String angleText) {
+        paint.setTypeface(BOLD_SANS);
+        paint.setTextSize((angleText != null ? 18f : 20f) * dp);
+        float padX = 8f * dp;
+        float gap = 6f * dp;
+        float cursorRight = right - 12f * dp;
+        if (angleText != null) {
+            float w = Math.max(44f * dp, paint.measureText(angleText) + padX * 2f);
+            cursorRight -= w + gap;
+        }
+        float sizeW = Math.max(54f * dp, paint.measureText(sizeText) + padX * 2f);
+        return cursorRight - sizeW;
+    }
+
+    private void updateHeaderHitRects(float right, float headerTop, float headerBottom,
+                                      float viewCx, float viewCy, float dp,
+                                      String sizeText, String angleText) {
+        paint.setTypeface(BOLD_SANS);
+        paint.setTextSize((angleText != null ? 18f : 20f) * dp);
+        float padX = 8f * dp;
+        float gap = 6f * dp;
+        float boxTop = headerTop + 2f * dp;
+        float boxBottom = headerBottom - 2f * dp;
+        float slop = 6f * dp;
+        float cursorRight = right - 12f * dp;
+        if (angleText != null) {
+            float w = Math.max(44f * dp, paint.measureText(angleText) + padX * 2f);
+            float l = cursorRight - w;
+            angleValueViewRect.set(viewCx + l - slop, viewCy + boxTop - slop,
+                    viewCx + cursorRight + slop, viewCy + boxBottom + slop);
+            hasAngleValueHit = true;
+            cursorRight = l - gap;
+        } else {
+            hasAngleValueHit = false;
+        }
+        float sizeW = Math.max(54f * dp, paint.measureText(sizeText) + padX * 2f);
+        float sizeL = cursorRight - sizeW;
+        sizeValueViewRect.set(viewCx + sizeL - slop, viewCy + boxTop - slop,
+                viewCx + cursorRight + slop, viewCy + boxBottom + slop);
+        hasSizeValueHit = true;
+        prevValueLeft = sizeL;
+    }
+
+    private void drawHeader(Canvas canvas, float left, float right, float headerTop, float headerBottom,
+                            float baseline, float viewCx, float viewCy, float dp,
+                            String title, String sizeText, String angleText, boolean drawTitle) {
+        paint.setPathEffect(null);
         paint.setColor(Color.BLACK);
         paint.setTypeface(BOLD_SANS);
         if (drawTitle) {
+            paint.setStyle(Paint.Style.FILL);
             paint.setTextAlign(Paint.Align.LEFT);
             paint.setTextSize(15f * dp);
-            canvas.drawText(title, left + 16f * dp, baseline, paint);
+            canvas.drawText(title, left + 14f * dp, baseline, paint);
         }
-        paint.setTextAlign(Paint.Align.RIGHT);
-        paint.setTextSize(22f * dp);
-        canvas.drawText(valueText, right - 16f * dp, baseline + 2f * dp, paint);
-        prevValueLeft = right - 16f * dp - paint.measureText(valueText);
+
+        float textSize = (angleText != null ? 18f : 20f) * dp;
+        paint.setTextSize(textSize);
+        float padX = 8f * dp;
+        float gap = 6f * dp;
+        float boxTop = headerTop + 2f * dp;
+        float boxBottom = headerBottom - 2f * dp;
+        float textBaseline = (boxTop + boxBottom) * 0.5f + textSize * 0.35f;
+        float slop = 6f * dp;
+        float cursorRight = right - 12f * dp;
+
+        if (angleText != null) {
+            float w = Math.max(44f * dp, paint.measureText(angleText) + padX * 2f);
+            float l = cursorRight - w;
+            drawValueChip(canvas, l, boxTop, cursorRight, boxBottom, textBaseline, angleText, dp);
+            angleValueViewRect.set(viewCx + l - slop, viewCy + boxTop - slop,
+                    viewCx + cursorRight + slop, viewCy + boxBottom + slop);
+            hasAngleValueHit = true;
+            cursorRight = l - gap;
+        } else {
+            hasAngleValueHit = false;
+        }
+
+        float sizeW = Math.max(54f * dp, paint.measureText(sizeText) + padX * 2f);
+        float sizeL = cursorRight - sizeW;
+        drawValueChip(canvas, sizeL, boxTop, cursorRight, boxBottom, textBaseline, sizeText, dp);
+        sizeValueViewRect.set(viewCx + sizeL - slop, viewCy + boxTop - slop,
+                viewCx + cursorRight + slop, viewCy + boxBottom + slop);
+        hasSizeValueHit = true;
+        prevValueLeft = sizeL;
+    }
+
+    private void drawValueChip(Canvas canvas, float l, float t, float r, float b,
+                               float baseline, String text, float dp) {
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setColor(Color.BLACK);
+        paint.setStrokeWidth(Math.max(2f, 1.5f * dp));
+        canvas.drawRect(l, t, r, b, paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setTextAlign(Paint.Align.CENTER);
+        canvas.drawText(text, (l + r) * 0.5f, baseline, paint);
     }
 
     private void computePreviewDirty(RectF out, float previewCy, float dispMaxR, float effectiveScale,
-                                     float nibAngle, ToolSettings settings, boolean canRotateNib,
+                                     float nibAngle, float handleAngle, ToolSettings settings, boolean canRotateNib,
                                      float previewAreaH, float knobRadius, float dp,
                                      float clipL, float clipT, float clipR, float clipB) {
         float pad = ACTIVE_STROKE_PX * 1.5f + 3f;
@@ -523,7 +645,7 @@ final class BrushSizeOverlay {
         out.set(-hx, previewCy - hy, hx, previewCy + hy);
         if (canRotateNib) {
             float orbitR = previewAreaH * 0.5f - knobRadius - 6f * dp;
-            double rad = Math.toRadians(nibAngle - 90.0);
+            double rad = Math.toRadians(handleAngle - 90.0);
             float knobX = (float) (Math.cos(rad) * orbitR);
             float knobY = previewCy + (float) (Math.sin(rad) * orbitR);
             float kr = knobRadius + MIN_STROKE_PX + 3f;

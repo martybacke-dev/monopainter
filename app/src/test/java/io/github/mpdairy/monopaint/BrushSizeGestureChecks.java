@@ -241,5 +241,37 @@ public final class BrushSizeGestureChecks {
                 g.hasSizeChanged(), g.currentAngle(), g.hasAngleChanged());
         check(updated.angle == 55 && !updated.tilt, "angle committed and follow-tilt turned off");
         check(g.onPenUp() == BrushSizeGesture.UpResult.COMMIT_AND_CLOSE, "lift commits and closes");
+
+        // Continuous 360° orbit across 6 o'clock (180° -> 188°) and 12 o'clock (0° -> 352°) without 180° knob jump
+        ToolSettings at170 = ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT).angle(170);
+        g.onFingerEvent(BrushSizeGesture.ACTION_DOWN, 12000, new int[]{0}, new float[]{100}, new float[]{100}, 24);
+        g.onFingerEvent(BrushSizeGesture.ACTION_POINTER_DOWN, 12005, ids2, x2, y2, 24);
+        check(g.onHoldTimeout(12005 + BrushSizeGesture.HOLD_MS, at170, false, null), "arm at 170");
+        float startRad = (float) Math.toRadians(170.0 - 90.0);
+        check(g.onPenDown(500f + (float) Math.cos(startRad) * 100f, 500f + (float) Math.sin(startRad) * 100f,
+                true, 500f, 500f, 12400, at170, false, null), "grab knob at 170");
+        // Move clockwise past 6 o'clock to 188°
+        float past6Rad = (float) Math.toRadians(188.0 - 90.0);
+        check(g.onPenMove(500f + (float) Math.cos(past6Rad) * 100f, 500f + (float) Math.sin(past6Rad) * 100f, 4f),
+                "past 6 o'clock moves smoothly");
+        check(g.knobAngle() == 188 && g.currentAngle() == 8,
+                "knob stays at 188° (no 180° jump to 12 o'clock), nib angle wraps to 8° (got knob="
+                        + g.knobAngle() + ", angle=" + g.currentAngle() + ")");
+        g.reset();
+
+        ToolSettings at10 = ToolSettings.defaults(ToolSettings.Tool.BRUSH, ToolSettings.Head.FLAT).angle(10);
+        g.onFingerEvent(BrushSizeGesture.ACTION_DOWN, 13000, new int[]{0}, new float[]{100}, new float[]{100}, 24);
+        g.onFingerEvent(BrushSizeGesture.ACTION_POINTER_DOWN, 13005, ids2, x2, y2, 24);
+        check(g.onHoldTimeout(13005 + BrushSizeGesture.HOLD_MS, at10, false, null), "arm at 10");
+        float start10Rad = (float) Math.toRadians(10.0 - 90.0);
+        check(g.onPenDown(500f + (float) Math.cos(start10Rad) * 100f, 500f + (float) Math.sin(start10Rad) * 100f,
+                true, 500f, 500f, 13400, at10, false, null), "grab knob at 10");
+        // Move counter-clockwise past 12 o'clock to 352° (-8°)
+        float past12Rad = (float) Math.toRadians(-8.0 - 90.0);
+        check(g.onPenMove(500f + (float) Math.cos(past12Rad) * 100f, 500f + (float) Math.sin(past12Rad) * 100f, 4f),
+                "past 12 o'clock moves smoothly");
+        check(g.knobAngle() == 352 && g.currentAngle() == 172,
+                "knob stays at 352° (no 180° jump to 6 o'clock), nib angle wraps to 172° (got knob="
+                        + g.knobAngle() + ", angle=" + g.currentAngle() + ")");
     }
 }

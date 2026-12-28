@@ -6,11 +6,14 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
-- **Snappier on-canvas brush size & nib rotation**: Optimized the 2- and
-  3-finger hold brush size and nib-angle overlay so dragging only redraws and
-  refreshes the changing value readout and nib preview instead of erasing and
-  repainting the entire overlay card every frame, with smooth frame coalescing
-  for fast, responsive resizing and rotation on all brush shapes.
+- **Snappier on-canvas brush size & nib rotation, smooth 360° knob orbit, and
+  exact-entry keypad**: Optimized the 2- and 3-finger hold brush size and
+  nib-angle overlay with single-region incremental updates and display-paced
+  coalescing so continuous drags stay responsive without falling behind. Fixed
+  the rotation handle jumping 180° when crossing 12 o'clock or 6 o'clock. You
+  can now tap the size or angle readout box in the upper-right corner of the
+  overlay to open a numeric keypad and type an exact pixel size or angle
+  (`0–180°`).
 
 - **Cleaner pen, marker, and watercolor settings & aligned Brush Cursor
   buttons**: Removed the **Oil paint mode when opaque** option from all

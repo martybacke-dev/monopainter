@@ -119,7 +119,8 @@ final class ToolSettingsPanel extends SidePanel {
                     activeEntry != null && activeEntry.monoline,
                     activeEntry != null ? activeEntry.dryMode : BrushCatalog.DryMode.BRISTLE,
                     activeEntry != null && activeEntry.tiltPencil,
-                    activeEntry != null && activeEntry.technicalPencil);
+                    activeEntry != null && activeEntry.technicalPencil,
+                    activeEntry == null || activeEntry.supportsOilPaint());
         }
 
         boolean controls = form != null && form.content.getChildCount() > 0;
@@ -283,15 +284,20 @@ final class ToolSettingsPanel extends SidePanel {
 
         android.widget.RadioGroup cursorGroup = new android.widget.RadioGroup(app);
         cursorGroup.setOrientation(LinearLayout.HORIZONTAL);
+        cursorGroup.setBaselineAligned(false);
+        cursorGroup.setGravity(Gravity.CENTER_VERTICAL);
         for (ToolSettings.CursorMode mode : ToolSettings.CursorMode.values()) {
             android.widget.RadioButton choice = new android.widget.RadioButton(app);
             choice.setId(View.generateViewId());
             choice.setText(mode.label);
             choice.setTextColor(Color.BLACK);
+            choice.setGravity(Gravity.CENTER_VERTICAL);
+            choice.setMinHeight(app.dp(48));
+            choice.setPadding(choice.getPaddingLeft(), app.dp(4), app.dp(4), app.dp(4));
             choice.setTag(mode);
             choice.setContentDescription("Brush cursor: " + mode.label);
             Tooltips.set(choice, "tool_setting.brush_cursor");
-            cursorGroup.addView(choice, new LinearLayout.LayoutParams(0, app.dp(48), 1));
+            cursorGroup.addView(choice, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             choice.setChecked(mode == entry.settings.cursorMode);
         }
         cursorGroup.setOnCheckedChangeListener((g, id) -> {

@@ -6,6 +6,14 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Cleaner pen, marker, and watercolor settings & aligned Brush Cursor
+  buttons**: Removed the **Oil paint mode when opaque** option from all
+  **Inking & Pens** brushes (Technical Fineliner, Monoline Ink, Manga G-Pen,
+  Flex Dip Pen, Italic Fountain Pen, Sumi Ink Brush), all **Markers &
+  Highlighters**, and all **Watercolor & Washes**. Fixed vertical alignment and
+  text clipping on the three **Brush cursor** radio buttons (*Off*, *Hover
+  only*, *While drawing*) in brush settings panels and App Settings.
+
 - **Swipe left on the last page to add a new page**: Swiping left from the
   right side of the canvas when you are already on the last page now adds a new
   page and switches to it automatically.

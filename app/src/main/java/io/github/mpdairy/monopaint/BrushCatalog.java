@@ -438,6 +438,9 @@ final class BrushCatalog {
         } else if (entry.monoline && entry.noteProfile == null && settings.minimum != settings.maximum) {
             settings = settings.minimum(settings.maximum);
         }
+        if (!entry.supportsOilPaint() && settings.limitsPaint()) {
+            settings = settings.oilPaint(false);
+        }
         entry.settings = settings;
     }
 
@@ -525,6 +528,9 @@ final class BrushCatalog {
                 iconKind == null ? IconKind.DEFAULT : iconKind, monoline, noteProfile,
                 defaultMedium == null ? MediumMode.NONE : defaultMedium, smoothEdges, directionalCalligraphy,
                 dryMode == null ? DryMode.BRISTLE : dryMode, tiltPencil, technicalPencil);
+        if (!entry.supportsOilPaint() && entry.settings.limitsPaint()) {
+            entry.settings = entry.settings.oilPaint(false);
+        }
         entries.put(id, entry);
         return entry;
     }
@@ -627,6 +633,14 @@ final class BrushCatalog {
 
         boolean fixedHead() {
             return CATEGORY_MARKERS.equals(category) || CATEGORY_INKING.equals(category);
+        }
+
+        boolean supportsOilPaint() {
+            return !CATEGORY_INKING.equals(category)
+                    && !CATEGORY_MARKERS.equals(category)
+                    && !CATEGORY_WATERCOLOR.equals(category)
+                    && dryMode == DryMode.BRISTLE
+                    && defaultMedium != MediumMode.WATERCOLOR;
         }
 
         boolean isModified() {

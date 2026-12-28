@@ -13,6 +13,7 @@ public final class BrushSystemChecks {
         testDeleteFallback();
         testNewEngineExtensionsAndFixedAngle();
         testCrossHatchBrushes();
+        testOilPaintEligibility();
         testCodecRoundTripAndCorruption();
         System.out.println("Brush system checks passed");
     }
@@ -493,6 +494,41 @@ public final class BrushSystemChecks {
         int light = sampleToneSum(tech.settings, 0.10f, 0f);
         int firm = sampleToneSum(tech.settings, 0.55f, 0f);
         check(light > 0 && firm > light, "Technical Pencil has subtle built-in pressure darkening (" + light + " vs " + firm + ")");
+    }
+
+    private static void testOilPaintEligibility() throws Exception {
+        BrushCatalog catalog = new BrushCatalog();
+        for (BrushCatalog.BrushEntry e : catalog.inCategory(BrushCatalog.CATEGORY_INKING)) {
+            check(!e.supportsOilPaint(), "Inking & Pens should not expose oil paint mode: " + e.name);
+        }
+        for (BrushCatalog.BrushEntry e : catalog.inCategory(BrushCatalog.CATEGORY_MARKERS)) {
+            check(!e.supportsOilPaint(), "Markers & Highlighters should not expose oil paint mode: " + e.name);
+        }
+        for (BrushCatalog.BrushEntry e : catalog.inCategory(BrushCatalog.CATEGORY_WATERCOLOR)) {
+            check(!e.supportsOilPaint(), "Watercolor & Washes should not expose oil paint mode: " + e.name);
+        }
+        for (BrushCatalog.BrushEntry e : catalog.inCategory(BrushCatalog.CATEGORY_PAINT)) {
+            check(e.supportsOilPaint(), "Paint & Bristle should keep oil paint mode: " + e.name);
+        }
+        check(catalog.require(BrushCatalog.ID_ROUND_BRUSH).supportsOilPaint()
+                        && catalog.require(BrushCatalog.ID_OIL_FILBERT).supportsOilPaint(),
+                "Legacy brushes should keep oil paint mode");
+
+        // Editing or copying non-oil brushes cannot turn oil paint mode on.
+        catalog.edit(BrushCatalog.ID_INK_TECHNICAL,
+                catalog.require(BrushCatalog.ID_INK_TECHNICAL).settings.oilPaint(true));
+        check(!catalog.require(BrushCatalog.ID_INK_TECHNICAL).settings.limitsPaint(),
+                "Editing Technical Fineliner strips oil paint mode");
+        catalog.edit(BrushCatalog.ID_WC_WET_WASH,
+                catalog.require(BrushCatalog.ID_WC_WET_WASH).settings.oilPaint(true));
+        check(!catalog.require(BrushCatalog.ID_WC_WET_WASH).settings.limitsPaint(),
+                "Editing Wet Wash strips oil paint mode");
+
+        BrushCatalog.BrushEntry inkCopy = catalog.copy(BrushCatalog.ID_INK_MONOLINE, "Monoline Copy");
+        BrushCatalog.BrushEntry markerCopy = catalog.copy(BrushCatalog.ID_MARKER_CHISEL, "Marker Copy");
+        BrushCatalog.BrushEntry washCopy = catalog.copy(BrushCatalog.ID_WC_FLAT_WASH, "Wash Copy");
+        check(!inkCopy.supportsOilPaint() && !markerCopy.supportsOilPaint() && !washCopy.supportsOilPaint(),
+                "Copied inking, marker, and watercolor brushes also omit oil paint mode");
     }
 
     private static int sampleToneSum(ToolSettings settings, float pressure, float tiltY) {

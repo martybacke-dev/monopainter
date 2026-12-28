@@ -124,12 +124,18 @@ final class SettingsForm {
     @SafeVarargs
     final <T> RadioGroup radio(Function<T, String> label, Function<T, String> description,
                                Function<ToolSettings, T> selected, BiFunction<ToolSettings, T, ToolSettings> apply, T... values) {
-        RadioGroup group = new RadioGroup(context); group.setOrientation(LinearLayout.HORIZONTAL);
+        RadioGroup group = new RadioGroup(context);
+        group.setOrientation(LinearLayout.HORIZONTAL);
+        group.setBaselineAligned(false);
+        group.setGravity(Gravity.CENTER_VERTICAL);
         for (T value : values) {
             RadioButton choice = new RadioButton(context);
             choice.setId(View.generateViewId()); choice.setText(label.apply(value)); choice.setTextColor(Color.BLACK);
+            choice.setGravity(Gravity.CENTER_VERTICAL);
+            choice.setMinHeight(dp(48));
+            choice.setPadding(choice.getPaddingLeft(), dp(4), dp(4), dp(4));
             choice.setContentDescription(description.apply(value)); choice.setTag(value);
-            group.addView(choice, new LinearLayout.LayoutParams(0, dp(56), 1));
+            group.addView(choice, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             choice.setChecked(value.equals(selected.apply(editor.current())));
         }
         content.addView(group);
@@ -237,11 +243,15 @@ final class SettingsForm {
     /** Two side-by-side radio buttons; the listener receives whether the second is chosen. */
     static RadioGroup pair(Context context, String first, String second, boolean secondChosen,
                            java.util.function.Consumer<Boolean> chosen) {
-        RadioGroup group = new RadioGroup(context); group.setOrientation(LinearLayout.HORIZONTAL);
+        RadioGroup group = new RadioGroup(context);
+        group.setOrientation(LinearLayout.HORIZONTAL);
+        group.setBaselineAligned(false);
+        group.setGravity(Gravity.CENTER_VERTICAL);
         RadioButton a = new RadioButton(context), b = new RadioButton(context);
         a.setId(View.generateViewId()); b.setId(View.generateViewId()); a.setText(first); b.setText(second);
         // At least a touch target tall, and taller when a label wraps rather than clipping it.
         for (RadioButton button : new RadioButton[]{a, b}) {
+            button.setGravity(Gravity.CENTER_VERTICAL);
             button.setMinHeight(Ui.dp(context, 48));
             group.addView(button, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
         }

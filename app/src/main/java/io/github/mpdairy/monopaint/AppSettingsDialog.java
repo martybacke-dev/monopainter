@@ -83,18 +83,23 @@ final class AppSettingsDialog {
         label("Brush cursor");
         RadioGroup cursor = new RadioGroup(app);
         cursor.setOrientation(LinearLayout.HORIZONTAL);
+        cursor.setBaselineAligned(false);
+        cursor.setGravity(Gravity.CENTER_VERTICAL);
         ToolSettings.CursorMode currentCursor = prefs.brushCursorMode();
         for (ToolSettings.CursorMode mode : ToolSettings.CursorMode.values()) {
             android.widget.RadioButton choice = new android.widget.RadioButton(app);
             choice.setId(View.generateViewId());
             choice.setText(mode.label);
             choice.setTextColor(Color.BLACK);
+            choice.setGravity(Gravity.CENTER_VERTICAL);
+            choice.setMinHeight(dp(48));
+            choice.setPadding(choice.getPaddingLeft(), dp(4), dp(4), dp(4));
             choice.setTag(mode);
             choice.setContentDescription("Brush cursor " + mode.label.toLowerCase(java.util.Locale.ROOT));
             Tooltips.set(choice, mode == ToolSettings.CursorMode.OFF ? "settings.brush_cursor_off"
                     : mode == ToolSettings.CursorMode.HOVER ? "settings.brush_cursor_hover"
                     : "settings.brush_cursor_drawing");
-            cursor.addView(choice, new LinearLayout.LayoutParams(0, dp(56), 1));
+            cursor.addView(choice, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
             choice.setChecked(mode == currentCursor);
         }
         cursor.setOnCheckedChangeListener((g, id) -> {

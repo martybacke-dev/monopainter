@@ -125,6 +125,9 @@ final class BrushSystemCodec {
                                 normalized = normalized.pressureResponse(existing.defaultSettings.pressureResponse);
                             }
                         }
+                        if (!existing.supportsOilPaint() && normalized.limitsPaint()) {
+                            normalized = normalized.oilPaint(false);
+                        }
                         existing.settings = normalized;
                     }
                 }

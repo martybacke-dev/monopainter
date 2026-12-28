@@ -40,9 +40,16 @@ final class ToolControls {
     /** Adds the controls for the current tool with full brush-style flags. */
     static void add(SettingsForm form, ToolSettings current, float textSize, boolean monoline,
                     BrushCatalog.DryMode dryMode, boolean tiltPencil, boolean technicalPencil) {
+        add(form, current, textSize, monoline, dryMode, tiltPencil, technicalPencil, true);
+    }
+
+    /** Adds the controls for the current tool with full brush-style flags. */
+    static void add(SettingsForm form, ToolSettings current, float textSize, boolean monoline,
+                    BrushCatalog.DryMode dryMode, boolean tiltPencil, boolean technicalPencil,
+                    boolean allowOilPaint) {
         if (dryMode == null) dryMode = BrushCatalog.DryMode.BRISTLE;
         switch (current.tool) {
-            case BRUSH: case WATERCOLOR: case WET_WATERCOLOR: case FLAT_WASH: brush(form, current, textSize, monoline, dryMode); break;
+            case BRUSH: case WATERCOLOR: case WET_WATERCOLOR: case FLAT_WASH: brush(form, current, textSize, monoline, dryMode, allowOilPaint); break;
             case PENCIL: pencil(form, textSize, tiltPencil, technicalPencil); break;
             case ERASER: eraser(form, textSize); break;
             case SOFTEN: soften(form, textSize); break;
@@ -77,7 +84,7 @@ final class ToolControls {
     }
 
     private static void brush(SettingsForm form, ToolSettings current, float textSize, boolean monoline,
-                              BrushCatalog.DryMode dryMode) {
+                              BrushCatalog.DryMode dryMode, boolean allowOilPaint) {
         ToolSettings.Head head = current.head;
         form.hint(monoline
                 ? (head == ToolSettings.Head.FLAT ? "Constant-width flat edge" : "Constant-width line · no pressure variation")
@@ -119,14 +126,16 @@ final class ToolControls {
         if (!monoline) {
             tagSlider(form.percent("Pressure response", "Pressure", s -> s.pressureResponse, ToolSettings::pressureResponse), "tool_setting.pressure_response");
         }
-        Tooltips.set(form.check("Oil paint mode when opaque", ToolSettings::limitsPaint, ToolSettings::oilPaint), "tool_setting.oil_paint");
-        SeekBar loadSpeed = form.percent("Loading speed", s -> s.loadingSpeed, ToolSettings::loadingSpeed);
-        tagSlider(loadSpeed, "tool_setting.loading_speed");
-        form.visibleWhen((View)loadSpeed.getParent(), ToolSettings::limitsPaint);
-        SeekBar minLoad = form.percent("Minimum load", s -> s.minimumLoad, ToolSettings::minimumLoad);
-        tagSlider(minLoad, "tool_setting.minimum_load");
-        form.visibleWhen((View)minLoad.getParent(), ToolSettings::limitsPaint);
-        form.hint("Rub your pen in the color selector to pick up more paint.");
+        if (allowOilPaint) {
+            Tooltips.set(form.check("Oil paint mode when opaque", ToolSettings::limitsPaint, ToolSettings::oilPaint), "tool_setting.oil_paint");
+            SeekBar loadSpeed = form.percent("Loading speed", s -> s.loadingSpeed, ToolSettings::loadingSpeed);
+            tagSlider(loadSpeed, "tool_setting.loading_speed");
+            form.visibleWhen((View)loadSpeed.getParent(), ToolSettings::limitsPaint);
+            SeekBar minLoad = form.percent("Minimum load", s -> s.minimumLoad, ToolSettings::minimumLoad);
+            tagSlider(minLoad, "tool_setting.minimum_load");
+            form.visibleWhen((View)minLoad.getParent(), ToolSettings::limitsPaint);
+            form.hint("Rub your pen in the color selector to pick up more paint.");
+        }
         if (current.tool == ToolSettings.Tool.WATERCOLOR) form.hint("Black dots; white adds no ink.");
         else if (current.tool == ToolSettings.Tool.FLAT_WASH) form.hint("Even gray; darker marks stay.");
         else if (current.tool == ToolSettings.Tool.WET_WATERCOLOR)

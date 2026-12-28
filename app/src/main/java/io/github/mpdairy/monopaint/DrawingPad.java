@@ -148,10 +148,14 @@ final class DrawingPad extends View {
     // Two/three-finger hold + pen drag brush-size configuration
     private final BrushSizeGesture sizeGesture = new BrushSizeGesture();
     private final BrushSizeOverlay sizeOverlay = new BrushSizeOverlay();
-    private boolean sizePreviewActive, sizeHoldScheduled, sizeOverlayPosLocked;
+    private boolean sizePreviewActive, sizeHoldScheduled, sizeOverlayPosLocked, sizeOverlayFrameScheduled;
     private float sizeOverlayViewCx, sizeOverlayViewCy;
     private int sizePenPointer = -1;
     private long lastSizeOverlayDrawMs;
+    private final Runnable sizeOverlayFrame = () -> {
+        sizeOverlayFrameScheduled = false;
+        drawSizeOverlay(true);
+    };
     private final Runnable sizeHoldCheck = this::checkSizeHold;
     private final Runnable sizeHoverExpireCheck = this::checkSizeHoverExpire;
 
@@ -1002,7 +1006,19 @@ final class DrawingPad extends View {
     private void drawSizeOverlay(boolean immediate) {
         if (!sizeGesture.isOverlayVisible() || presented() == null) return;
         long now = SystemClock.uptimeMillis();
-        if (!immediate && sizeOverlay.isVisible() && now - lastSizeOverlayDrawMs < 16) return;
+        if (!immediate && sizeOverlay.isVisible()) {
+            long elapsed = now - lastSizeOverlayDrawMs;
+            if (elapsed < 16) {
+                if (!sizeOverlayFrameScheduled) {
+                    sizeOverlayFrameScheduled = true;
+                    postDelayed(sizeOverlayFrame, 16 - elapsed);
+                }
+                return;
+            }
+        }
+        removeCallbacks(sizeOverlayFrame);
+        sizeOverlayFrameScheduled = false;
+        lastSizeOverlayDrawMs = now;
         if (!sizePreviewActive && previewDirect == null) {
             beginFastPreview();
             sizePreviewActive = (previewDirect != null);
@@ -1034,16 +1050,16 @@ final class DrawingPad extends View {
             else if (pageRotation == Surface.ROTATION_270) uprightDeg = -90;
         }
         float scale = viewportBitmap == null ? 1f : pageScale();
-        sizeOverlay.erase(presented(), this::queueView);
         sizeOverlay.show(presented(), center[0], center[1], viewCx, viewCy,
                 getResources().getDisplayMetrics().density, scale, uprightDeg, sizeGesture.target(),
                 previewSettings, previewNote, technicalPencil, sizeGesture.canRotateNib(), sizeGesture.isRotatingNib(),
                 sizeGesture.isDragging(), this::queueView);
-        lastSizeOverlayDrawMs = now;
         flush(true);
     }
 
     private void hideSizeOverlay() {
+        removeCallbacks(sizeOverlayFrame);
+        sizeOverlayFrameScheduled = false;
         boolean had = sizeOverlay.isVisible();
         if (had && presented() != null) sizeOverlay.erase(presented(), this::queueView);
         if (sizePreviewActive) {

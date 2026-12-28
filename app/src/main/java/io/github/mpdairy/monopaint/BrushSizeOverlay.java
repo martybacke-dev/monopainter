@@ -28,14 +28,30 @@ final class BrushSizeOverlay {
     private static final float REF_STROKE_PX = 3f;
     private static final float BORDER_PX = 4f;
     private static final float ARROW_STROKE_PX = 4f;
+    private static final Typeface BOLD_SANS = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD);
+    private static final DashPathEffect DASH = new DashPathEffect(new float[]{10f, 7f}, 0f);
 
     private final Paint paint = new Paint();
     private final Path arrowPath = new Path();
     private final Rect savedRect = new Rect();
     private final RectF arcBounds = new RectF();
+    private final RectF profileBox = new RectF();
+    private final RectF prevPreviewDirty = new RectF();
+    private final RectF curPreviewDirty = new RectF();
+    private final RectF unionPreviewDirty = new RectF();
+    private final RectF tempCardRect = new RectF();
+    private final Rect targetDirty = new Rect();
     private float rotateKnobViewX, rotateKnobViewY, rotateKnobHitRadius;
     private float rotatePivotViewX, rotatePivotViewY;
     private boolean hasRotateKnob;
+    private boolean cardDrawn;
+    private Bitmap drawnTarget;
+    private float drawnCx, drawnCy, drawnCardW, drawnCardH;
+    private int drawnUprightDeg;
+    private BrushSizeGesture.Target drawnMode;
+    private boolean drawnCanRotateNib, drawnRotatingNib, drawnDragging;
+    private String drawnValueText;
+    private float prevValueLeft;
     private int[] savedPixels = new int[0];
 
     BrushSizeOverlay() {
@@ -59,12 +75,20 @@ final class BrushSizeOverlay {
     /** Clears saved state without restoring (used after the presented raster is replaced). */
     void forget() {
         savedRect.setEmpty();
+        prevPreviewDirty.setEmpty();
         hasRotateKnob = false;
+        cardDrawn = false;
+        drawnTarget = null;
+        drawnValueText = null;
     }
 
     /** Restores the pixels saved before the last draw and notifies {@code changed}. */
     void erase(Bitmap target, Consumer<Rect> changed) {
         hasRotateKnob = false;
+        cardDrawn = false;
+        drawnTarget = null;
+        drawnValueText = null;
+        prevPreviewDirty.setEmpty();
         if (savedRect.isEmpty()) return;
         if (target != null && !target.isRecycled()) {
             int left = Math.max(0, savedRect.left);
@@ -190,7 +214,14 @@ final class BrushSizeOverlay {
         float clampedX = Math.max(halfW, Math.min(target.getWidth() - halfW, cx));
         float clampedY = Math.max(halfH, Math.min(target.getHeight() - halfH, cy));
 
-        if (!savePatch(target, clampedX, clampedY, halfW, halfH)) return;
+        boolean incremental = cardDrawn && drawnTarget == target && !savedRect.isEmpty()
+                && drawnCx == clampedX && drawnCy == clampedY
+                && drawnCardW == cardW && drawnCardH == cardH
+                && drawnUprightDeg == uprightDeg;
+        if (!incremental) {
+            if (cardDrawn) erase(target, changed);
+            if (!savePatch(target, clampedX, clampedY, halfW, halfH)) return;
+        }
 
         Canvas canvas = new Canvas(target);
         int saved = canvas.save();
@@ -201,20 +232,12 @@ final class BrushSizeOverlay {
         float top = -cardH * 0.5f;
         float right = cardW * 0.5f;
         float bottom = cardH * 0.5f;
+        float innerLeft = left + BORDER_PX + 2f;
+        float innerRight = right - BORDER_PX - 2f;
+        float innerTop = top + BORDER_PX + 2f;
+        float innerBottom = bottom - BORDER_PX - 2f;
+        float divY = top + padV + headerH - 4f * dp;
 
-        // Outer white halo + white card fill + thick 4 px black border for maximum contrast.
-        paint.setPathEffect(null);
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(Color.WHITE);
-        canvas.drawRect(left - 3f, top - 3f, right + 3f, bottom + 3f, paint);
-
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setColor(Color.BLACK);
-        paint.setStrokeWidth(BORDER_PX);
-        canvas.drawRect(left + BORDER_PX * 0.5f, top + BORDER_PX * 0.5f,
-                right - BORDER_PX * 0.5f, bottom - BORDER_PX * 0.5f, paint);
-
-        // 1. Header: Mode label + bold live value readout (pixel size or nib angle)
         int pixelSize = (mode == BrushSizeGesture.Target.MINIMUM) ? settings.minimum : settings.maximum;
         String title = rotatingNib ? "NIB ANGLE" : modeLabel(mode);
         String valueText;
@@ -232,25 +255,57 @@ final class BrushSizeOverlay {
             valueText = pixelSize + " px";
         }
 
-        paint.setStyle(Paint.Style.FILL);
-        paint.setColor(Color.BLACK);
-        paint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-        paint.setTextAlign(Paint.Align.LEFT);
-        paint.setTextSize(15f * dp);
         float headerBaseline = top + padV + 26f * dp;
-        canvas.drawText(title, left + 16f * dp, headerBaseline, paint);
+        float headerBottom = divY - MIN_STROKE_PX * 0.5f - 1f;
 
-        paint.setTextAlign(Paint.Align.RIGHT);
-        paint.setTextSize(22f * dp);
-        canvas.drawText(valueText, right - 16f * dp, headerBaseline + 2f * dp, paint);
+        if (!incremental) {
+            // Outer white halo + white card fill + thick 4 px black border for maximum contrast.
+            paint.setPathEffect(null);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.WHITE);
+            canvas.drawRect(left - 3f, top - 3f, right + 3f, bottom + 3f, paint);
 
-        // High-contrast divider under header (3 px)
-        float divY = top + padV + headerH - 4f * dp;
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(MIN_STROKE_PX);
-        canvas.drawLine(left + 12f * dp, divY, right - 12f * dp, divY, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(Color.BLACK);
+            paint.setStrokeWidth(BORDER_PX);
+            canvas.drawRect(left + BORDER_PX * 0.5f, top + BORDER_PX * 0.5f,
+                    right - BORDER_PX * 0.5f, bottom - BORDER_PX * 0.5f, paint);
+
+            drawHeaderText(canvas, left, right, headerBaseline, dp, title, valueText, true);
+
+            // High-contrast divider under header (3 px)
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(MIN_STROKE_PX);
+            canvas.drawLine(left + 12f * dp, divY, right - 12f * dp, divY, paint);
+        } else {
+            boolean titleChanged = rotatingNib != drawnRotatingNib || mode != drawnMode;
+            boolean valueChanged = !valueText.equals(drawnValueText);
+            if (titleChanged) {
+                tempCardRect.set(innerLeft, innerTop, innerRight, headerBottom);
+                paint.setPathEffect(null);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(Color.WHITE);
+                canvas.drawRect(tempCardRect, paint);
+                drawHeaderText(canvas, left, right, headerBaseline, dp, title, valueText, true);
+                emitCardRect(tempCardRect, clampedX, clampedY, uprightDeg, changed);
+            } else if (valueChanged) {
+                paint.setTypeface(BOLD_SANS);
+                paint.setTextSize(22f * dp);
+                float curValueLeft = right - 16f * dp - paint.measureText(valueText);
+                float clearLeft = Math.max(innerLeft, Math.min(prevValueLeft, curValueLeft) - 6f * dp);
+                tempCardRect.set(clearLeft, innerTop, innerRight, headerBottom);
+                paint.setPathEffect(null);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(Color.WHITE);
+                canvas.drawRect(tempCardRect, paint);
+                drawHeaderText(canvas, left, right, headerBaseline, dp, title, valueText, false);
+                emitCardRect(tempCardRect, clampedX, clampedY, uprightDeg, changed);
+            }
+        }
 
         // 2. Live brush footprint preview inside fixed preview area (rotated at settings.angle)
+        float previewTop = divY + MIN_STROKE_PX * 0.5f + 1f;
+        float previewBottom = top + padV + headerH + previewAreaH;
         float previewCy = top + padV + headerH + previewAreaH * 0.5f;
         float maxR = Math.max(2f, settings.maximum * 0.5f * scale);
         float minR = Math.max(1.5f, settings.minimum * 0.5f * scale);
@@ -264,6 +319,26 @@ final class BrushSizeOverlay {
         float dispMinR = Math.max(1.5f, minR * drawScale);
         float nibAngle = settings.head != ToolSettings.Head.ROUND ? settings.angle : 0f;
 
+        computePreviewDirty(curPreviewDirty, previewCy, dispMaxR, scale * drawScale, nibAngle,
+                settings, canRotateNib, previewAreaH, knobRadius, dp,
+                innerLeft, previewTop, innerRight, previewBottom);
+
+        if (incremental) {
+            if (prevPreviewDirty.isEmpty()) {
+                unionPreviewDirty.set(curPreviewDirty);
+            } else {
+                unionPreviewDirty.set(prevPreviewDirty);
+                unionPreviewDirty.union(curPreviewDirty);
+            }
+            unionPreviewDirty.intersect(innerLeft, previewTop, innerRight, previewBottom);
+            paint.setPathEffect(null);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.WHITE);
+            canvas.drawRect(unionPreviewDirty, paint);
+        }
+
+        int previewClip = canvas.save();
+        canvas.clipRect(innerLeft, previewTop, innerRight, previewBottom);
         if (mode == BrushSizeGesture.Target.SINGLE_WIDTH || rotatingNib) {
             drawProfile(canvas, 0f, previewCy, dispMaxR, scale * drawScale, nibAngle, settings, false, ACTIVE_STROKE_PX);
             if (rotatingNib && mode != BrushSizeGesture.Target.SINGLE_WIDTH && dispMaxR - dispMinR >= 4f) {
@@ -307,72 +382,178 @@ final class BrushSizeOverlay {
             rotateKnobHitRadius = Math.max(knobRadius + 10f * dp, 26f * dp);
             hasRotateKnob = true;
         }
+        canvas.restoreToCount(previewClip);
 
-        // 3. Left/Right arrow graphic with "Decrease" (left) and "Increase" (right)
-        float arrowCenterY = top + padV + headerH + previewAreaH + arrowH * 0.5f;
-        float marginX = 16f * dp;
-        float arrowLeft = left + marginX;
-        float arrowRight = right - marginX;
-        float headLen = 12f * dp;
-        float headHalfH = 8f * dp;
+        if (incremental) {
+            emitCardRect(unionPreviewDirty, clampedX, clampedY, uprightDeg, changed);
+        }
 
-        paint.setPathEffect(null);
-        paint.setColor(Color.BLACK);
-        paint.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-        paint.setTextSize(14f * dp);
+        // 3. Left/Right arrow graphic with "Decrease" (left) and "Increase" (right) — static after initial draw
+        if (!incremental) {
+            float arrowCenterY = top + padV + headerH + previewAreaH + arrowH * 0.5f;
+            float marginX = 16f * dp;
+            float arrowLeft = left + marginX;
+            float arrowRight = right - marginX;
+            float headLen = 12f * dp;
+            float headHalfH = 8f * dp;
 
-        float textY = arrowCenterY + 5f * dp;
-        String decLabel = "Decrease";
-        String incLabel = "Increase";
-        float decTextLeft = arrowLeft + headLen + 14f * dp;
-        float incTextRight = arrowRight - headLen - 14f * dp;
+            paint.setPathEffect(null);
+            paint.setColor(Color.BLACK);
+            paint.setTypeface(BOLD_SANS);
+            paint.setTextSize(14f * dp);
 
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(ARROW_STROKE_PX);
-        float leftShaftEnd = decTextLeft - 4f * dp;
-        canvas.drawLine(arrowLeft + headLen * 0.5f, arrowCenterY, leftShaftEnd, arrowCenterY, paint);
-        drawArrowHead(canvas, arrowLeft, arrowCenterY, headLen, headHalfH, true);
+            float textY = arrowCenterY + 5f * dp;
+            String decLabel = "Decrease";
+            String incLabel = "Increase";
+            float decTextLeft = arrowLeft + headLen + 14f * dp;
+            float incTextRight = arrowRight - headLen - 14f * dp;
 
-        float rightShaftStart = incTextRight + 4f * dp;
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(ARROW_STROKE_PX);
-        canvas.drawLine(rightShaftStart, arrowCenterY, arrowRight - headLen * 0.5f, arrowCenterY, paint);
-        drawArrowHead(canvas, arrowRight, arrowCenterY, headLen, headHalfH, false);
-
-        float decWidth = paint.measureText(decLabel);
-        float incWidth = paint.measureText(incLabel);
-        float midLeft = decTextLeft + decWidth + 10f * dp;
-        float midRight = incTextRight - incWidth - 10f * dp;
-        if (midRight - midLeft > 12f * dp) {
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(MIN_STROKE_PX);
-            canvas.drawLine(midLeft, arrowCenterY, midRight, arrowCenterY, paint);
+            paint.setStrokeWidth(ARROW_STROKE_PX);
+            float leftShaftEnd = decTextLeft - 4f * dp;
+            canvas.drawLine(arrowLeft + headLen * 0.5f, arrowCenterY, leftShaftEnd, arrowCenterY, paint);
+            drawArrowHead(canvas, arrowLeft, arrowCenterY, headLen, headHalfH, true);
+
+            float rightShaftStart = incTextRight + 4f * dp;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(ARROW_STROKE_PX);
+            canvas.drawLine(rightShaftStart, arrowCenterY, arrowRight - headLen * 0.5f, arrowCenterY, paint);
+            drawArrowHead(canvas, arrowRight, arrowCenterY, headLen, headHalfH, false);
+
+            float decWidth = paint.measureText(decLabel);
+            float incWidth = paint.measureText(incLabel);
+            float midLeft = decTextLeft + decWidth + 10f * dp;
+            float midRight = incTextRight - incWidth - 10f * dp;
+            if (midRight - midLeft > 12f * dp) {
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(MIN_STROKE_PX);
+                canvas.drawLine(midLeft, arrowCenterY, midRight, arrowCenterY, paint);
+            }
+
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextAlign(Paint.Align.LEFT);
+            canvas.drawText(decLabel, decTextLeft, textY, paint);
+            paint.setTextAlign(Paint.Align.RIGHT);
+            canvas.drawText(incLabel, incTextRight, textY, paint);
         }
 
-        paint.setStyle(Paint.Style.FILL);
-        paint.setTextAlign(Paint.Align.LEFT);
-        canvas.drawText(decLabel, decTextLeft, textY, paint);
-        paint.setTextAlign(Paint.Align.RIGHT);
-        canvas.drawText(incLabel, incTextRight, textY, paint);
-
-        // 4. Status hint line at bottom
-        paint.setColor(Color.BLACK);
-        paint.setStyle(Paint.Style.FILL);
-        paint.setTypeface(Typeface.SANS_SERIF);
-        paint.setTextAlign(Paint.Align.CENTER);
-        paint.setTextSize(12f * dp);
-        String hint;
-        if (dragging) {
-            hint = rotatingNib ? "Drag around nib to rotate \u00B7 lift pen to apply"
-                    : "Drag left/right \u00B7 lift pen to apply";
-        } else {
-            hint = canRotateNib ? "Drag left/right for size \u00B7 drag circle to rotate"
-                    : "Touch pen & drag left/right";
+        // 4. Status hint line at bottom — only redrawn when state changes
+        boolean hintChanged = !incremental || dragging != drawnDragging
+                || rotatingNib != drawnRotatingNib || canRotateNib != drawnCanRotateNib;
+        if (hintChanged) {
+            float hintTop = bottom - padV - 18f * dp;
+            if (incremental) {
+                tempCardRect.set(innerLeft, hintTop, innerRight, innerBottom);
+                paint.setPathEffect(null);
+                paint.setStyle(Paint.Style.FILL);
+                paint.setColor(Color.WHITE);
+                canvas.drawRect(tempCardRect, paint);
+            }
+            paint.setColor(Color.BLACK);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTypeface(Typeface.SANS_SERIF);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(12f * dp);
+            String hint;
+            if (dragging) {
+                hint = rotatingNib ? "Drag around nib to rotate \u00B7 lift pen to apply"
+                        : "Drag left/right \u00B7 lift pen to apply";
+            } else {
+                hint = canRotateNib ? "Drag left/right for size \u00B7 drag circle to rotate"
+                        : "Touch pen & drag left/right";
+            }
+            canvas.drawText(hint, 0f, bottom - padV - 2f * dp, paint);
+            if (incremental) {
+                emitCardRect(tempCardRect, clampedX, clampedY, uprightDeg, changed);
+            }
         }
-        canvas.drawText(hint, 0f, bottom - padV - 2f * dp, paint);
 
         canvas.restoreToCount(saved);
-        if (changed != null) changed.accept(new Rect(savedRect));
+
+        cardDrawn = true;
+        drawnTarget = target;
+        drawnCx = clampedX;
+        drawnCy = clampedY;
+        drawnCardW = cardW;
+        drawnCardH = cardH;
+        drawnUprightDeg = uprightDeg;
+        drawnMode = mode;
+        drawnCanRotateNib = canRotateNib;
+        drawnRotatingNib = rotatingNib;
+        drawnDragging = dragging;
+        drawnValueText = valueText;
+        prevPreviewDirty.set(curPreviewDirty);
+
+        if (!incremental && changed != null) changed.accept(new Rect(savedRect));
+    }
+
+    private void drawHeaderText(Canvas canvas, float left, float right, float baseline, float dp,
+                                String title, String valueText, boolean drawTitle) {
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(Color.BLACK);
+        paint.setTypeface(BOLD_SANS);
+        if (drawTitle) {
+            paint.setTextAlign(Paint.Align.LEFT);
+            paint.setTextSize(15f * dp);
+            canvas.drawText(title, left + 16f * dp, baseline, paint);
+        }
+        paint.setTextAlign(Paint.Align.RIGHT);
+        paint.setTextSize(22f * dp);
+        canvas.drawText(valueText, right - 16f * dp, baseline + 2f * dp, paint);
+        prevValueLeft = right - 16f * dp - paint.measureText(valueText);
+    }
+
+    private void computePreviewDirty(RectF out, float previewCy, float dispMaxR, float effectiveScale,
+                                     float nibAngle, ToolSettings settings, boolean canRotateNib,
+                                     float previewAreaH, float knobRadius, float dp,
+                                     float clipL, float clipT, float clipR, float clipB) {
+        float pad = ACTIVE_STROKE_PX * 1.5f + 3f;
+        float hx, hy;
+        if (settings.head == ToolSettings.Head.ROUND && !settings.tool.water) {
+            hx = dispMaxR + pad;
+            hy = dispMaxR + pad;
+        } else {
+            float minorPx = Math.max(1.5f, BrushStamp.minor(settings, dispMaxR / effectiveScale) * effectiveScale);
+            double rad = Math.toRadians(nibAngle);
+            float c = (float) Math.abs(Math.cos(rad));
+            float s = (float) Math.abs(Math.sin(rad));
+            hx = dispMaxR * c + minorPx * s + pad;
+            hy = dispMaxR * s + minorPx * c + pad;
+        }
+        out.set(-hx, previewCy - hy, hx, previewCy + hy);
+        if (canRotateNib) {
+            float orbitR = previewAreaH * 0.5f - knobRadius - 6f * dp;
+            double rad = Math.toRadians(nibAngle - 90.0);
+            float knobX = (float) (Math.cos(rad) * orbitR);
+            float knobY = previewCy + (float) (Math.sin(rad) * orbitR);
+            float kr = knobRadius + MIN_STROKE_PX + 3f;
+            out.union(knobX - kr, knobY - kr, knobX + kr, knobY + kr);
+        }
+        out.intersect(clipL, clipT, clipR, clipB);
+    }
+
+    private void emitCardRect(RectF cardRect, float cx, float cy, int uprightDeg, Consumer<Rect> changed) {
+        if (changed == null || cardRect.isEmpty()) return;
+        float l = cardRect.left, t = cardRect.top, r = cardRect.right, b = cardRect.bottom;
+        float tl, tt, tr, tb;
+        int norm = ((uprightDeg % 360) + 360) % 360;
+        if (norm == 90) {
+            tl = cx - b; tt = cy + l; tr = cx - t; tb = cy + r;
+        } else if (norm == 180) {
+            tl = cx - r; tt = cy - b; tr = cx - l; tb = cy - t;
+        } else if (norm == 270) {
+            tl = cx + t; tt = cy - r; tr = cx + b; tb = cy - l;
+        } else {
+            tl = cx + l; tt = cy + t; tr = cx + r; tb = cy + b;
+        }
+        int il = Math.max(savedRect.left, (int) Math.floor(tl) - 2);
+        int it = Math.max(savedRect.top, (int) Math.floor(tt) - 2);
+        int ir = Math.min(savedRect.right, (int) Math.ceil(tr) + 2);
+        int ib = Math.min(savedRect.bottom, (int) Math.ceil(tb) + 2);
+        if (ir > il && ib > it) {
+            targetDirty.set(il, it, ir, ib);
+            changed.accept(new Rect(targetDirty));
+        }
     }
 
     private static String modeLabel(BrushSizeGesture.Target mode) {
@@ -447,7 +628,7 @@ final class BrushSizeOverlay {
         paint.setStyle(Paint.Style.STROKE);
         paint.setColor(Color.BLACK);
         paint.setStrokeWidth(Math.max(MIN_STROKE_PX, strokePx));
-        paint.setPathEffect(dashed ? new DashPathEffect(new float[]{10f, 7f}, 0f) : null);
+        paint.setPathEffect(dashed ? DASH : null);
 
         if (settings.head == ToolSettings.Head.ROUND && !settings.tool.water) {
             canvas.drawCircle(cx, cy, radiusPx, paint);
@@ -455,11 +636,11 @@ final class BrushSizeOverlay {
             float minorPx = Math.max(1.5f, BrushStamp.minor(settings, radiusPx / scale) * scale);
             int saved = canvas.save();
             if (angleDeg != 0f) canvas.rotate(angleDeg, cx, cy);
-            RectF box = new RectF(cx - radiusPx, cy - minorPx, cx + radiusPx, cy + minorPx);
+            profileBox.set(cx - radiusPx, cy - minorPx, cx + radiusPx, cy + minorPx);
             if (settings.head == ToolSettings.Head.FLAT) {
-                canvas.drawRect(box, paint);
+                canvas.drawRect(profileBox, paint);
             } else {
-                canvas.drawOval(box, paint);
+                canvas.drawOval(profileBox, paint);
             }
             canvas.restoreToCount(saved);
         }

@@ -6,6 +6,12 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Snappier on-canvas brush size & nib rotation**: Optimized the 2- and
+  3-finger hold brush size and nib-angle overlay so dragging only redraws and
+  refreshes the changing value readout and nib preview instead of erasing and
+  repainting the entire overlay card every frame, with smooth frame coalescing
+  for fast, responsive resizing and rotation on all brush shapes.
+
 - **Cleaner pen, marker, and watercolor settings & aligned Brush Cursor
   buttons**: Removed the **Oil paint mode when opaque** option from all
   **Inking & Pens** brushes (Technical Fineliner, Monoline Ink, Manga G-Pen,

@@ -153,7 +153,7 @@ final class ShadePicker extends View {
         if (action == MotionEvent.ACTION_DOWN) {
             activePointer = event.getPointerId(0);
             app.hideGradientHint();
-            if (!app.pad.hasGradient()) app.pad.finishStroke();
+            if (!app.pad.hasGradient() && !app.pad.hasSelection()) app.pad.finishStroke();
             getParent().requestDisallowInterceptTouchEvent(true);
         }
         int index = event.findPointerIndex(activePointer);

@@ -418,8 +418,10 @@ public final class PaintActivity extends Activity implements ControlHost {
         button.setOnClickListener(v -> {
             if (busy()) return;
             boolean colorControl = button == eyedropperButton || button == eraseButton;
+            boolean selectionAction = pad.hasSelection()
+                    && (button == eyedropperButton || (toolbar != null && button == toolbar.selectionButtons.get("tool:FILL")));
             if (button != eyedropperButton) setPickingShade(false);
-            if (!(colorControl && pad.hasGradient()) && !(button == eyedropperButton && pad.hasSelection())) pad.finishStroke();
+            if (!(colorControl && pad.hasGradient()) && !selectionAction) pad.finishStroke();
             action.run();
         });
         return button;

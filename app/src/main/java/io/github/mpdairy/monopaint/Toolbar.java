@@ -213,7 +213,8 @@ final class Toolbar {
     /** A selectable utility tool: tap selects, tapping again opens its settings if it has any. */
     private ToolButton selectable(String key, String name, int icon, boolean settings, Runnable select) {
         ToolButton control = railButton(name, icon, () -> {
-            if (key.equals("tool:SHAPES") && !shapeChosen()) { select.run(); app.showToolSettings(); }
+            if (key.equals("tool:FILL") && app.pad.hasSelection()) select.run();
+            else if (key.equals("tool:SHAPES") && !shapeChosen()) { select.run(); app.showToolSettings(); }
             else if (!selectedKey().equals(key)) select.run();
             else if (settings) app.showToolSettings();
             else if (key.equals("tool:LASSO") && app.pad.hasClipboard()) app.showLassoActions();

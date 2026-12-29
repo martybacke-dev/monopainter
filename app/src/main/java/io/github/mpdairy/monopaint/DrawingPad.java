@@ -54,8 +54,10 @@ final class DrawingPad extends View {
     private final DirtyRegions pending = new DirtyRegions(32);
     private final Rect presenting = new Rect();
     private Session direct;
-    /** Nomad's fast black/white session for moving previews; see {@link #beginFastPreview}. */
+    /** Nomad's fast black/white session for moving previews, reused while {@link #direct} stays connected. */
     private Session previewDirect;
+    /** Whether {@link #flush} currently presents through {@link #previewDirect}; see {@link #beginFastPreview}. */
+    private boolean previewActive;
     /** Pixels {@link #previewDirect} showed, re-presented through {@link #direct} when the preview ends. */
     private final Rect previewArea = new Rect();
     /** Panel area of closed controls' fast ink, presented again through {@link #direct}; see {@link #eraseFastInk}. */
@@ -138,7 +140,8 @@ final class DrawingPad extends View {
     private ToolSettings cursorStrokeSettings;
     private float lastCursorAngle, lastCursorX = Float.NaN, lastCursorY = Float.NaN;
     private float cursorPageX, cursorPageY, cursorPressure, cursorTiltX, cursorTiltY;
-    private long lastCursorDrawMs;
+    private static final long HOVER_AFTER_STROKE_MS = 160;
+    private long lastCursorDrawMs, lastStrokeEndedMs;
     private float hoverPendingX, hoverPendingY, hoverPendingAngle;
     private ToolSettings hoverPendingSettings;
     private boolean hoverScheduled;
@@ -501,6 +504,7 @@ final class DrawingPad extends View {
         removeCallbacks(marchTick); marching = false;
         removeCallbacks(retry);
         removeCallbacks(reconnect);
+        previewActive = false;
         if (previewDirect != null) { previewDirect.close(); previewDirect = null; previewArea.setEmpty(); }
         if (direct != null) { direct.close(); direct = null; }
         input.disable();
@@ -553,19 +557,26 @@ final class DrawingPad extends View {
      * {@link #endFastPreview} presents the final pixels through {@link #direct}.
      */
     private void beginFastPreview() {
-        if (direct == null || previewDirect != null || !FastEink.supportsFastBinary()) return;
+        if (direct == null || previewActive || !FastEink.supportsFastBinary()) return;
         flush(true);
-        try { previewDirect = Session.forView(this, presented(), viewportBitmap == null ? pageToView : new Matrix(), Mode.FAST_BINARY); }
-        catch (RuntimeException | LinkageError error) { Log.w(ProbeActivity.TAG, "Previews use gray display", error); }
+        if (previewDirect == null) {
+            try { previewDirect = Session.forView(this, presented(), viewportBitmap == null ? pageToView : new Matrix(), Mode.FAST_BINARY); }
+            catch (RuntimeException | LinkageError error) { Log.w(ProbeActivity.TAG, "Previews use gray display", error); return; }
+        }
+        previewActive = true;
     }
     private void endFastPreview() {
-        if (previewDirect == null) return;
-        flush(true); closeFastPreview(); flush(true);
+        if (!previewActive) return;
+        flush(true);
+        previewActive = false;
+        queueView(previewArea); previewArea.setEmpty();
+        flush(true);
     }
     private void queueView(Rect r) { pending.add(r.left, r.top, r.right, r.bottom); }
-    /** Returns to the gray session, queueing everything the fast one showed. */
+    /** Drops the cached fast session after an error, returning any shown area to {@link #direct}. */
     private void closeFastPreview() {
-        previewDirect.close(); previewDirect = null;
+        previewActive = false;
+        if (previewDirect != null) { previewDirect.close(); previewDirect = null; }
         queueView(previewArea); previewArea.setEmpty();
     }
     /** Finishes the gesture, sets wet paint and releases the panel, e.g. before a panel covers the canvas. */
@@ -582,14 +593,16 @@ final class DrawingPad extends View {
         }
         removeCallbacks(retry);
         if (direct == null) { invalidate(); pending.clear(); return; }
-        Session target = previewDirect != null ? previewDirect : direct;
+        Session target = previewActive && previewDirect != null ? previewDirect : direct;
         Rect clip = presentedVisibleBounds();
         try {
             while (!pending.isEmpty()) {
                 int[] patch = pending.first();
                 presenting.set(patch[0], patch[1], patch[2], patch[3]);
                 if (!presenting.intersect(clip)) { pending.removeFirst(); continue; }
-                int result = target.present(presented(), presenting);
+                int result = target == previewDirect
+                        ? target.refresh(presented(), presenting)
+                        : target.present(presented(), presenting);
                 lastPresent = SystemClock.uptimeMillis();
                 if (result == Session.BUSY) {
                     if (++retries < 120) { postDelayed(retry, 8); return; }
@@ -804,11 +817,16 @@ final class DrawingPad extends View {
         hoverPendingY = samplePoint[1];
         hoverPendingAngle = angle;
         hoverPendingSettings = settings;
-        long elapsed = SystemClock.uptimeMillis() - lastCursorDrawMs;
-        if (elapsed < 16) {
+        long now = SystemClock.uptimeMillis();
+        long wait = 0;
+        long sinceStroke = now - lastStrokeEndedMs;
+        if (sinceStroke < HOVER_AFTER_STROKE_MS) wait = HOVER_AFTER_STROKE_MS - sinceStroke;
+        long sinceDraw = now - lastCursorDrawMs;
+        if (sinceDraw < 16) wait = Math.max(wait, 16 - sinceDraw);
+        if (wait > 0) {
             if (!hoverScheduled) {
                 hoverScheduled = true;
-                postDelayed(hoverFlush, 16 - elapsed);
+                postDelayed(hoverFlush, wait);
             }
             return true;
         }
@@ -835,9 +853,9 @@ final class DrawingPad extends View {
         hoverScheduled = false;
         removeCallbacks(hoverFlush);
         if (hoverPendingSettings == null || presented() == null || pointer != -1 || !app.resumed || !hasWindowFocus()) return;
-        if (!hoverPreviewActive && previewDirect == null) {
+        if (!hoverPreviewActive && !previewActive) {
             beginFastPreview();
-            hoverPreviewActive = (previewDirect != null);
+            hoverPreviewActive = previewActive;
         }
         float[] pt = presentedPoints(new float[]{hoverPendingX, hoverPendingY}, 1);
         float scale = viewportBitmap == null ? 1f : pageScale();
@@ -1060,7 +1078,7 @@ final class DrawingPad extends View {
         if (!sizeGesture.isOverlayVisible() || presented() == null) return;
         long now = SystemClock.uptimeMillis();
         if (!immediate && sizeOverlay.isVisible()) {
-            long interval = previewDirect != null ? 24L : 40L;
+            long interval = previewActive ? 24L : 40L;
             long elapsed = now - lastSizeOverlayDrawMs;
             if (!pending.isEmpty() || elapsed < interval) {
                 if (!sizeOverlayFrameScheduled) {
@@ -1073,9 +1091,9 @@ final class DrawingPad extends View {
         }
         removeCallbacks(sizeOverlayFrame);
         sizeOverlayFrameScheduled = false;
-        if (!sizePreviewActive && previewDirect == null) {
+        if (!sizePreviewActive && !previewActive) {
             beginFastPreview();
-            sizePreviewActive = (previewDirect != null);
+            sizePreviewActive = previewActive;
         }
         ToolSettings base = app.library.current();
         NotePenProfile activeNote = app.activeNoteProfile();
@@ -1253,6 +1271,7 @@ final class DrawingPad extends View {
         }
         if (stroke == null) return;
         boolean changed = stroke.finish(); stroke = null; pointer = -1;
+        lastStrokeEndedMs = SystemClock.uptimeMillis();
         if (cursorStrokeActive) {
             brushCursor.erase(presented(), this::queueView);
             cursorStrokeActive = false;
@@ -1585,9 +1604,9 @@ final class DrawingPad extends View {
             stopSelectionMarch(true);
             return;
         }
-        if (previewDirect == null) {
+        if (!previewActive) {
             beginFastPreview();
-            if (previewDirect == null) return;
+            if (!previewActive) return;
             marching = true;
         }
         marchStep = (marchStep + 1) & 3;

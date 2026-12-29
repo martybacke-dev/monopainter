@@ -28,6 +28,21 @@ Neither place trusts Android's model property. The Manta reports itself as
 | fasteink: fast binary controls (`Mode.FAST_BINARY`, mode 9), before build 2610091001 | none (gray mode 7) | plane 1 | none |
 | fasteink: fast binary controls, from build 2610091001 (3.30.45) on | plane 0 (confirmed by hand 2026-10-12) | plane 0 (plane 1 leaves black boxes; see DIRECT_GRAY.md) | none |
 
+## Driver buffer orientation and `Session` cost
+
+In portrait orientation, the Manta's `/dev/ebc` buffer (`1920×2560`) matches the
+canvas, so `fasteink`'s `Session` takes its zero-copy path. On the Nomad, the
+buffer is landscape (`1872×1404`, `hwrota=270`), so every portrait `Session`
+allocates a full-screen staging `Bitmap` (~10.5 MB), rotates all 2.6M pixels
+into it, `mmap`s `/dev/ebc`, and copies the pixels into `previous`.
+
+Because of this asymmetry, code that opens and closes a full-screen `Session` on
+every stroke or hover event can feel fine on a Manta while causing severe lag
+during rapid strokes (such as cross-hatching) on a Nomad. Always reuse
+canvas-sized `Session` instances (like `DrawingPad.direct` and
+`DrawingPad.previewDirect`) for the lifetime of the canvas connection rather
+than recreating them per gesture.
+
 ## Firmware
 
 The firmware drives each model's panel through its own kernel driver, so the same

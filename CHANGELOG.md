@@ -6,6 +6,12 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Smooth rapid sketching with Brush Cursor on Nomad**: Fixed lag during
+  rapid strokes (such as cross-hatching) when the **Brush cursor** is enabled
+  on the Nomad. The hover cursor now waits briefly after a stroke before
+  reappearing, and the fast preview display session is reused instead of being
+  rebuilt between strokes.
+
 - **Micron nib-size presets for Technical Fineliner**: Replaced the width
   slider on **Technical Fineliner** with a fixed-width radio-button grid of 10
   Micron nib sizes (**003 · 0.15 mm** through **12 · 0.70 mm**), a toolbar nib

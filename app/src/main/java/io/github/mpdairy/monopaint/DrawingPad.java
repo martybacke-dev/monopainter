@@ -1346,9 +1346,10 @@ final class DrawingPad extends View {
         eraseGuide();
         floatingShape = null; shapeHandle = FloatingShape.NONE;
         if (washing) {
-            int[] spans = shapeStroke.spans();
+            int[] mask = shapeStroke.maskPixels();
+            int[] bounds = shapeStroke.maskBounds();
             renderShape(shapeStroke.cancel(display, viewportBitmap != null)); shapeStroke = null; washing = false;
-            wash(() -> WatercolorWash.spans(wet, spans, document.width, document.height, app.paint.gray));
+            wash(() -> WatercolorWash.mask(wet, mask, bounds, document.width, document.height, app.paint.gray));
             return;
         }
         boolean changed = shapeStroke.finish(); shapeStroke = null;

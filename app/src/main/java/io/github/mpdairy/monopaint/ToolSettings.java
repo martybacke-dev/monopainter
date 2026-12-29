@@ -71,9 +71,92 @@ final class ToolSettings {
         Gradient(String label) { this.label=label; }
     }
     enum Shape {
-        LINE("Line"), RECTANGLE("Rectangle"), SQUARE("Square"), OVAL("Oval"), CIRCLE("Circle");
+        // Ordinals 0..4 are fixed for saved ToolLibrary preset compatibility.
+        LINE("Line", true, false, false),
+        RECTANGLE("Rectangle", false, false, true),
+        SQUARE("Square", false, true, true),
+        OVAL("Oval", false, false, true),
+        CIRCLE("Circle", false, true, true),
+        WAVE_LINE("Wavy Line", true, false, false),
+        CURVE("Curve", false, false, false),
+        DIRECTION_LINE("Arrow", true, false, false),
+        BIDIRECTIONAL_LINE("Double Arrow", true, false, false),
+        CURVY_ARROW("Curved Arrow", false, false, false),
+        BIDIRECTIONAL_CURVY_ARROW("Double Curved Arrow", false, false, false),
+        AXIS("2D Axis", false, false, false),
+        THREE_DIMENSIONAL_COORDINATE("3D Axis", false, false, false),
+        BRACKET("Bracket", false, false, false),
+        IRREGULAR_TRIANGLE("Scalene Triangle", false, false, true),
+        ISOSCELES_TRIANGLE("Isosceles Triangle", false, false, true),
+        REGULAR_TRIANGLE("Equilateral Triangle", false, true, true),
+        RIGHT_TRIANGLE("Right Triangle", false, false, true),
+        IRREGULAR_TRAPEZOID("Irregular Trapezoid", false, false, true),
+        ISOSCELES_TRAPEZOID("Isosceles Trapezoid", false, false, true),
+        RIGHT_TRAPEZOID("Right Trapezoid", false, false, true),
+        PARALLELOGRAM("Parallelogram", false, false, true),
+        RHOMBUS("Rhombus", false, false, true),
+        PENTAGON("Pentagon", false, false, true),
+        HEXAGON("Hexagon", false, false, true),
+        OCTAGON("Octagon", false, false, true),
+        STAR("Star", false, false, true),
+        CONE("Cone", false, false, true),
+        TRIANGULAR_PYRAMID("Triangular Pyramid", false, false, true),
+        TRIANGULAR_PRISM("Triangular Prism", false, false, true),
+        CUBE("Cube", false, true, true),
+        SQUARE_PYRAMID("Square Pyramid", false, false, true),
+        CYLINDER("Cylinder", false, false, true),
+        SPHERE("Ellipsoid", false, false, true),
+        REGULAR_SPHERE("Sphere", false, true, true),
+        HEMISPHEROID("Hemisphere", false, false, true);
+
+        /** All 36 shapes in the 6x6 Boox Notes grid display order. */
+        static final Shape[] DISPLAY_ORDER = {
+            LINE, WAVE_LINE, CURVE, DIRECTION_LINE, BIDIRECTIONAL_LINE, CURVY_ARROW,
+            BIDIRECTIONAL_CURVY_ARROW, AXIS, THREE_DIMENSIONAL_COORDINATE, BRACKET, IRREGULAR_TRIANGLE, ISOSCELES_TRIANGLE,
+            REGULAR_TRIANGLE, RIGHT_TRIANGLE, SQUARE, RECTANGLE, IRREGULAR_TRAPEZOID, ISOSCELES_TRAPEZOID,
+            RIGHT_TRAPEZOID, PARALLELOGRAM, RHOMBUS, PENTAGON, HEXAGON, OCTAGON,
+            CIRCLE, OVAL, STAR, CONE, TRIANGULAR_PYRAMID, TRIANGULAR_PRISM,
+            CUBE, SQUARE_PYRAMID, CYLINDER, SPHERE, REGULAR_SPHERE, HEMISPHEROID
+        };
+
         final String label;
-        Shape(String label) { this.label=label; }
+        final boolean endpointLine;
+        final boolean uniformAspect;
+        final boolean fillable;
+        Shape(String label, boolean endpointLine, boolean uniformAspect, boolean fillable) {
+            this.label = label;
+            this.endpointLine = endpointLine;
+            this.uniformAspect = uniformAspect;
+            this.fillable = fillable;
+        }
+    }
+    enum LineStyle {
+        SOLID("Solid", null),
+        DASH_SHORT("Short Dash", new float[]{8f, 5f}),
+        DASH_MEDIUM("Medium Dash", new float[]{20f, 5f}),
+        DASH_LONG("Long Dash", new float[]{40f, 15f}),
+        DASH_DOT("Dash Dot", new float[]{20f, 10f, 5f, 10f}),
+        DASH_DOT_DOT("Dash Dot Dot", new float[]{20f, 10f, 5f, 10f, 5f, 10f}),
+        DASH_LONG_SHORT("Long Short Dash", new float[]{40f, 10f, 10f, 10f});
+
+        final String label;
+        private final float[] intervals;
+
+        LineStyle(String label, float[] intervals) {
+            this.label = label;
+            this.intervals = intervals;
+        }
+
+        boolean isDashed() { return intervals != null; }
+
+        float[] scaledIntervals(float strokeWidth, float scale) {
+            if (intervals == null) return null;
+            float[] out = new float[intervals.length];
+            for (int i = 0; i < intervals.length; i++) {
+                out[i] = Math.max(1f, (intervals[i] + strokeWidth) * scale);
+            }
+            return out;
+        }
     }
     enum Pattern {
         NONE("None"), CROSS_HATCH_1("Cross hatch 1"), CROSS_HATCH_2("Cross hatch 2");
@@ -86,6 +169,7 @@ final class ToolSettings {
         CursorMode(String label) { this.label = label; }
     }
     final Shape shape;
+    final LineStyle lineStyle;
     final Pattern pattern;
     final CursorMode cursorMode;
     final boolean ignoreSystemCursor;
@@ -128,11 +212,11 @@ final class ToolSettings {
                 DEFAULT_PRESSURE_RESPONSE, Head.ROUND, 0, 0, DEFAULT_HEAD_THICKNESS, Gradient.LINEAR, Shape.LINE, false, 3, 0, UNLIMITED_PAINT, DEFAULT_LOADING_SPEED, DEFAULT_MINIMUM_LOAD);
     }
     ToolSettings(Tool tool, int minimum, int maximum, int tip, int softness, boolean tilt, int hardness, int tolerance, int strength, int pressureResponse, Head head, int angle, int bristles, int headThickness, Gradient gradient, Shape shape, boolean filled, int outlineWidth, int carry, int paintLoad, int loadingSpeed, int minimumLoad) {
-        this(tool, minimum, maximum, tip, softness, tilt, hardness, tolerance, strength, pressureResponse, head, angle, bristles, headThickness, gradient, shape, filled, outlineWidth, carry, paintLoad, loadingSpeed, minimumLoad, false, DEFAULT_COVERAGE, 0, 0, 0, Pattern.NONE, CursorMode.OFF, false);
+        this(tool, minimum, maximum, tip, softness, tilt, hardness, tolerance, strength, pressureResponse, head, angle, bristles, headThickness, gradient, shape, LineStyle.SOLID, filled, outlineWidth, carry, paintLoad, loadingSpeed, minimumLoad, false, DEFAULT_COVERAGE, 0, 0, 0, Pattern.NONE, CursorMode.OFF, false);
     }
-    private ToolSettings(Tool tool, int minimum, int maximum, int tip, int softness, boolean tilt, int hardness, int tolerance, int strength, int pressureResponse, Head head, int angle, int bristles, int headThickness, Gradient gradient, Shape shape, boolean filled, int outlineWidth, int carry, int paintLoad, int loadingSpeed, int minimumLoad, boolean clearWater, int coverage, int grain, int scatter, int spacing, Pattern pattern, CursorMode cursorMode, boolean ignoreSystemCursor) {
-        if(shape==null || pattern==null || cursorMode==null || outlineWidth<1 || outlineWidth>128) throw new IllegalArgumentException("Invalid shape settings");
-        this.shape=shape; this.pattern=pattern; this.cursorMode=cursorMode; this.ignoreSystemCursor=ignoreSystemCursor; this.filled=filled; this.outlineWidth=outlineWidth; this.carry=carry; this.paintLoad=paintLoad; this.loadingSpeed=loadingSpeed; this.minimumLoad=minimumLoad;
+    private ToolSettings(Tool tool, int minimum, int maximum, int tip, int softness, boolean tilt, int hardness, int tolerance, int strength, int pressureResponse, Head head, int angle, int bristles, int headThickness, Gradient gradient, Shape shape, LineStyle lineStyle, boolean filled, int outlineWidth, int carry, int paintLoad, int loadingSpeed, int minimumLoad, boolean clearWater, int coverage, int grain, int scatter, int spacing, Pattern pattern, CursorMode cursorMode, boolean ignoreSystemCursor) {
+        if(shape==null || lineStyle==null || pattern==null || cursorMode==null || outlineWidth<1 || outlineWidth>128) throw new IllegalArgumentException("Invalid shape settings");
+        this.shape=shape; this.lineStyle=lineStyle; this.pattern=pattern; this.cursorMode=cursorMode; this.ignoreSystemCursor=ignoreSystemCursor; this.filled=filled; this.outlineWidth=outlineWidth; this.carry=carry; this.paintLoad=paintLoad; this.loadingSpeed=loadingSpeed; this.minimumLoad=minimumLoad;
         this.clearWater = clearWater && tool.flowing; this.coverage = coverage;
         this.grain = grain; this.scatter = scatter; this.spacing = spacing;
         if (coverage < 0 || coverage > 100 || grain < 0 || grain > 100 || scatter < 0 || scatter > 100 || spacing < 0 || spacing > 100)
@@ -150,7 +234,7 @@ final class ToolSettings {
     }
     private ToolSettings(Values v) {
         this(v.tool, v.minimum, v.maximum, v.tip, v.softness, v.tilt, v.hardness, v.tolerance, v.strength, v.pressureResponse,
-                v.head, v.angle, v.bristles, v.headThickness, v.gradient, v.shape, v.filled, v.outlineWidth, v.carry, v.paintLoad, v.loadingSpeed, v.minimumLoad, v.clearWater, v.coverage, v.grain, v.scatter, v.spacing, v.pattern, v.cursorMode, v.ignoreSystemCursor);
+                v.head, v.angle, v.bristles, v.headThickness, v.gradient, v.shape, v.lineStyle, v.filled, v.outlineWidth, v.carry, v.paintLoad, v.loadingSpeed, v.minimumLoad, v.clearWater, v.coverage, v.grain, v.scatter, v.spacing, v.pattern, v.cursorMode, v.ignoreSystemCursor);
     }
     /** First-install settings; the toolbar's tools were tuned by hand on a Manta. */
     static ToolSettings defaults(Tool tool) {
@@ -180,14 +264,14 @@ final class ToolSettings {
 
     /** Mutable copy used to derive a changed, validated settings object. */
     private static final class Values {
-        Tool tool; Head head; Gradient gradient; Shape shape; Pattern pattern; CursorMode cursorMode;
+        Tool tool; Head head; Gradient gradient; Shape shape; LineStyle lineStyle; Pattern pattern; CursorMode cursorMode;
         int minimum, maximum, tip, softness, hardness, tolerance, strength, pressureResponse, angle, bristles, headThickness, outlineWidth, carry, paintLoad, loadingSpeed, minimumLoad, coverage, grain, scatter, spacing;
         boolean tilt, filled, clearWater, ignoreSystemCursor;
     }
     private interface Change { void apply(Values values); }
     private ToolSettings with(Change change) {
         Values v = new Values();
-        v.tool = tool; v.head = head; v.gradient = gradient; v.shape = shape; v.pattern = pattern; v.cursorMode = cursorMode; v.ignoreSystemCursor = ignoreSystemCursor;
+        v.tool = tool; v.head = head; v.gradient = gradient; v.shape = shape; v.lineStyle = lineStyle; v.pattern = pattern; v.cursorMode = cursorMode; v.ignoreSystemCursor = ignoreSystemCursor;
         v.minimum = minimum; v.maximum = maximum; v.tip = tip; v.softness = softness; v.hardness = hardness;
         v.tolerance = tolerance; v.strength = strength; v.pressureResponse = pressureResponse; v.angle = angle;
         v.bristles = bristles; v.headThickness = headThickness; v.outlineWidth = outlineWidth;
@@ -231,6 +315,7 @@ final class ToolSettings {
     }
     ToolSettings gradient(Gradient value) { return with(v -> v.gradient = value); }
     ToolSettings shape(Shape value) { return with(v -> v.shape = value); }
+    ToolSettings lineStyle(LineStyle value) { return with(v -> v.lineStyle = value); }
     ToolSettings filled(boolean value) { return with(v -> v.filled = value); }
     ToolSettings outlineWidth(int value) { return with(v -> v.outlineWidth = value); }
     ToolSettings carry(int value) { return with(v -> v.carry = value); }
@@ -282,7 +367,7 @@ final class ToolSettings {
     float headAspectRatio() { return head == Head.ROUND ? 1f : headThickness / 100f; }
     float flatHeight(float width) { return Math.max(1, width*Math.min(MAX_FLAT_HEIGHT,headThickness)/100f); }
     String description() {
-        if (tool == Tool.SHAPES) return shape.label + (shape == Shape.LINE ? "" : filled ? " filled" : " outline");
+        if (tool == Tool.SHAPES) return shape.label + (!shape.fillable ? "" : filled ? " filled" : " outline");
         if (isBrush()) return head.label + " " + label();
         if (tool == Tool.FILL) return gradient == Gradient.FLAT ? "Flat fill" : gradient.label + " gradient";
         return label();
@@ -331,7 +416,7 @@ final class ToolSettings {
     @Override public boolean equals(Object other) {
         if (!(other instanceof ToolSettings)) return false;
         ToolSettings s = (ToolSettings)other;
-        return tool == s.tool && minimum == s.minimum && maximum == s.maximum && tip == s.tip && softness == s.softness && tilt == s.tilt && hardness == s.hardness && tolerance == s.tolerance && strength == s.strength && pressureResponse == s.pressureResponse && head == s.head && angle == s.angle && bristles == s.bristles && headThickness == s.headThickness && gradient == s.gradient && shape == s.shape && pattern == s.pattern && cursorMode == s.cursorMode && ignoreSystemCursor == s.ignoreSystemCursor && filled == s.filled && outlineWidth == s.outlineWidth && carry == s.carry && paintLoad == s.paintLoad && loadingSpeed == s.loadingSpeed && minimumLoad == s.minimumLoad && clearWater == s.clearWater && coverage == s.coverage && grain == s.grain && scatter == s.scatter && spacing == s.spacing;
+        return tool == s.tool && minimum == s.minimum && maximum == s.maximum && tip == s.tip && softness == s.softness && tilt == s.tilt && hardness == s.hardness && tolerance == s.tolerance && strength == s.strength && pressureResponse == s.pressureResponse && head == s.head && angle == s.angle && bristles == s.bristles && headThickness == s.headThickness && gradient == s.gradient && shape == s.shape && lineStyle == s.lineStyle && pattern == s.pattern && cursorMode == s.cursorMode && ignoreSystemCursor == s.ignoreSystemCursor && filled == s.filled && outlineWidth == s.outlineWidth && carry == s.carry && paintLoad == s.paintLoad && loadingSpeed == s.loadingSpeed && minimumLoad == s.minimumLoad && clearWater == s.clearWater && coverage == s.coverage && grain == s.grain && scatter == s.scatter && spacing == s.spacing;
     }
-    @Override public int hashCode() { return java.util.Objects.hash(tool, minimum, maximum, tip, softness, tilt, hardness, tolerance, strength, pressureResponse, head, angle, bristles, headThickness, gradient, shape, pattern, cursorMode, ignoreSystemCursor, filled, outlineWidth, carry, paintLoad, loadingSpeed, minimumLoad, clearWater, coverage, grain, scatter, spacing); }
+    @Override public int hashCode() { return java.util.Objects.hash(tool, minimum, maximum, tip, softness, tilt, hardness, tolerance, strength, pressureResponse, head, angle, bristles, headThickness, gradient, shape, lineStyle, pattern, cursorMode, ignoreSystemCursor, filled, outlineWidth, carry, paintLoad, loadingSpeed, minimumLoad, clearWater, coverage, grain, scatter, spacing); }
 }

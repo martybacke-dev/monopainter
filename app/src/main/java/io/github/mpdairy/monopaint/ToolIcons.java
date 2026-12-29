@@ -55,7 +55,7 @@ final class ToolIcons {
             case SQUARE: return R.drawable.ic_shape_square;
             case OVAL: return R.drawable.ic_shape_oval;
             case CIRCLE: return R.drawable.ic_shape_circle;
-            default: throw new IllegalArgumentException("Unknown shape: " + shape);
+            default: return R.drawable.ic_shapes;
         }
     }
 

@@ -284,7 +284,11 @@ final class Toolbar {
 
     private void presentTool(ToolButton button, ToolSettings settings) {
         boolean unchosenShapes = settings.tool == ToolSettings.Tool.SHAPES && !shapeChosen();
-        button.iconOnly(unchosenShapes ? R.drawable.ic_shapes : ToolIcons.of(settings));
+        if (settings.tool == ToolSettings.Tool.SHAPES && !unchosenShapes) {
+            button.iconDrawable(ShapeRenderer.shapeIconDrawable(settings.shape, Color.BLACK), settings.shape);
+        } else {
+            button.iconOnly(unchosenShapes ? R.drawable.ic_shapes : ToolIcons.of(settings));
+        }
         button.setContentDescription(unchosenShapes ? "Shapes. Tap to choose a shape."
                 : settings.description() + ". Tap to select; tap again for settings.");
     }

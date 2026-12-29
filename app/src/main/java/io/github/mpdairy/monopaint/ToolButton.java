@@ -44,6 +44,7 @@ final class ToolButton extends Button {
     /** Drawn instead of the icon while unmarked, so the icon itself shows the selection, with no dot; or null. */
     private Drawable unmarkedIcon;
     private int iconResource;
+    private Object iconKey;
     private final Paint markerPaint = new Paint();
     private final ControlRaster controlRaster = new ControlRaster();
 
@@ -104,9 +105,14 @@ final class ToolButton extends Button {
         return selectionOutline || settingsArrow != null || alwaysDot ? marked : super.isSelected();
     }
     void iconOnly(int resource) {
-        if (iconResource == resource) return;
+        if (iconResource == resource && iconKey == null) return;
         iconOnly(getContext().getDrawable(resource), null);
         iconResource = resource;
+    }
+    void iconDrawable(Drawable drawable, Object key) {
+        if (key != null && key.equals(iconKey)) return;
+        iconOnly(drawable, null);
+        iconKey = key;
     }
     /**
      * An icon drawn as {@code marked} while selected and as {@code unmarked} otherwise, so it
@@ -119,7 +125,7 @@ final class ToolButton extends Button {
             setText(""); setCompoundDrawables(null, null, null, null); setMinWidth(0); setMinimumWidth(0);
             setTextColor(Color.BLACK); setHintTextColor(Color.BLACK); setLinkTextColor(Color.BLACK);
         }
-        iconResource = 0; centerIcon = marked; unmarkedIcon = unmarked; invalidate();
+        iconResource = 0; iconKey = null; centerIcon = marked; unmarkedIcon = unmarked; invalidate();
     }
     /** Selects or deselects the control through the fast display path. */
     void mark(boolean selected) {

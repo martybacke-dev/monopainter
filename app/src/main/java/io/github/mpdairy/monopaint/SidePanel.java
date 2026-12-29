@@ -34,8 +34,11 @@ class SidePanel {
         if (app.toolPicker != null) app.toolPicker.dismiss();
         app.closePaletteEditor();
         SettingsForm.style(panel, app.prefs.largeSettingsText());
+        onStyled();
         app.toolPicker = popup; position();
     }
+    /** Hook for subclasses that apply custom button highlights after {@link SettingsForm#style}. */
+    protected void onStyled() { }
     /** Re-fits the panel beside its anchor, for example after rows appear. */
     void position() { app.showBesideTool(popup, scroll, anchor, preferredWidth); }
 

@@ -35,14 +35,14 @@ final class FloatingShape {
     static FloatingShape fromDrag(ToolSettings settings, int pageWidth, int pageHeight,
                                   float startX, float startY, float endX, float endY) {
         FloatingShape shape = new FloatingShape(settings, pageWidth, pageHeight);
-        if (settings.shape == ToolSettings.Shape.LINE) {
+        if (settings.shape.endpointLine) {
             float sx = clamp(startX, 0, pageWidth), sy = clamp(startY, 0, pageHeight);
             float ex = clamp(endX, 0, pageWidth), ey = clamp(endY, 0, pageHeight);
             if (Math.hypot(ex - sx, ey - sy) < 2) return null;
             shape.x0 = sx; shape.y0 = sy; shape.x1 = ex; shape.y1 = ey;
             return shape;
         }
-        if (settings.shape == ToolSettings.Shape.CIRCLE) {
+        if (settings.shape == ToolSettings.Shape.CIRCLE || settings.shape == ToolSettings.Shape.REGULAR_SPHERE) {
             float radius = (float)Math.hypot(endX - startX, endY - startY);
             if (radius < 1) return null;
             shape.centerX = startX; shape.centerY = startY;
@@ -50,7 +50,7 @@ final class FloatingShape {
             return shape;
         }
         float ex = clamp(endX, 0, pageWidth), ey = clamp(endY, 0, pageHeight);
-        if (settings.shape == ToolSettings.Shape.SQUARE) {
+        if (settings.shape.uniformAspect) {
             float size = Math.max(Math.abs(ex - startX), Math.abs(ey - startY));
             ex = startX + Math.copySign(size, ex - startX);
             ey = startY + Math.copySign(size, ey - startY);
@@ -65,10 +65,8 @@ final class FloatingShape {
         return shape;
     }
 
-    boolean isLine() { return settings.shape == ToolSettings.Shape.LINE; }
-    private boolean uniform() {
-        return settings.shape == ToolSettings.Shape.SQUARE || settings.shape == ToolSettings.Shape.CIRCLE;
-    }
+    boolean isLine() { return settings.shape.endpointLine; }
+    private boolean uniform() { return settings.shape.uniformAspect; }
 
     /** Endpoints of a line: {x0, y0, x1, y1}. */
     float[] endpoints() { return new float[]{x0, y0, x1, y1}; }
@@ -232,6 +230,44 @@ final class FloatingShape {
     void raster(int[] spans, int width, int height) {
         if (isLine()) ShapeGeometry.rasterLine(settings, width, height, x0, y0, x1, y1, spans);
         else ShapeGeometry.rasterPose(settings, width, height, centerX, centerY, halfW, halfH, angle, spans);
+    }
+
+    /**
+     * Conservative integer document bounding box {@code [left, top, right, bottom]}
+     * covering the rotated shape, arrowheads/waves, and stroke width, clamped to the page.
+     */
+    int[] bounds(int extraPad) {
+        int strokePad = Math.max(4, settings.outlineWidth + 4) + Math.max(0, extraPad);
+        float minX, minY, maxX, maxY;
+        if (isLine()) {
+            float len = (float)Math.hypot(x1 - x0, y1 - y0);
+            int featurePad = settings.shape == ToolSettings.Shape.LINE ? 0
+                    : Math.max(24, (int)Math.ceil(Math.min(len * 0.25f, 64f)));
+            int pad = strokePad + featurePad;
+            minX = Math.min(x0, x1) - pad;
+            minY = Math.min(y0, y1) - pad;
+            maxX = Math.max(x0, x1) + pad;
+            maxY = Math.max(y0, y1) + pad;
+        } else {
+            float[] c = corners();
+            minX = Math.min(Math.min(c[0], c[2]), Math.min(c[4], c[6]));
+            maxX = Math.max(Math.max(c[0], c[2]), Math.max(c[4], c[6]));
+            minY = Math.min(Math.min(c[1], c[3]), Math.min(c[5], c[7]));
+            maxY = Math.max(Math.max(c[1], c[3]), Math.max(c[5], c[7]));
+            int featurePad = (settings.shape == ToolSettings.Shape.CURVY_ARROW
+                    || settings.shape == ToolSettings.Shape.BIDIRECTIONAL_CURVY_ARROW
+                    || settings.shape == ToolSettings.Shape.AXIS
+                    || settings.shape == ToolSettings.Shape.THREE_DIMENSIONAL_COORDINATE)
+                    ? Math.max(20, settings.outlineWidth * 3) : 0;
+            int pad = strokePad + featurePad;
+            minX -= pad; minY -= pad; maxX += pad; maxY += pad;
+        }
+        int left = Math.max(0, (int)Math.floor(minX));
+        int top = Math.max(0, (int)Math.floor(minY));
+        int right = Math.min(pageWidth, (int)Math.ceil(maxX));
+        int bottom = Math.min(pageHeight, (int)Math.ceil(maxY));
+        if (right <= left || bottom <= top) return new int[]{0, 0, 0, 0};
+        return new int[]{left, top, right, bottom};
     }
 
     private static float clamp(float value, float low, float high) { return Math.max(low, Math.min(high, value)); }

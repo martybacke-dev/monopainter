@@ -6,6 +6,14 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Upgraded Shapes tool with 36 shapes and 7 line styles**: Expanded the
+  **Shapes** picker into a crisp 6×6 icon grid featuring 36 geometric shapes
+  (lines, wavy lines, curves, single and double straight/curved arrows, 2D and
+  3D coordinate axes, curly brackets, triangles, trapezoids, polygons, stars,
+  and 3D solids with dashed hidden edges) plus 7 solid/dashed/dotted line
+  styles, outline width `−`/`+` step buttons, and a dynamic toolbar icon that
+  shows your active shape.
+
 - **Smooth rapid sketching with Brush Cursor on Nomad**: Fixed lag during
   rapid strokes (such as cross-hatching) when the **Brush cursor** is enabled
   on the Nomad. The hover cursor now waits briefly after a stroke before

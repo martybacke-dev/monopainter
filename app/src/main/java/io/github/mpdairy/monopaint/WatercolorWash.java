@@ -29,6 +29,35 @@ final class WatercolorWash {
             if (left < right) queue(wet, band, width, left, top, right - left, rows, ink);
         }
     }
+    /** Queues a shape's tight ARGB alpha {@code mask} covering {@code bounds = [left, top, right, bottom]}. */
+    static void mask(WetWatercolor wet, int[] mask, int[] bounds, int width, int height, int gray) {
+        if (mask == null || bounds == null || bounds.length < 4) return;
+        int mLeft = bounds[0], mTop = bounds[1], mRight = bounds[2], mBottom = bounds[3];
+        int mw = mRight - mLeft, mh = mBottom - mTop;
+        if (mw <= 0 || mh <= 0 || mask.length < mw * mh) return;
+        BrushInk ink = ink(gray);
+        int[] band = new int[width * BAND];
+        int topStart = Math.max(0, mTop), bottomEnd = Math.min(height, mBottom);
+        for (int top = topStart; top < bottomEnd; top += BAND) {
+            int rows = Math.min(BAND, bottomEnd - top), left = width, right = 0;
+            java.util.Arrays.fill(band, 0);
+            for (int row = 0; row < rows; row++) {
+                int y = top + row;
+                int srcOff = (y - mTop) * mw;
+                int dstOff = row * width;
+                for (int px = 0; px < mw; px++) {
+                    int x = mLeft + px;
+                    if (x < 0 || x >= width) continue;
+                    int a = mask[srcOff + px] >>> 24;
+                    if (a == 0) continue;
+                    band[dstOff + x] = a << 24;
+                    if (x < left) left = x;
+                    if (x + 1 > right) right = x + 1;
+                }
+            }
+            if (left < right) queue(wet, band, width, left, top, right - left, rows, ink);
+        }
+    }
     /** Queues the pixels set in {@code region}, indexed row by row across {@code width}. */
     static void pixels(WetWatercolor wet, BitSet region, int width, int height, int gray) {
         BrushInk ink = ink(gray);

@@ -52,6 +52,14 @@ final class ToolSettingsPanel extends SidePanel {
         if (activeEntry != null && activeEntry.noteProfile != null) {
             renderNotePenPanel(activeEntry);
             SettingsForm.style(panel, app.prefs.largeSettingsText());
+            onStyled();
+            if (popup.isShowing()) position();
+            return;
+        }
+        if (tool == ToolSettings.Tool.SHAPES) {
+            renderShapesPanel(current);
+            SettingsForm.style(panel, app.prefs.largeSettingsText());
+            onStyled();
             if (popup.isShowing()) position();
             return;
         }
@@ -131,7 +139,187 @@ final class ToolSettingsPanel extends SidePanel {
         if (controls) panel.addView(form.content);
         panel.addView(actions("Reset"));
         SettingsForm.style(panel, app.prefs.largeSettingsText());
+        onStyled();
         if (popup.isShowing()) position();
+    }
+
+    /** Dedicated 6x6 icon-grid Shapes panel with 7 line styles, outline width stepper/slider, and filled toggle. */
+    private void renderShapesPanel(ToolSettings current) {
+        boolean chosen = shapeChosen();
+
+        // Header: "Shapes · <Name>" + close button
+        LinearLayout header = new LinearLayout(app);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(app.dp(2), app.dp(4), app.dp(2), app.dp(4));
+        TextView title = new TextView(app);
+        title.setText("Shapes \u00B7 " + current.shape.label);
+        title.setTextColor(Color.BLACK);
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(closeButton("Close shapes"), new LinearLayout.LayoutParams(app.dp(44), app.dp(44)));
+        panel.addView(header);
+
+        // 6-column x 6-row icon grid of all 36 shapes
+        ToolSettings.Shape[] shapes = ToolSettings.Shape.DISPLAY_ORDER;
+        final int cols = 6;
+        int rows = (shapes.length + cols - 1) / cols;
+        for (int r = 0; r < rows; r++) {
+            LinearLayout row = new LinearLayout(app);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            for (int c = 0; c < cols; c++) {
+                int idx = r * cols + c;
+                if (idx < shapes.length) {
+                    final ToolSettings.Shape shape = shapes[idx];
+                    boolean active = chosen && current.shape == shape;
+                    ImageView tile = new ImageView(app);
+                    tile.setContentDescription(shape.label + " shape");
+                    tile.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                    int pad = app.dp(5);
+                    tile.setPadding(pad, pad, pad, pad);
+                    tile.setBackground(Ui.outline(
+                            active ? Color.BLACK : Color.WHITE,
+                            app.dp(active ? 2 : 1),
+                            active ? Color.BLACK : 0xffcccccc,
+                            app.dp(6)));
+                    tile.setImageDrawable(ShapeRenderer.shapeIconDrawable(
+                            shape, active ? Color.WHITE : Color.BLACK));
+                    tile.setSelected(active);
+                    Tooltips.set(tile, "variant.shape." + shape.name().toLowerCase(java.util.Locale.ROOT));
+                    tile.setOnClickListener(v -> {
+                        library().edit(library().current().shape(shape));
+                        app.prefs.setShapeChosen();
+                        variantChosen();
+                    });
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, app.dp(44), 1f);
+                    lp.setMargins(app.dp(2), app.dp(2), app.dp(2), app.dp(2));
+                    row.addView(tile, lp);
+                } else {
+                    View spacer = new View(app);
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, app.dp(44), 1f);
+                    lp.setMargins(app.dp(2), app.dp(2), app.dp(2), app.dp(2));
+                    row.addView(spacer, lp);
+                }
+            }
+            panel.addView(row);
+        }
+
+        // 7 line styles row
+        TextView styleHint = SettingsForm.hintText(app, "Line style: " + current.lineStyle.label);
+        styleHint.setPadding(app.dp(2), app.dp(8), app.dp(2), app.dp(2));
+        panel.addView(styleHint);
+
+        LinearLayout styleRow = new LinearLayout(app);
+        styleRow.setOrientation(LinearLayout.HORIZONTAL);
+        for (ToolSettings.LineStyle ls : ToolSettings.LineStyle.values()) {
+            final ToolSettings.LineStyle chosenStyle = ls;
+            boolean active = current.lineStyle == ls;
+            ImageView tile = new ImageView(app);
+            tile.setContentDescription(ls.label);
+            tile.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            tile.setPadding(app.dp(3), app.dp(6), app.dp(3), app.dp(6));
+            tile.setBackground(Ui.outline(
+                    active ? Color.BLACK : Color.WHITE,
+                    app.dp(active ? 2 : 1),
+                    active ? Color.BLACK : 0xffcccccc,
+                    app.dp(5)));
+            tile.setImageDrawable(ShapeRenderer.lineStyleIconDrawable(
+                    ls, active ? Color.WHITE : Color.BLACK));
+            tile.setSelected(active);
+            tile.setOnClickListener(v -> {
+                library().edit(library().current().lineStyle(chosenStyle));
+                app.prefs.setShapeChosen();
+                variantChosen();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, app.dp(36), 1f);
+            lp.setMargins(app.dp(2), app.dp(2), app.dp(2), app.dp(2));
+            styleRow.addView(tile, lp);
+        }
+        panel.addView(styleRow);
+
+        // Outline width row: - / SeekBar (1..128 px) / +
+        String widthPrefix = current.shape.endpointLine ? "Line width: " : "Outline width: ";
+        TextView widthLabel = new TextView(app);
+        widthLabel.setText(widthPrefix + current.outlineWidth + " px");
+        widthLabel.setPadding(app.dp(2), app.dp(8), app.dp(2), app.dp(2));
+        panel.addView(widthLabel);
+
+        LinearLayout widthRow = new LinearLayout(app);
+        widthRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        android.widget.SeekBar widthBar = new android.widget.SeekBar(app);
+        widthBar.setContentDescription("Shape outline width");
+        widthBar.setMax(127);
+        widthBar.setProgress(Math.max(0, Math.min(127, current.outlineWidth - 1)));
+        Tooltips.set(widthBar, "tool_setting.outline_width");
+        Ui.onProgress(widthBar, progress -> {
+            int w = Math.max(1, Math.min(128, progress + 1));
+            if (library().current().outlineWidth != w) {
+                library().edit(library().current().outlineWidth(w));
+                app.saveToolState();
+                app.toolbar.refreshToolSelection();
+            }
+            widthLabel.setText(widthPrefix + w + " px");
+        });
+
+        Button minusBtn = shapeStepButton("\u2212", "Decrease outline width", () -> {
+            int w = Math.max(1, library().current().outlineWidth - 1);
+            library().edit(library().current().outlineWidth(w));
+            widthBar.setProgress(w - 1);
+            widthLabel.setText(widthPrefix + w + " px");
+            app.saveToolState();
+            app.toolbar.refreshToolSelection();
+        });
+        Button plusBtn = shapeStepButton("+", "Increase outline width", () -> {
+            int w = Math.min(128, library().current().outlineWidth + 1);
+            library().edit(library().current().outlineWidth(w));
+            widthBar.setProgress(w - 1);
+            widthLabel.setText(widthPrefix + w + " px");
+            app.saveToolState();
+            app.toolbar.refreshToolSelection();
+        });
+
+        widthRow.addView(minusBtn, new LinearLayout.LayoutParams(app.dp(40), app.dp(40)));
+        widthRow.addView(widthBar, new LinearLayout.LayoutParams(0, app.dp(44), 1f));
+        widthRow.addView(plusBtn, new LinearLayout.LayoutParams(app.dp(40), app.dp(40)));
+        panel.addView(widthRow);
+
+        if (current.shape.fillable) {
+            android.widget.CheckBox filledBox = new android.widget.CheckBox(app);
+            filledBox.setText("Filled shape");
+            filledBox.setContentDescription("Filled shape");
+            filledBox.setChecked(current.filled);
+            Tooltips.set(filledBox, "tool_setting.shape_filled");
+            filledBox.setOnCheckedChangeListener((btn, checked) -> {
+                library().edit(library().current().filled(checked));
+                app.saveToolState();
+                app.toolbar.refreshToolSelection();
+            });
+            panel.addView(filledBox);
+        }
+
+        boolean centerDrag = current.shape == ToolSettings.Shape.CIRCLE
+                || current.shape == ToolSettings.Shape.REGULAR_SPHERE;
+        TextView hint = SettingsForm.hintText(app, centerDrag
+                ? "Start at the center \u00B7 drag to set radius \u00B7 adjust handles \u00B7 tap outside to finish"
+                : "Drag to size \u00B7 adjust handles \u00B7 tap outside to finish");
+        hint.setPadding(app.dp(2), app.dp(4), app.dp(2), app.dp(2));
+        panel.addView(hint);
+    }
+
+    private Button shapeStepButton(String symbol, String description, Runnable action) {
+        Button b = new Button(app);
+        b.setText(symbol);
+        b.setAllCaps(false);
+        b.setTextColor(Color.BLACK);
+        b.setBackground(Ui.outline(Color.WHITE, app.dp(1), 0xff888888, app.dp(6)));
+        b.setStateListAnimator(null);
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumHeight(0);
+        b.setPadding(0, 0, 0, 0);
+        b.setContentDescription(description);
+        b.setOnClickListener(v -> action.run());
+        return b;
     }
 
     /** Dedicated Supernote Note-style attribute panel: presets, (−) preview (+), 4 shades, Restore Defaults. */

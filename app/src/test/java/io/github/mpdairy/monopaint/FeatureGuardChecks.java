@@ -72,7 +72,8 @@ public final class FeatureGuardChecks {
         check(ToolSettings.Tool.values().length >= 13, "No ToolSettings.Tool enum constants may be removed");
         check(ToolSettings.Head.values().length >= 3, "All 3 brush heads (Round, Flat, Filbert) must exist");
         check(ToolSettings.Gradient.values().length >= 3, "All 3 fill modes (Flat, Linear, Circular) must exist");
-        check(ToolSettings.Shape.values().length >= 5, "All 5 shapes (Line, Rect, Square, Oval, Circle) must exist");
+        check(ToolSettings.Shape.values().length >= 36, "All 36 shapes must exist");
+        check(ToolSettings.LineStyle.values().length >= 7, "All 7 line styles must exist");
         check(ToolSettings.Pattern.values().length >= 3, "All airbrush patterns (None, Cross Hatch 1 & 2) must exist");
         check(ToolSettings.CursorMode.values().length >= 3, "All 3 brush cursor modes (Off, Hover, Drawing) must exist");
     }

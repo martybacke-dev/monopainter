@@ -7,6 +7,7 @@ final class FloatingShapeChecks {
         squareAndCircleStayUniform();
         lineEndpointsAndMove();
         rotatedHollowScanlines();
+        allShapesAndLineStyles();
         System.out.println("Floating shape checks passed");
     }
 
@@ -110,6 +111,41 @@ final class FloatingShapeChecks {
         check(spans[100 * 4] < spans[100 * 4 + 1] && spans[100 * 4 + 2] < spans[100 * 4 + 3],
                 "Rotated hollow oval has two spans at center row");
         check(spans[100 * 4 + 1] < spans[100 * 4 + 2], "Rotated hollow oval has empty center");
+    }
+
+    private static void allShapesAndLineStyles() {
+        check(ToolSettings.Shape.values().length == 36, "Expected 36 shapes");
+        check(ToolSettings.Shape.DISPLAY_ORDER.length == 36, "Expected 36 shapes in DISPLAY_ORDER");
+        check(ToolSettings.LineStyle.values().length == 7, "Expected 7 line styles");
+        // First 5 ordinals must remain fixed for saved preset compatibility.
+        check(ToolSettings.Shape.LINE.ordinal() == 0
+                && ToolSettings.Shape.RECTANGLE.ordinal() == 1
+                && ToolSettings.Shape.SQUARE.ordinal() == 2
+                && ToolSettings.Shape.OVAL.ordinal() == 3
+                && ToolSettings.Shape.CIRCLE.ordinal() == 4, "First 5 shape ordinals preserved");
+
+        java.util.HashSet<ToolSettings.Shape> seen = new java.util.HashSet<>();
+        for (ToolSettings.Shape sh : ToolSettings.Shape.DISPLAY_ORDER) {
+            check(seen.add(sh), "Duplicate shape in DISPLAY_ORDER: " + sh);
+            ToolSettings ts = ToolSettings.defaults(ToolSettings.Tool.SHAPES).shape(sh).outlineWidth(6);
+            FloatingShape fs = FloatingShape.fromDrag(ts, 400, 400, 60, 60, 180, 140);
+            check(fs != null, "Shape created: " + sh.name());
+            check(fs.isLine() == sh.endpointLine, "isLine matches endpointLine: " + sh.name());
+            int[] b = fs.bounds(4);
+            check(b[2] > b[0] && b[3] > b[1], "Shape bounds non-empty: " + sh.name());
+            if (sh.uniformAspect) {
+                check(Math.abs(fs.halfW - fs.halfH) < 1e-4f, "Uniform aspect enforced: " + sh.name());
+            }
+        }
+        for (ToolSettings.LineStyle style : ToolSettings.LineStyle.values()) {
+            float[] iv = style.scaledIntervals(6f, 1f);
+            if (style == ToolSettings.LineStyle.SOLID) {
+                check(iv == null && !style.isDashed(), "Solid style has no dash intervals");
+            } else {
+                check(iv != null && iv.length >= 2 && iv.length % 2 == 0 && style.isDashed(),
+                        "Dashed style has valid even intervals: " + style.name());
+            }
+        }
     }
 
     private static void check(boolean condition, String message) {

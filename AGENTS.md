@@ -45,6 +45,24 @@ in future updates.
 Record every user-facing change in `CHANGELOG.md` under **Unreleased** as part
 of the change, in plain language for artists rather than developers.
 
+# User's Guide updates
+
+The illustrated grayscale PDF User's Guide lives under `docs/guide/` and
+compiles to `app/src/main/assets/Monopainter_Users_Guide.pdf` (plus its link
+metadata `app/src/main/assets/Monopainter_Users_Guide.links.json` and
+`dist/Monopainter_Users_Guide.pdf`) via `python docs/guide/scripts/build_guide.py`.
+
+Whenever user-facing features, tools, options, gestures, or UI layouts are added
+or changed:
+- **Always ask the user before updating the User's Guide PDF**, since updates
+  are typically batched periodically rather than rebuilt on every single tweak.
+- If the user chooses not to update the guide right away, record the pending
+  changes in `docs/guide/PENDING_UPDATES.md` so nothing is missed for the next
+  batched User's Guide update.
+- When the user approves a guide update, incorporate all queued entries from
+  `docs/guide/PENDING_UPDATES.md`, rebuild the PDF + link metadata, visually
+  spot-check updated pages, and clear the incorporated items from the queue.
+
 # Git commits
 
 Keep local git current with completed changes. After finishing and verifying a

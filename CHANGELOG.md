@@ -6,6 +6,15 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Illustrated Grayscale User's Guide (PDF) in Settings**: Added a
+  comprehensive 36-page illustrated grayscale User's Guide formatted natively
+  for Supernote Nomad and Manta (with Introduction, Beginner's Guide, Full
+  Advanced Guide, FAQ, hyperlinked Table of Contents, and hyperlinked
+  Alphabetical Index). Tap **Open User's Guide (PDF)** in **Menu → Settings**
+  to read it directly in Monopainter with clickable links and a Contents
+  drawer, or save/view the synced copy in `Document/Monopainter/` inside
+  Supernote's built-in Document Reader. Also included in release distributions.
+
 - **Upgraded Shapes tool with 36 shapes and 7 line styles**: Expanded the
   **Shapes** picker into a crisp 6×6 icon grid featuring 36 geometric shapes
   (lines, wavy lines, curves, single and double straight/curved arrows, 2D and

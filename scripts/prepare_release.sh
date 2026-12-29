@@ -29,5 +29,6 @@ trap 'rm -rf "$release_tmp"' EXIT
 release_version=$("$release_tools/aapt" dump badging "$release_tmp/Monopainter.apk" | sed -n "s/.*versionName='\([^']*\)'.*/\1/p")
 test -n "$release_version"
 cp "$release_tmp/Monopainter.apk" dist/Monopainter.apk
+cp app/src/main/assets/Monopainter_Users_Guide.pdf dist/Monopainter_Users_Guide.pdf
 printf '%s\n' "$release_version" > dist/VERSION
-(cd dist && sha256sum Monopainter.apk > SHA256SUMS)
+(cd dist && sha256sum Monopainter.apk Monopainter_Users_Guide.pdf > SHA256SUMS)

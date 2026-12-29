@@ -51,6 +51,7 @@ public final class TooltipCatalogChecks {
         // Palette Editor
         "palette.close", "palette.cell", "palette.add_cell", "palette.trash",
         // Settings Dialog
+        "settings.users_guide",
         "settings.hand_right", "settings.hand_left", "settings.rotate",
         "settings.text_medium", "settings.text_large", "settings.tooltip_duration",
         "settings.wet_gravity", "settings.smooth_edges",

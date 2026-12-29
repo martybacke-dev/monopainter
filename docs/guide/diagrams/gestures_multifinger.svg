@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 295" width="560" height="295" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#000"/>
+    </marker>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#333" stroke-width="1.6"/>
+    </pattern>
+    <pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.1" fill="#555"/>
+      <circle cx="5" cy="5" r="1.1" fill="#555"/>
+    </pattern>
+  </defs>
+
+  <rect x="0" y="0" width="560" height="295" fill="#fff"/>
+  <!-- Card 1: 2-finger tap Undo -->
+  <g transform="translate(8,8)">
+    <rect x="0" y="0" width="130" height="150" rx="8" fill="#fafafa" stroke="#000" stroke-width="1.3"/>
+    <text x="65" y="20" font-size="10.5" font-weight="bold" text-anchor="middle">2-Finger Tap</text>
+    <circle cx="48" cy="68" r="16" fill="none" stroke="#888" stroke-width="1.2" stroke-dasharray="3 2"/>
+    <circle cx="82" cy="68" r="16" fill="none" stroke="#888" stroke-width="1.2" stroke-dasharray="3 2"/>
+    <circle cx="48" cy="68" r="9" fill="#000"/>
+    <circle cx="82" cy="68" r="9" fill="#000"/>
+    <text x="48" y="71.5" font-size="9" fill="#fff" font-weight="bold" text-anchor="middle">1</text>
+    <text x="82" y="71.5" font-size="9" fill="#fff" font-weight="bold" text-anchor="middle">2</text>
+    <line x1="12" y1="104" x2="118" y2="104" stroke="#ccc"/>
+    <text x="65" y="122" font-size="10.5" font-weight="bold" text-anchor="middle">Undo</text>
+    <text x="65" y="137" font-size="8.5" fill="#444" text-anchor="middle">Quick tap anywhere</text>
+  </g>
+
+  <!-- Card 2: 3-finger tap Redo -->
+  <g transform="translate(146,8)">
+    <rect x="0" y="0" width="130" height="150" rx="8" fill="#fafafa" stroke="#000" stroke-width="1.3"/>
+    <text x="65" y="20" font-size="10.5" font-weight="bold" text-anchor="middle">3-Finger Tap</text>
+    <circle cx="34" cy="70" r="13" fill="none" stroke="#888" stroke-width="1.2" stroke-dasharray="3 2"/>
+    <circle cx="65" cy="62" r="13" fill="none" stroke="#888" stroke-width="1.2" stroke-dasharray="3 2"/>
+    <circle cx="96" cy="70" r="13" fill="none" stroke="#888" stroke-width="1.2" stroke-dasharray="3 2"/>
+    <circle cx="34" cy="70" r="8.5" fill="#000"/>
+    <circle cx="65" cy="62" r="8.5" fill="#000"/>
+    <circle cx="96" cy="70" r="8.5" fill="#000"/>
+    <text x="34" y="73" font-size="8.5" fill="#fff" font-weight="bold" text-anchor="middle">1</text>
+    <text x="65" y="65" font-size="8.5" fill="#fff" font-weight="bold" text-anchor="middle">2</text>
+    <text x="96" y="73" font-size="8.5" fill="#fff" font-weight="bold" text-anchor="middle">3</text>
+    <line x1="12" y1="104" x2="118" y2="104" stroke="#ccc"/>
+    <text x="65" y="122" font-size="10.5" font-weight="bold" text-anchor="middle">Redo</text>
+    <text x="65" y="137" font-size="8.5" fill="#444" text-anchor="middle">Quick tap anywhere</text>
+  </g>
+
+  <!-- Card 3: 2-finger hold + pen drag -->
+  <g transform="translate(284,8)">
+    <rect x="0" y="0" width="130" height="150" rx="8" fill="#fafafa" stroke="#000" stroke-width="1.3"/>
+    <text x="65" y="20" font-size="10" font-weight="bold" text-anchor="middle">2-Finger Hold + Pen</text>
+    <circle cx="30" cy="60" r="8" fill="#000"/>
+    <circle cx="50" cy="60" r="8" fill="#000"/>
+    <text x="40" y="80" font-size="7.5" fill="#444" text-anchor="middle">hold 0.3s</text>
+    <line x1="68" y1="60" x2="118" y2="60" stroke="#000" stroke-width="1.8" marker-start="url(#arr)" marker-end="url(#arr)"/>
+    <circle cx="93" cy="60" r="14" fill="none" stroke="#000" stroke-width="1.3" stroke-dasharray="3 2"/>
+    <text x="93" y="87" font-size="7.5" font-weight="bold" text-anchor="middle">drag pen</text>
+    <line x1="12" y1="104" x2="118" y2="104" stroke="#ccc"/>
+    <text x="65" y="120" font-size="9.5" font-weight="bold" text-anchor="middle">Max Size / Nib Angle</text>
+    <text x="65" y="134" font-size="8" fill="#444" text-anchor="middle">Tap readout for keypad</text>
+  </g>
+
+  <!-- Card 4: 3-finger hold + pen drag -->
+  <g transform="translate(422,8)">
+    <rect x="0" y="0" width="130" height="150" rx="8" fill="#fafafa" stroke="#000" stroke-width="1.3"/>
+    <text x="65" y="20" font-size="10" font-weight="bold" text-anchor="middle">3-Finger Hold + Pen</text>
+    <circle cx="24" cy="62" r="7" fill="#000"/>
+    <circle cx="40" cy="54" r="7" fill="#000"/>
+    <circle cx="56" cy="62" r="7" fill="#000"/>
+    <text x="40" y="80" font-size="7.5" fill="#444" text-anchor="middle">hold 0.3s</text>
+    <line x1="72" y1="60" x2="118" y2="60" stroke="#000" stroke-width="1.8" marker-start="url(#arr)" marker-end="url(#arr)"/>
+    <circle cx="95" cy="60" r="7" fill="none" stroke="#000" stroke-width="1.3"/>
+    <text x="95" y="87" font-size="7.5" font-weight="bold" text-anchor="middle">drag pen</text>
+    <line x1="12" y1="104" x2="118" y2="104" stroke="#ccc"/>
+    <text x="65" y="120" font-size="9.5" font-weight="bold" text-anchor="middle">Min Size</text>
+    <text x="65" y="134" font-size="8" fill="#444" text-anchor="middle">Fine-tune light pressure</text>
+  </g>
+
+  <!-- Bottom wide card: Pinch Zoom, Pan & Free Rotation -->
+  <g transform="translate(8,170)">
+    <rect x="0" y="0" width="544" height="116" rx="8" fill="#f4f4f4" stroke="#000" stroke-width="1.3"/>
+    <text x="16" y="22" font-size="11" font-weight="bold">Two-Finger Canvas Navigation (when Zoom is Unlocked)</text>
+    <!-- Pinch -->
+    <g transform="translate(20,34)">
+      <circle cx="22" cy="48" r="8" fill="#000"/>
+      <circle cx="88" cy="18" r="8" fill="#000"/>
+      <line x1="34" y1="42" x2="76" y2="24" stroke="#000" stroke-width="1.6" marker-start="url(#arr)" marker-end="url(#arr)"/>
+      <text x="55" y="72" font-size="9" font-weight="bold" text-anchor="middle">Pinch Zoom (up to 800%)</text>
+    </g>
+    <!-- Pan -->
+    <g transform="translate(200,34)">
+      <circle cx="32" cy="42" r="8" fill="#000"/>
+      <circle cx="52" cy="42" r="8" fill="#000"/>
+      <line x1="42" y1="30" x2="96" y2="18" stroke="#000" stroke-width="1.6" marker-end="url(#arr)"/>
+      <text x="62" y="72" font-size="9" font-weight="bold" text-anchor="middle">2-Finger Drag to Pan</text>
+    </g>
+    <!-- Twist rotate -->
+    <g transform="translate(380,34)">
+      <circle cx="38" cy="34" r="24" fill="none" stroke="#888" stroke-width="1.1" stroke-dasharray="3 2"/>
+      <circle cx="18" cy="44" r="7.5" fill="#000"/>
+      <circle cx="58" cy="24" r="7.5" fill="#000"/>
+      <path d="M 24 16 A 24 24 0 0 1 56 14" fill="none" stroke="#000" stroke-width="1.6" marker-end="url(#arr)"/>
+      <text x="66" y="72" font-size="9" font-weight="bold" text-anchor="middle">Twist to Rotate (snaps ±4°)</text>
+    </g>
+  </g>
+
+</svg>

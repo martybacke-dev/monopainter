@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 205" width="560" height="205" font-family="DejaVu Sans, Arial, Helvetica, sans-serif">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#000"/>
+    </marker>
+    <pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#333" stroke-width="1.6"/>
+    </pattern>
+    <pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.1" fill="#555"/>
+      <circle cx="5" cy="5" r="1.1" fill="#555"/>
+    </pattern>
+  </defs>
+
+  <rect x="0" y="0" width="560" height="205" fill="#fff"/>
+  <!-- Left: Box / Lasso / Image handles -->
+  <g transform="translate(10,8)">
+    <rect x="0" y="0" width="290" height="188" rx="8" fill="#fafafa" stroke="#000" stroke-width="1.2"/>
+    <text x="145" y="20" font-size="10.5" font-weight="bold" text-anchor="middle">Box Shapes, Lasso &amp; Imported Images</text>
+    <!-- Rotation knob -->
+    <line x1="125" y1="70" x2="125" y2="44" stroke="#000" stroke-width="1.4"/>
+    <circle cx="125" cy="40" r="7" fill="#fff" stroke="#000" stroke-width="1.8"/>
+    <text x="140" y="43" font-size="8.2" font-weight="bold">Rotate knob (snaps 90° ±4°)</text>
+    <!-- Dashed frame -->
+    <rect x="65" y="70" width="120" height="78" fill="#fff" stroke="#000" stroke-width="1.3" stroke-dasharray="4 3"/>
+    <!-- Star inside -->
+    <polygon points="125,80 134,102 158,104 139,118 145,140 125,127 105,140 111,118 92,104 116,102" fill="#e0e0e0" stroke="#000" stroke-width="1.5"/>
+    <!-- Corner scale dots -->
+    <circle cx="65" cy="70" r="5" fill="#000"/>
+    <circle cx="185" cy="70" r="5" fill="#000"/>
+    <circle cx="65" cy="148" r="5" fill="#000"/>
+    <circle cx="185" cy="148" r="5" fill="#000"/>
+    <!-- Callouts -->
+    <text x="195" y="73" font-size="8.2">Corner dot:</text>
+    <text x="195" y="84" font-size="8.2">Drag to resize</text>
+    <text x="195" y="114" font-size="8.2">Drag inside:</text>
+    <text x="195" y="125" font-size="8.2">Move position</text>
+    <text x="145" y="174" font-size="8.5" font-weight="bold" text-anchor="middle">Tap outside frame to commit as 1 undo step</text>
+  </g>
+
+  <!-- Right: Endpoint Line / Arrow handles -->
+  <g transform="translate(310,8)">
+    <rect x="0" y="0" width="240" height="188" rx="8" fill="#fafafa" stroke="#000" stroke-width="1.2"/>
+    <text x="120" y="20" font-size="10.5" font-weight="bold" text-anchor="middle">Endpoint Lines &amp; Arrows</text>
+    <!-- Dashed line + arrow -->
+    <line x1="48" y1="132" x2="192" y2="62" stroke="#000" stroke-width="2.4" stroke-dasharray="8 5"/>
+    <polyline points="174,59 192,62 183,78" fill="none" stroke="#000" stroke-width="2.2"/>
+    <circle cx="48" cy="132" r="6" fill="#fff" stroke="#000" stroke-width="2"/>
+    <circle cx="192" cy="62" r="6" fill="#fff" stroke="#000" stroke-width="2"/>
+    <text x="48" y="152" font-size="8.2" font-weight="bold" text-anchor="middle">End A</text>
+    <text x="192" y="48" font-size="8.2" font-weight="bold" text-anchor="middle">End B</text>
+    <text x="132" y="132" font-size="8.2" text-anchor="middle">Drag shaft to move</text>
+    <text x="120" y="174" font-size="8.5" fill="#333" text-anchor="middle">Applies to Line, Wave, Arrow &amp; Double Arrow</text>
+  </g>
+
+</svg>

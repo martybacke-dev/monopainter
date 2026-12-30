@@ -13,7 +13,7 @@ import android.graphics.RectF;
 final class PressureStroke implements DrawingStroke {
     private final ToneDocument document;
     private final WetWatercolor wet;
-    private final boolean transparent, batchFlat, batchTouch, erasing;
+    private final boolean transparent, batchFlat, erasing;
     /** Smooth edges: each segment's stamps fill as one anti-aliased outline. */
     private final boolean sweep;
     private final Path outline = new Path();
@@ -23,12 +23,6 @@ final class PressureStroke implements DrawingStroke {
     private final Canvas canvas;
     private final Paint paint = new Paint();
     private final int[] pixels;
-    /** Bounds of the non-transparent region currently in {@link #mask}, for targeted clearing. */
-    private int dirtyMaskL, dirtyMaskT, dirtyMaskR, dirtyMaskB;
-    /** Touch-event batching state for idempotent dry brushes ({@link #batchTouch}). */
-    private boolean inTouchBatch, batchHasPixels;
-    private int batchLeft, batchTop;
-    private float batchL, batchT, batchR, batchB, batchPressure;
     /**
      * For flat stamps batched into flowing paint: each stamp adds one to the alpha, so a run
      * keeps how often its stamps covered each pixel and rubs it as often. Otherwise null.
@@ -130,10 +124,6 @@ final class PressureStroke implements DrawingStroke {
                 && this.settings.head == ToolSettings.Head.ROUND && this.settings.maximum < 14;
         boolean useFlowingStrands = this.settings.bristles > 0 && !erasing && !this.settings.tool.water && !narrowDryPen;
         boolean useDryNib = this.settings.bristles > 0 && !erasing && !this.settings.tool.water && narrowDryPen;
-        batchTouch = load == null && this.wet == null && !useFlowingStrands && !useDryNib
-                && !BrushStamp.crescent(this.settings)
-                && (this.settings.tool == ToolSettings.Tool.BRUSH || this.settings.tool == ToolSettings.Tool.ERASER
-                || this.settings.tool == ToolSettings.Tool.FLAT_WASH || this.settings.tool == ToolSettings.Tool.WATERCOLOR);
         if (useFlowingStrands) {
             PaperTexture.Config pageTex = document.isMaskingTarget() ? PaperTexture.Config.NONE : document.paperTexture();
             strands = new BristleStrands(this.settings, document.width, document.height, sweep,
@@ -148,7 +138,7 @@ final class PressureStroke implements DrawingStroke {
         } else {
             strands = null; strandSink = null;
             dryNib = useDryNib ? new DryNibTexture(dryMode, this.settings, BristleStrands.nextStrokeSeed()) : null;
-            side = (int)Math.ceil(BrushStamp.extent(settings, maximum / 2f) * 2) + 4 + (batchFlat||sweep||batchTouch?66:0);
+            side = (int)Math.ceil(BrushStamp.extent(settings, maximum / 2f) * 2) + 4 + (batchFlat||sweep?66:0);
             mask = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
             pixels = new int[side * side]; canvas = new Canvas(mask);
             if (batchFlat && flowingGlaze && this.wet != null) {
@@ -160,79 +150,6 @@ final class PressureStroke implements DrawingStroke {
         paint.setColor(Color.BLACK); paint.setAntiAlias(sweep);
         document.begin();
         if (this.wet != null) this.wet.beginStroke();
-    }
-    @Override public void beginBatch() {
-        if (batchTouch) inTouchBatch = true;
-    }
-    @Override public void endBatch() {
-        if (inTouchBatch) {
-            inTouchBatch = false;
-            flushTouchBatch();
-        }
-    }
-    private void clearMask() {
-        if (dirtyMaskR > dirtyMaskL && dirtyMaskB > dirtyMaskT) {
-            int saved = canvas.save();
-            canvas.clipRect(dirtyMaskL, dirtyMaskT, dirtyMaskR, dirtyMaskB);
-            canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
-            canvas.restoreToCount(saved);
-            dirtyMaskL = dirtyMaskT = dirtyMaskR = dirtyMaskB = 0;
-        }
-    }
-    private void markMaskDirty(int l, int t, int r, int b) {
-        int cl = Math.max(0, l - 2), ct = Math.max(0, t - 2);
-        int cr = Math.min(side, r + 2), cb = Math.min(side, b + 2);
-        if (cr <= cl || cb <= ct) return;
-        if (dirtyMaskR <= dirtyMaskL) {
-            dirtyMaskL = cl; dirtyMaskT = ct; dirtyMaskR = cr; dirtyMaskB = cb;
-        } else {
-            dirtyMaskL = Math.min(dirtyMaskL, cl); dirtyMaskT = Math.min(dirtyMaskT, ct);
-            dirtyMaskR = Math.max(dirtyMaskR, cr); dirtyMaskB = Math.max(dirtyMaskB, cb);
-        }
-    }
-    private void stampIntoTouchBatch(float cx, float cy, float size, float angle, float pressure) {
-        float e = BrushStamp.extent(settings, size);
-        int stampX = (int)Math.floor(cx - e) - 1, stampY = (int)Math.floor(cy - e) - 1;
-        int stampR = (int)Math.ceil(cx + e) + 1, stampB = (int)Math.ceil(cy + e) + 1;
-        if (batchHasPixels && (stampX < batchLeft || stampY < batchTop
-                || stampR > batchLeft + side || stampB > batchTop + side)) {
-            flushTouchBatch();
-        }
-        if (!batchHasPixels) {
-            int marginX = Math.max(0, (side - (stampR - stampX)) / 2);
-            int marginY = Math.max(0, (side - (stampB - stampY)) / 2);
-            batchLeft = stampX - marginX;
-            batchTop = stampY - marginY;
-            clearMask();
-            batchL = side; batchT = side; batchR = 0; batchB = 0;
-            outline.reset();
-            batchHasPixels = true;
-        }
-        dabbed = true;
-        batchPressure = pressure;
-        if (sweep) {
-            BrushStamp.outline(outline, cx - batchLeft, cy - batchTop, size, settings, angle, footprint, lead);
-        } else {
-            int saved = canvas.save();
-            canvas.translate(stampX - batchLeft, stampY - batchTop);
-            BrushStamp.draw(canvas, paint, cx - stampX, cy - stampY, size, settings, angle, footprint, 0);
-            canvas.restoreToCount(saved);
-            footprint.offset(stampX - batchLeft, stampY - batchTop);
-        }
-        batchL = Math.min(batchL, footprint.left); batchT = Math.min(batchT, footprint.top);
-        batchR = Math.max(batchR, footprint.right); batchB = Math.max(batchB, footprint.bottom);
-    }
-    private void flushTouchBatch() {
-        if (!batchHasPixels) return;
-        batchHasPixels = false;
-        if (sweep) canvas.drawPath(outline, paint);
-        int cropX = Math.max(0, (int)Math.floor(batchL) - 1), cropY = Math.max(0, (int)Math.floor(batchT) - 1);
-        int w = Math.min(side, (int)Math.ceil(batchR) + 1) - cropX;
-        int h = Math.min(side, (int)Math.ceil(batchB) + 1) - cropY;
-        if (w > 0 && h > 0) {
-            markMaskDirty(cropX, cropY, cropX + w, cropY + h);
-            applyMask(batchLeft + cropX, batchTop + cropY, cropX, cropY, w, h, 1, null, batchPressure);
-        }
     }
     void sample(float x, float y, float pressure) {
         sample(x,y,pressure,0,0);
@@ -299,14 +216,6 @@ final class PressureStroke implements DrawingStroke {
         }
         if (BrushStamp.crescent(settings) && lead == 0) {
             // A crescent waits for a direction instead of stamping a whole oval where the pen lands.
-        } else if (inTouchBatch && batchTouch) {
-            int from = sweep ? 0 : 1;
-            for (int i = from; i <= steps; i++) {
-                float t = (float)i / steps;
-                stampIntoTouchBatch(previousX + (x - previousX) * t, previousY + (y - previousY) * t,
-                        previousRadius + (radius - previousRadius) * t, previousAngle + turn * t,
-                        previousPressure + (normalizedPressure - previousPressure) * t);
-            }
         } else if(sweep || batchFlat && steps>1) batch(x,y,radius,turn,steps,(previousPressure+normalizedPressure)*.5f);
         else for (int i = 1; i <= steps; i++) {
             float t = (float)i / steps;
@@ -337,7 +246,7 @@ final class PressureStroke implements DrawingStroke {
             float extent=BrushStamp.extent(settings,Math.max(previousRadius+(radius-previousRadius)*a,
                     previousRadius+(radius-previousRadius)*b));
             int left=(int)Math.floor(Math.min(x0,x1)-extent)-1,top=(int)Math.floor(Math.min(y0,y1)-extent)-1;
-            clearMask();
+            canvas.drawColor(Color.TRANSPARENT,PorterDuff.Mode.CLEAR);
             float l=side,t=side,r=0,bottom=0;
             outline.reset();
             for(int i=from;i<=last;i++) {
@@ -365,10 +274,7 @@ final class PressureStroke implements DrawingStroke {
                 dryNib.setSegment((x0 + x1) * 0.5f, (y0 + y1) * 0.5f,
                         previousRadius + (radius - previousRadius) * mid, previousAngle + turn * mid);
             }
-            if(w>0 && h>0) {
-                markMaskDirty(cropX, cropY, cropX + w, cropY + h);
-                applyMask(left+cropX,top+cropY,cropX,cropY,w,h,1,hits,pressure);
-            }
+            if(w>0 && h>0)applyMask(left+cropX,top+cropY,cropX,cropY,w,h,1,hits,pressure);
         }
     }
     private void dab(float x, float y, float radius, float angle, float pull, float pressure) {
@@ -376,10 +282,8 @@ final class PressureStroke implements DrawingStroke {
         int left = (int)Math.floor(x - extent) - 1, top = (int)Math.floor(y - extent) - 1;
         int w = Math.min(side, (int)Math.ceil(x + extent) + 1 - left);
         int h = Math.min(side, (int)Math.ceil(y + extent) + 1 - top);
-        clearMask();
+        canvas.drawColor(Color.TRANSPARENT, PorterDuff.Mode.CLEAR);
         BrushStamp.draw(canvas, paint, x - left, y - top, radius, settings, angle, footprint, lead);
-        markMaskDirty((int)Math.floor(footprint.left), (int)Math.floor(footprint.top),
-                (int)Math.ceil(footprint.right), (int)Math.ceil(footprint.bottom));
         dabbed = true;
         int cropX=0,cropY=0;
         if (wet == null) {
@@ -453,7 +357,6 @@ final class PressureStroke implements DrawingStroke {
             return wet == null ? document.finish() : wet.finishStroke();
         }
         // A crescent tapped without moving still leaves its sliver.
-        if (batchHasPixels) flushTouchBatch();
         if (started && !dabbed) { lead = 1; dab(previousX, previousY, previousRadius, previousAngle, previousPull, previousPressure); }
         mask.recycle(); return wet == null ? document.finish() : wet.finishStroke(); }
 }

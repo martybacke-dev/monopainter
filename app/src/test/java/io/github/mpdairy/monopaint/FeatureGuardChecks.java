@@ -51,6 +51,8 @@ public final class FeatureGuardChecks {
             BrushCatalog.ID_TEX_CROSS_HATCH_2, BrushCatalog.ID_TEX_DOODLE_DOTS,
             BrushCatalog.ID_TEX_CUT_OUT, BrushCatalog.ID_TEX_RIBBON,
             BrushCatalog.ID_TEX_GRID, BrushCatalog.ID_TEX_TUBE,
+            BrushCatalog.ID_TEX_DASH_45, BrushCatalog.ID_TEX_DENIMITE,
+            BrushCatalog.ID_TEX_TONE_SHADER, BrushCatalog.ID_TEX_TEXTURE,
             // Supernote Note
             BrushCatalog.ID_NOTE_NEEDLE_PEN, BrushCatalog.ID_NOTE_INK_PEN,
             BrushCatalog.ID_NOTE_CALLIGRAPHY_PEN, BrushCatalog.ID_NOTE_MARKER,
@@ -76,7 +78,8 @@ public final class FeatureGuardChecks {
         check(ToolSettings.Gradient.values().length >= 3, "All 3 fill modes (Flat, Linear, Circular) must exist");
         check(ToolSettings.Shape.values().length >= 36, "All 36 shapes must exist");
         check(ToolSettings.LineStyle.values().length >= 7, "All 7 line styles must exist");
-        check(ToolSettings.Pattern.values().length >= 8, "All airbrush patterns (None, Cross Hatch 1 & 2, Doodle Dots, Cut Out, Ribbon, Grid, Tube) must exist");
+        check(ToolSettings.Pattern.values().length >= 12, "All airbrush patterns (including Dash 45, Denimite, Tone Shader, Texture) must exist");
+        check(TextureLibrary.Texture.values().length >= 25, "Shared TextureLibrary must retain all 24 curated textures plus None");
         check(ToolSettings.CursorMode.values().length >= 3, "All 3 brush cursor modes (Off, Hover, Drawing) must exist");
     }
 
@@ -124,6 +127,8 @@ public final class FeatureGuardChecks {
                 "PaintActivity.java must expose Record/Stop Timelapse in the file menu");
         check(Files.exists(root.resolve("TimelapseRecorder.java")) && Files.exists(root.resolve("TimelapseEncoder.java")),
                 "TimelapseRecorder and TimelapseEncoder must exist");
+        check(Files.exists(root.resolve("TextureLibrary.java")) && Files.exists(root.resolve("TexturePickerDialog.java")),
+                "TextureLibrary and TexturePickerDialog must exist");
         check(Files.exists(Paths.get("app/src/main/res/drawable/ic_timelapse.xml")), "Drawable ic_timelapse.xml must exist");
     }
 

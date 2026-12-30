@@ -5,6 +5,7 @@ import java.util.Arrays;
 public final class GradientFillChecks {
     public static void main(String[] args) throws Exception {
         transparentEndpoints();
+        texturedFills();
         for(ToolSettings.Gradient type:ToolSettings.Gradient.values()) {
         for(int[] axis:new int[][]{{2,3,8,3},{3,2,3,8},{2,2,8,8},{8,8,2,2},{5,5,5,5}}) {
             ToneDocument doc=new ToneDocument(12,12);
@@ -79,6 +80,45 @@ public final class GradientFillChecks {
             fill=new FloodFill(doc,8,0,ToneDocument.ERASE,0);complete(fill);fill.finish();
             check(doc.opacity(8,0)==0&&doc.opacity(7,0)==255,"Erase fill respects region boundary");
         }
+    }
+    private static void texturedFills() throws Exception {
+        ToneDocument doc = new ToneDocument(64, 64);
+        FloodFill flat = new FloodFill(doc, 10, 10, 0, 0,
+                TextureLibrary.Texture.CHECKER, 100, 100, false);
+        complete(flat);
+        check(flat.finish(), "Textured flat fill modifies pixels");
+        int dark = 0, open = 0;
+        for (int y = 0; y < 64; y++) {
+            for (int x = 0; x < 64; x++) {
+                int c = doc.compositeTone(x, y);
+                if (c < 16) dark++;
+                else if (c > 240) open++;
+            }
+        }
+        check(dark > 1200 && open > 1200, "Checkerboard fill produces balanced dark and open squares (" + dark + ", " + open + ")");
+        check(doc.undo() && doc.opacity(10, 10) == 0, "Textured flat fill undoes cleanly");
+
+        // Inverted checkerboard flips the exact pixels.
+        ToneDocument invDoc = new ToneDocument(64, 64);
+        FloodFill inv = new FloodFill(invDoc, 10, 10, 0, 0,
+                TextureLibrary.Texture.CHECKER, 100, 100, true);
+        complete(inv);
+        inv.finish();
+        check(doc.redo(), "Redo restores original textured fill");
+        check(doc.compositeTone(4, 4) != invDoc.compositeTone(4, 4), "Inverted textured fill flips dark/open cells");
+
+        // Textured linear gradient combines gradient tone ramp with texture coverage.
+        ToneDocument gradDoc = new ToneDocument(64, 32);
+        FloodFill grad = new FloodFill(gradDoc, 0, 0, 0, 0, 0, 0, 63, 0, 200,
+                ToolSettings.Gradient.LINEAR, TextureLibrary.Texture.POLKA_DOTS, 100, 100, false);
+        complete(grad);
+        check(grad.finish(), "Textured gradient fill commits");
+        int leftDark = 0, rightDark = 0;
+        for (int y = 0; y < 32; y++) {
+            for (int x = 0; x < 20; x++) leftDark += (255 - gradDoc.compositeTone(x, y));
+            for (int x = 44; x < 64; x++) rightDark += (255 - gradDoc.compositeTone(x, y));
+        }
+        check(leftDark > rightDark * 2, "Textured gradient is darker near start shade than end shade");
     }
     private static void complete(FloodFill fill) { while(!fill.advance(31)) {} }
     private static void check(boolean value,String message) { if(!value) throw new AssertionError(message); }

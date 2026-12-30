@@ -328,6 +328,24 @@ final class PressureStroke implements DrawingStroke {
                 if (hits != null && modulated == 0) hits[i] = 0;
             }
         }
+        if (!document.isMaskingTarget() && settings.hasTexture() && !settings.tool.water && settings.tool != ToolSettings.Tool.ERASER) {
+            TextureLibrary.Texture brushTex = settings.texture;
+            int texScale = settings.textureScale;
+            int texStrength = settings.textureStrength;
+            boolean texInvert = settings.textureInvert;
+            for (int row = 0; row < h; row++) {
+                float py = top + row + 0.5f;
+                for (int col = 0; col < w; col++) {
+                    int i = row * stride + col, a = maskBuf[i] >>> 24;
+                    if (a == 0) continue;
+                    float tv = TextureLibrary.sample(brushTex, left + col + 0.5f, py, texScale, texInvert);
+                    float mod = TextureLibrary.applyStrength(tv, texStrength);
+                    int modulated = Math.round(a * mod);
+                    maskBuf[i] = modulated << 24;
+                    if (hits != null && modulated == 0) hits[i] = 0;
+                }
+            }
+        }
         if(erasing || settings.tool==ToolSettings.Tool.ERASER) document.eraseMask(maskBuf,stride,left,top,w,h);
         else if (wet != null && settings.tool.water) wet.waterMask(maskBuf, stride, left, top, w, h, pull, settings.tool.flowing, settings.carry / 100f, ink, cover(), settings.coverage / 100f);
         // Fully fresh water, which pressure does not thin: it sizes the brush instead.

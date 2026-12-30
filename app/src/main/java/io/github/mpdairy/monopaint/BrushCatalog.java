@@ -165,6 +165,10 @@ final class BrushCatalog {
     static final String ID_TEX_RIBBON = "builtin:tex_ribbon";
     static final String ID_TEX_GRID = "builtin:tex_grid";
     static final String ID_TEX_TUBE = "builtin:tex_tube";
+    static final String ID_TEX_DASH_45 = "builtin:tex_dash_45";
+    static final String ID_TEX_DENIMITE = "builtin:tex_denimite";
+    static final String ID_TEX_TONE_SHADER = "builtin:tex_tone_shader";
+    static final String ID_TEX_TEXTURE = "builtin:tex_texture";
 
     static final String ID_ROUND_BRUSH = "builtin:round_brush";
     static final String ID_FLAT_BRUSH = "builtin:flat_brush";
@@ -367,6 +371,30 @@ final class BrushCatalog {
                 ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(56).minimum(10)
                         .softness(0).strength(100).angle(135).grain(0)
                         .pattern(ToolSettings.Pattern.TUBE).patternStyle(0),
+                IconKind.DEFAULT, false, MediumMode.NONE, false, false);
+        addBuiltin(ID_TEX_DASH_45, "Dash 45", CATEGORY_TEXTURE,
+                ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(64).minimum(18)
+                        .softness(55).strength(55).spacing(35).grain(55).angle(45)
+                        .pattern(ToolSettings.Pattern.DASH_45),
+                IconKind.DEFAULT, false, MediumMode.NONE, false, false);
+        addBuiltin(ID_TEX_DENIMITE, "Denimite", CATEGORY_TEXTURE,
+                ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(58).minimum(18)
+                        .softness(50).strength(65).spacing(45).grain(60)
+                        .pattern(ToolSettings.Pattern.DENIMITE),
+                IconKind.DEFAULT, false, MediumMode.NONE, false, false);
+        addBuiltin(ID_TEX_TONE_SHADER, "Tone Shader", CATEGORY_TEXTURE,
+                ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(88).minimum(24)
+                        .softness(82).strength(34)
+                        .pattern(ToolSettings.Pattern.TONE_SHADER)
+                        .texture(TextureLibrary.Texture.FINE_TOOTH)
+                        .textureScale(100).textureStrength(75),
+                IconKind.DEFAULT, false, MediumMode.NONE, false, false);
+        addBuiltin(ID_TEX_TEXTURE, "Texture", CATEGORY_TEXTURE,
+                ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(84).minimum(24)
+                        .softness(45).strength(65).angle(0)
+                        .pattern(ToolSettings.Pattern.TEXTURE)
+                        .texture(TextureLibrary.Texture.CRACKLE)
+                        .textureScale(100).textureStrength(95),
                 IconKind.DEFAULT, false, MediumMode.NONE, false, false);
 
         // 7. Supernote Note (4) — unchanged.
@@ -797,12 +825,29 @@ final class BrushCatalog {
                     out.append(" · Hard ").append(s.hardness).append("%");
                     if (s.grain > 0) out.append(" · Grain ").append(s.grain).append("%");
                 } else if (s.tool == ToolSettings.Tool.AIRBRUSH) {
-                    out.append(" · Soft ").append(s.softness).append("% · Flow ").append(s.strength).append("%");
-                    if (s.scatter > 0) out.append(" · Scatter ").append(s.scatter).append("%");
+                    if (s.pattern == ToolSettings.Pattern.DASH_45) {
+                        out.append(" · ").append(s.angle).append("° dashes · Flow ").append(s.strength).append("%");
+                    } else if (s.pattern == ToolSettings.Pattern.DENIMITE) {
+                        out.append(" · Micro-fibers · Density ").append(s.grain).append("%");
+                    } else if (s.pattern == ToolSettings.Pattern.TONE_SHADER) {
+                        TextureLibrary.Texture tex = s.texture == TextureLibrary.Texture.NONE
+                                ? TextureLibrary.Texture.FINE_TOOTH : s.texture;
+                        out.append(" · ").append(tex.label).append(" · Soft ").append(s.softness).append("%");
+                    } else if (s.pattern == ToolSettings.Pattern.TEXTURE) {
+                        TextureLibrary.Texture tex = s.texture == TextureLibrary.Texture.NONE
+                                ? TextureLibrary.Texture.CRACKLE : s.texture;
+                        out.append(" · ").append(tex.label).append(" · ").append(s.textureScale).append("%");
+                    } else {
+                        out.append(" · Soft ").append(s.softness).append("% · Flow ").append(s.strength).append("%");
+                        if (s.scatter > 0) out.append(" · Scatter ").append(s.scatter).append("%");
+                    }
                 } else if (s.tool.water) {
                     out.append(" · Pull ").append(s.strength).append("%");
                     if (s.tool.flowing && s.clearWater) out.append(" · Water only");
                 }
+            }
+            if (s.hasTexture() && s.pattern != ToolSettings.Pattern.TONE_SHADER && s.pattern != ToolSettings.Pattern.TEXTURE) {
+                out.append(" · ").append(s.texture.label);
             }
             if (defaultMedium == MediumMode.TRANSPARENT) out.append(" · Glaze");
             else if (defaultMedium == MediumMode.WATERCOLOR) out.append(" · Watercolor");

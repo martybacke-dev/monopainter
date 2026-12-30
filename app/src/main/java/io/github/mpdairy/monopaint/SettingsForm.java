@@ -58,6 +58,18 @@ final class SettingsForm {
         try { for (Runnable refresher : refreshers) refresher.run(); }
         finally { syncing = false; }
     }
+    /** Reads the current tool settings from the bound editor. */
+    ToolSettings current() {
+        return editor.current();
+    }
+    /** Registers a custom control refresher to re-sync whenever settings change. */
+    void addRefresher(Runnable refresher) {
+        refreshers.add(refresher);
+    }
+    /** Applies an edit from a custom control and refreshes all bound rows. */
+    void apply(Function<ToolSettings, ToolSettings> transform) {
+        change(transform.apply(editor.current()));
+    }
     private void change(ToolSettings changed) {
         if (syncing) return;
         editor.edit(changed); refresh();

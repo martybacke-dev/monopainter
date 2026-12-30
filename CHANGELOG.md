@@ -6,6 +6,35 @@ with each change; when cutting a release, turn that section into
 
 ## 0.8 (Unreleased)
 
+- **New Texture Library & 4 new shading/texture brushes (Dash 45, Denimite,
+  Tone Shader, Texture)**:
+  - **Shared Texture Library (24 e-ink textures)**: Added a curated monochrome
+    library of 24 seamless tileable textures tuned for crisp e-ink clarity—
+    including *Fine Tooth*, *Linen Weave*, *Burlap Canvas*, *Diagonal Twill*,
+    *Polka Dots*, *Bold Dots*, *Checkerboard*, *Graph Grid*, *Isometric Grid*,
+    *Scattered Stars*, *Vertical/Horizontal Stripes*, *Brick Wall*, *Stacked
+    Slate*, *Crackle Mosaic*, *Wood Planks*, *Tree Bark*, *Crumpled Paper*,
+    *Rough Stucco*, *Pebbles & Gravel*, *Cloud Mottle*, *Organic Blotches*,
+    *Bold Chevron*, and *Fine Stipple Grain*—with a visual 3-column e-ink
+    picker plus **Scale (`25–250%`)**, **Strength/Depth**, and **Invert**
+    controls. Available on the **Texture** brush, **Tone Shader**, the **Fill
+    (Paint Bucket)** tool (Flat, Linear, and Circular gradients), and
+    optionally on any standard **Brush**, **Pencil**, or **Airbrush**.
+  - **Dash 45**: Canvas-anchored parallel diagonal hatching dashes (default
+    `45°`, adjustable `0–180°`) with crisp scattered edges, pressure-sensitive
+    tone buildup, **Dash size**, **Density**, **Softness**, and **Flow**.
+  - **Denimite**: Dense canvas-anchored field of short tangled micro-fibers
+    with scattered edges and **Fiber size**, **Density**, **Softness**, and
+    **Flow** controls.
+  - **Tone Shader**: Soft velvety shading brush modulated by a fixed
+    fine-tooth grain (default *Fine Tooth*) that reveals delicate texture on
+    light strokes and smoothly fills to deep solid tone on firm or layered
+    passes.
+  - **Texture**: Dedicated generic texture-painting brush that paints any
+    texture from the Texture Library in canvas-anchored alignment with
+    **Scale**, **Depth**, **Angle (`0–180°`)**, **Invert**, **Softness**, and
+    **Flow**.
+
 - **New pattern & decorative brushes (Doodle Dots, Cut Out, Ribbon, Grid, Tube)**:
   Added five new built-in brushes under **Airbrush, Stipple & Texture**:
   - **Doodle Dots**: Lays a playful trail of dots along your stroke with

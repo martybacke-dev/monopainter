@@ -164,6 +164,9 @@ final class ToolControls {
             form.visibleWhen((View)minLoad.getParent(), ToolSettings::limitsPaint);
             form.hint("Rub your pen in the color selector to pick up more paint.");
         }
+        if (!technicalFineliner) {
+            textureControls(form, true, false, false);
+        }
         if (current.tool == ToolSettings.Tool.WATERCOLOR) form.hint("Black dots; white adds no ink.");
         else if (current.tool == ToolSettings.Tool.FLAT_WASH) form.hint("Even gray; darker marks stay.");
         else if (current.tool == ToolSettings.Tool.WET_WATERCOLOR)
@@ -230,6 +233,7 @@ final class ToolControls {
             tagSlider(form.slider("Upright tip at full pressure", s -> "Upright tip\n" + s.tip + " px",
                     s -> s.minimum, s -> s.maximum, s -> s.tip, (s, tip) -> s.options(tip, s.soft, s.tilt)), "tool_setting.upright_tip");
         }
+        textureControls(form, true, false, false);
     }
 
     /** The eraser and airbrush share a soft round footprint sized by pressure. */
@@ -411,6 +415,46 @@ final class ToolControls {
             form.hint("Draws a 3D shaded or wireframe tube that coils over itself as you stroke.");
             return;
         }
+        if (current.pattern == ToolSettings.Pattern.DASH_45) {
+            form.footprint(84, textSize);
+            sizes(form, "brush size", 128);
+            tagSlider(form.slider("Dash angle", s -> "Dash angle\n" + s.angle + "°",
+                    s -> 0, s -> 180, s -> s.angle, ToolSettings::angle), "tool_setting.dash_angle");
+            tagSlider(form.percent("Dash size", s -> s.spacing, ToolSettings::spacing), "tool_setting.dash_size");
+            tagSlider(form.percent("Density", s -> s.grain, ToolSettings::grain), "tool_setting.dash_density");
+            tagSlider(form.percent("Softness", s -> s.softness, ToolSettings::softness), "tool_setting.softness");
+            tagSlider(form.percent("Flow", s -> s.strength, ToolSettings::strength), "tool_setting.flow");
+            form.hint("Canvas-anchored parallel diagonal dashes. Lighter pressure lays finer pale dashes; layer passes to darken.");
+            return;
+        }
+        if (current.pattern == ToolSettings.Pattern.DENIMITE) {
+            form.footprint(84, textSize);
+            sizes(form, "brush size", 128);
+            tagSlider(form.percent("Fiber size", s -> s.spacing, ToolSettings::spacing), "tool_setting.fiber_size");
+            tagSlider(form.percent("Density", s -> s.grain, ToolSettings::grain), "tool_setting.fiber_density");
+            tagSlider(form.percent("Softness", s -> s.softness, ToolSettings::softness), "tool_setting.softness");
+            tagSlider(form.percent("Flow", s -> s.strength, ToolSettings::strength), "tool_setting.flow");
+            form.hint("Tangled short woven micro-fibers that build crisp fibrous shading without muddying.");
+            return;
+        }
+        if (current.pattern == ToolSettings.Pattern.TONE_SHADER) {
+            form.footprint(84, textSize);
+            textureControls(form, false, false, true);
+            sizes(form, "diameter", 128);
+            tagSlider(form.percent("Softness", s -> s.softness, ToolSettings::softness), "tool_setting.softness");
+            tagSlider(form.percent("Flow", s -> s.strength, ToolSettings::strength), "tool_setting.flow");
+            form.hint("Soft velvety shader with fixed paper tooth. Light strokes reveal the grain; firm or layered strokes build deep solid tone.");
+            return;
+        }
+        if (current.pattern == ToolSettings.Pattern.TEXTURE) {
+            form.footprint(84, textSize);
+            textureControls(form, false, true, false);
+            sizes(form, "brush size", 128);
+            tagSlider(form.percent("Softness", s -> s.softness, ToolSettings::softness), "tool_setting.softness");
+            tagSlider(form.percent("Flow", s -> s.strength, ToolSettings::strength), "tool_setting.flow");
+            form.hint("Paints any seamless texture from the Texture Library in canvas-anchored alignment.");
+            return;
+        }
         if (current.pattern != ToolSettings.Pattern.NONE) {
             form.footprint(84, textSize);
             if (monoline) {
@@ -430,15 +474,106 @@ final class ToolControls {
         tagSlider(form.percent("Flow", s -> s.strength, ToolSettings::strength), "tool_setting.flow");
         tagSlider(form.percent("Scatter", s -> s.scatter, ToolSettings::scatter), "tool_setting.scatter");
         tagSlider(form.percent("Spacing", s -> s.spacing, ToolSettings::spacing), "tool_setting.spacing");
+        textureControls(form, true, false, false);
         form.hint("Pressure sets the size. Raise scatter and spacing for stipple, spray or splatter.");
     }
 
     private static void fill(SettingsForm form, ToolSettings current) {
-        if (current.gradient == ToolSettings.Gradient.FLAT) return;
-        tagSlider(form.percent("Tolerance", s -> s.tolerance, ToolSettings::tolerance), "tool_setting.tolerance");
-        form.hint(current.gradient == ToolSettings.Gradient.CIRCULAR
-                ? "Drag from center to edge, then choose a second color."
-                : "Drag along the gradient, then choose a second color.");
+        if (current.gradient != ToolSettings.Gradient.FLAT) {
+            tagSlider(form.percent("Tolerance", s -> s.tolerance, ToolSettings::tolerance), "tool_setting.tolerance");
+            form.hint(current.gradient == ToolSettings.Gradient.CIRCULAR
+                    ? "Drag from center to edge, then choose a second color."
+                    : "Drag along the gradient, then choose a second color.");
+        }
+        textureControls(form, true, false, false);
+    }
+
+    /**
+     * Shared Texture Library selector row + Scale, Depth/Strength, optional Angle, and Invert controls.
+     * When {@code allowNone} is true, the detail sliders stay hidden until a texture is selected.
+     */
+    private static void textureControls(SettingsForm form, boolean allowNone, boolean showAngle, boolean toneShaderDefault) {
+        LinearLayout row = new LinearLayout(form.context);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        row.setPadding(Ui.dp(form.context, 6), Ui.dp(form.context, 6), Ui.dp(form.context, 6), Ui.dp(form.context, 6));
+        row.setBackground(Ui.outline(android.graphics.Color.WHITE, Ui.dp(form.context, 1), 0xffbbbbbb, Ui.dp(form.context, 6)));
+        row.setClickable(true);
+        row.setFocusable(true);
+
+        android.widget.ImageView thumb = new android.widget.ImageView(form.context);
+        thumb.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        thumb.setBackground(Ui.outline(1, 0xffcccccc, Ui.dp(form.context, 3)));
+        row.addView(thumb, new LinearLayout.LayoutParams(Ui.dp(form.context, 40), Ui.dp(form.context, 40)));
+
+        android.widget.TextView label = new android.widget.TextView(form.context);
+        label.setTextColor(android.graphics.Color.BLACK);
+        label.setPadding(Ui.dp(form.context, 10), 0, Ui.dp(form.context, 6), 0);
+        row.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        android.widget.TextView action = new android.widget.TextView(form.context);
+        action.setText("Choose\u2026");
+        action.setTextColor(0xff444444);
+        row.addView(action);
+
+        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(-1, -2);
+        rowLp.setMargins(0, Ui.dp(form.context, 6), 0, Ui.dp(form.context, 4));
+        form.content.addView(row, rowLp);
+        Tooltips.set(row, "tool_setting.texture_pick");
+
+        java.util.function.Function<ToolSettings, TextureLibrary.Texture> resolved = s -> {
+            if (s.texture != TextureLibrary.Texture.NONE) return s.texture;
+            if (allowNone) return TextureLibrary.Texture.NONE;
+            return toneShaderDefault ? TextureLibrary.Texture.FINE_TOOTH : TextureLibrary.Texture.CRACKLE;
+        };
+
+        Runnable syncRow = () -> {
+            ToolSettings s = form.current();
+            TextureLibrary.Texture tex = resolved.apply(s);
+            thumb.setImageBitmap(TexturePickerDialog.thumbnail(tex, s.textureInvert));
+            String prefix = allowNone ? "Texture: " : "";
+            label.setText(prefix + (tex == TextureLibrary.Texture.NONE ? "None" : tex.label));
+            row.setContentDescription("Texture: " + tex.label + ". Tap to choose.");
+        };
+        form.addRefresher(syncRow);
+        syncRow.run();
+
+        row.setOnClickListener(v -> {
+            if (!(form.context instanceof PaintActivity)) return;
+            PaintActivity app = (PaintActivity) form.context;
+            ToolSettings s = form.current();
+            TexturePickerDialog.show(app, resolved.apply(s), allowNone, s.textureInvert,
+                    picked -> form.apply(cur -> cur.texture(picked)));
+        });
+
+        SeekBar scale = form.slider("Texture scale", s -> "Scale\n" + s.textureScale + "%",
+                s -> TextureLibrary.MIN_SCALE, s -> TextureLibrary.MAX_SCALE,
+                s -> s.textureScale, ToolSettings::textureScale);
+        tagSlider(scale, "tool_setting.texture_scale");
+
+        String depthName = allowNone ? "Texture strength" : "Depth";
+        SeekBar strength = form.percent("Texture depth", depthName,
+                s -> s.textureStrength, ToolSettings::textureStrength);
+        tagSlider(strength, "tool_setting.texture_strength");
+
+        SeekBar angle = null;
+        if (showAngle) {
+            angle = form.slider("Texture angle", s -> "Angle\n" + s.angle + "°",
+                    s -> 0, s -> 180, s -> s.angle, ToolSettings::angle);
+            tagSlider(angle, "tool_setting.texture_angle");
+        }
+
+        android.widget.CheckBox invert = form.check("Invert texture",
+                s -> s.textureInvert, ToolSettings::textureInvert);
+        Tooltips.set(invert, "tool_setting.texture_invert");
+
+        if (allowNone) {
+            java.util.function.Predicate<ToolSettings> active = s -> s.texture != TextureLibrary.Texture.NONE;
+            form.visibleWhen((View) scale.getParent(), active);
+            form.visibleWhen((View) strength.getParent(), active);
+            if (angle != null) form.visibleWhen((View) angle.getParent(), active);
+            form.visibleWhen(invert, active);
+        }
     }
 
     private static void shapes(SettingsForm form, ToolSettings current) {

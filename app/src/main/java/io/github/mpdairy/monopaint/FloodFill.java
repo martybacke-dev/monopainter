@@ -10,6 +10,9 @@ final class FloodFill {
     private final boolean regionOnly;
     private final ToolSettings.Gradient type;
     private final float startX, startY, dx, dy, lengthSquared;
+    private final TextureLibrary.Texture fillTexture;
+    private final int fillTextureScale, fillTextureStrength;
+    private final boolean fillTextureInvert;
     private final java.util.BitSet visited;
     private long[] spans;
     private int size;
@@ -17,11 +20,18 @@ final class FloodFill {
         this(document,x,y,target,0);
     }
     FloodFill(ToneDocument document, int x, int y, int target, int tolerancePercent) {
-        this(document,x,y,target,tolerancePercent,false,false,x,y,x,y,target,ToolSettings.Gradient.LINEAR);
+        this(document,x,y,target,tolerancePercent,false,false,x,y,x,y,target,ToolSettings.Gradient.LINEAR,
+                TextureLibrary.Texture.NONE,TextureLibrary.DEFAULT_SCALE,TextureLibrary.DEFAULT_STRENGTH,false);
+    }
+    FloodFill(ToneDocument document, int x, int y, int target, int tolerancePercent,
+              TextureLibrary.Texture texture, int textureScale, int textureStrength, boolean textureInvert) {
+        this(document,x,y,target,tolerancePercent,false,false,x,y,x,y,target,ToolSettings.Gradient.LINEAR,
+                texture,textureScale,textureStrength,textureInvert);
     }
     /** A flat fill that only finds its region: see {@link #region}. */
     static FloodFill region(ToneDocument document, int x, int y, int tolerancePercent) {
-        return new FloodFill(document,x,y,255,tolerancePercent,false,true,x,y,x,y,255,ToolSettings.Gradient.LINEAR);
+        return new FloodFill(document,x,y,255,tolerancePercent,false,true,x,y,x,y,255,ToolSettings.Gradient.LINEAR,
+                TextureLibrary.Texture.NONE,TextureLibrary.DEFAULT_SCALE,TextureLibrary.DEFAULT_STRENGTH,false);
     }
     FloodFill(ToneDocument document, int x, int y, int first, int tolerancePercent,
               float startX, float startY, float endX, float endY, int second) {
@@ -29,15 +39,27 @@ final class FloodFill {
     }
     FloodFill(ToneDocument document, int x, int y, int first, int tolerancePercent,
               float startX, float startY, float endX, float endY, int second, ToolSettings.Gradient type) {
-        this(document,x,y,first,tolerancePercent,true,false,startX,startY,endX,endY,second,type);
+        this(document,x,y,first,tolerancePercent,true,false,startX,startY,endX,endY,second,type,
+                TextureLibrary.Texture.NONE,TextureLibrary.DEFAULT_SCALE,TextureLibrary.DEFAULT_STRENGTH,false);
+    }
+    FloodFill(ToneDocument document, int x, int y, int first, int tolerancePercent,
+              float startX, float startY, float endX, float endY, int second, ToolSettings.Gradient type,
+              TextureLibrary.Texture texture, int textureScale, int textureStrength, boolean textureInvert) {
+        this(document,x,y,first,tolerancePercent,true,false,startX,startY,endX,endY,second,type,
+                texture,textureScale,textureStrength,textureInvert);
     }
     private FloodFill(ToneDocument document, int x, int y, int first, int tolerancePercent,
-                      boolean gradient, boolean regionOnly, float startX, float startY, float endX, float endY, int second, ToolSettings.Gradient type) {
+                      boolean gradient, boolean regionOnly, float startX, float startY, float endX, float endY, int second, ToolSettings.Gradient type,
+                      TextureLibrary.Texture texture, int textureScale, int textureStrength, boolean textureInvert) {
         if(type==null) throw new IllegalArgumentException("Invalid gradient type");
         if(first<ToneDocument.ERASE || first>255 || second<ToneDocument.ERASE || second>255)
             throw new IllegalArgumentException("Invalid fill color");
         this.type=type;
         if(tolerancePercent<0||tolerancePercent>100)throw new IllegalArgumentException("Invalid fill tolerance");
+        this.fillTexture = texture == null ? TextureLibrary.Texture.NONE : texture;
+        this.fillTextureScale = Math.max(TextureLibrary.MIN_SCALE, Math.min(TextureLibrary.MAX_SCALE, textureScale));
+        this.fillTextureStrength = Math.max(0, Math.min(100, textureStrength));
+        this.fillTextureInvert = textureInvert;
         this.document = document; this.target = second; this.first = first; this.gradient = gradient; this.regionOnly = regionOnly;
         this.startX=startX; this.startY=startY; dx=endX-startX; dy=endY-startY;
         lengthSquared=dx*dx+dy*dy;
@@ -45,7 +67,8 @@ final class FloodFill {
         visited=new java.util.BitSet(document.width*document.height);
         source = document.layerTone(x,y); document.begin();
         spans = new long[Math.min(256, document.width * document.height)];
-        if (regionOnly || gradient || target==ToneDocument.ERASE || source != target || tolerance>0 || document.opacity(x,y)<255) schedule(x,y);
+        boolean hasTex = !document.isMaskingTarget() && fillTexture != TextureLibrary.Texture.NONE && fillTextureStrength > 0;
+        if (regionOnly || gradient || hasTex || target==ToneDocument.ERASE || source != target || tolerance>0 || document.opacity(x,y)<255) schedule(x,y);
     }
     boolean advance(int budget) {
         int work = 0;
@@ -79,11 +102,17 @@ final class FloodFill {
     }
     private void paintAt(int x,int y) {
         if(regionOnly) return;
-        PaperTexture.Config texture = document.isMaskingTarget() ? PaperTexture.Config.NONE : document.paperTexture();
+        boolean masking = document.isMaskingTarget();
+        PaperTexture.Config texture = masking ? PaperTexture.Config.NONE : document.paperTexture();
         float contact = texture.isActive() ? texture.contact(x, y, 0.5f) : 1f;
+        boolean hasFillTex = !masking && fillTexture != TextureLibrary.Texture.NONE && fillTextureStrength > 0;
+        if (hasFillTex) {
+            float tv = TextureLibrary.sample(fillTexture, x + 0.5f, y + 0.5f, fillTextureScale, fillTextureInvert);
+            contact *= TextureLibrary.applyStrength(tv, fillTextureStrength);
+        }
         if(!gradient || first==target) {
             if(target==ToneDocument.ERASE) {
-                if(texture.isActive()) document.eraseFromBase(x,y,contact);
+                if(texture.isActive() || hasFillTex) document.eraseFromBase(x,y,contact);
                 else document.paintTone(x,y,255,0);
             } else document.paintTone(x,y,target,Math.round(255*contact));
             return;

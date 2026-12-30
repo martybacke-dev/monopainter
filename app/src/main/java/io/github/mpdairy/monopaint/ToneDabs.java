@@ -13,14 +13,24 @@ final class ToneDabs {
      * is {@link ToneDocument#ERASE}, otherwise sprays {@code gray}; {@code flow} scales its strength.
      */
     static void soft(ToneDocument doc, float cx, float cy, float radius, int softness, float pressure, float flow, int gray) {
+        soft(doc, cx, cy, radius, softness, pressure, flow, gray,
+                TextureLibrary.Texture.NONE, TextureLibrary.DEFAULT_SCALE, TextureLibrary.DEFAULT_STRENGTH, false);
+    }
+    static void soft(ToneDocument doc, float cx, float cy, float radius, int softness, float pressure, float flow, int gray,
+                     TextureLibrary.Texture brushTex, int texScale, int texStrength, boolean texInvert) {
         int l = Math.max(0,(int)Math.floor(cx-radius)), t = Math.max(0,(int)Math.floor(cy-radius));
         int r = Math.min(doc.width,(int)Math.ceil(cx+radius)), b = Math.min(doc.height,(int)Math.ceil(cy+radius));
         PaperTexture.Config texture = doc.isMaskingTarget() ? PaperTexture.Config.NONE : doc.paperTexture();
         boolean textured = texture.isActive();
+        boolean hasBrushTex = !doc.isMaskingTarget() && brushTex != null && brushTex != TextureLibrary.Texture.NONE && texStrength > 0;
         for (int y=t;y<b;y++) for (int x=l;x<r;x++) {
             float q = ((x+.5f-cx)*(x+.5f-cx)+(y+.5f-cy)*(y+.5f-cy))/(radius*radius);
             if (q >= 1) continue;
             float contact = textured ? texture.contact(x, y, pressure) : 1f;
+            if (hasBrushTex) {
+                float tv = TextureLibrary.sample(brushTex, x + 0.5f, y + 0.5f, texScale, texInvert);
+                contact *= TextureLibrary.applyStrength(tv, texStrength);
+            }
             if (contact <= .001f) continue;
             if (softness == 0 && gray == ToneDocument.ERASE) { doc.eraseTone(x,y,contact); continue; }
             float feather = Math.max(.01f, softness/100f);
@@ -100,11 +110,17 @@ final class ToneDabs {
         pencil(doc, cx, cy, major, minor, angle, pressure, gray, hardness, grainSize, erasing, -1, 0f);
     }
     static void pencil(ToneDocument doc, float cx, float cy, float major, float minor, float angle, float pressure, int gray, int hardness, int grainSize, boolean erasing, int pressureSensitivity, float tiltFade) {
+        pencil(doc, cx, cy, major, minor, angle, pressure, gray, hardness, grainSize, erasing, pressureSensitivity, tiltFade,
+                TextureLibrary.Texture.NONE, TextureLibrary.DEFAULT_SCALE, TextureLibrary.DEFAULT_STRENGTH, false);
+    }
+    static void pencil(ToneDocument doc, float cx, float cy, float major, float minor, float angle, float pressure, int gray, int hardness, int grainSize, boolean erasing, int pressureSensitivity, float tiltFade,
+                       TextureLibrary.Texture brushTex, int texScale, int texStrength, boolean texInvert) {
         float cs=(float)Math.cos(angle), sn=(float)Math.sin(angle), radius=major/2;
         int l=Math.max(0,(int)Math.floor(cx-radius)),t=Math.max(0,(int)Math.floor(cy-radius));
         int r=Math.min(doc.width,(int)Math.ceil(cx+radius)),b=Math.min(doc.height,(int)Math.ceil(cy+radius));
         PaperTexture.Config texture = doc.isMaskingTarget() ? PaperTexture.Config.NONE : doc.paperTexture();
         boolean textured = texture.isActive();
+        boolean hasBrushTex = !doc.isMaskingTarget() && brushTex != null && brushTex != TextureLibrary.Texture.NONE && texStrength > 0;
         float g = Math.max(0f, Math.min(1f, grainSize / 100f));
         int cell = 2 + Math.min(2, grainSize / 34);
         float edgeScale = 4f - 2.5f * g;
@@ -142,6 +158,11 @@ final class ToneDabs {
                 float s = texture.strength / 100f;
                 grain = grain * (1f - 0.75f * s) + texture.height(x, y) * (0.75f * s);
                 contact = texture.contact(x, y, pressure);
+            }
+            if (hasBrushTex) {
+                float tv = TextureLibrary.sample(brushTex, x + 0.5f, y + 0.5f, texScale, texInvert);
+                contact *= TextureLibrary.applyStrength(tv, texStrength);
+                if (contact <= 0.001f) continue;
             }
             float hard=hardness/100f;
             // Paper tooth takes less graphite but never none, and its valleys never fill to full darkness,
@@ -765,6 +786,273 @@ final class ToneDabs {
 
                 int tone = Math.round(shadowTone + (highlightTone - shadowTone) * lit);
                 doc.sprayTone(x, y, Math.max(0, Math.min(255, tone)), alpha);
+            }
+        }
+    }
+
+    /**
+     * Canvas-anchored parallel diagonal dashes for the Dash 45 brush.
+     * {@code angleDeg}: dash orientation (45° rises bottom-left to top-right).
+     * {@code sizePct}: dash length & track spacing (0–100).
+     * {@code densityPct}: dash packing density (0–100).
+     */
+    static void dash45Dab(ToneDocument doc, float cx, float cy, float radius, int softness,
+                          float pressure, float flow, int gray, int sizePct, int densityPct, int angleDeg) {
+        if (flow <= 0.001f || radius <= 0.5f) return;
+        int left = Math.max(0, (int) Math.floor(cx - radius));
+        int right = Math.min(doc.width, (int) Math.ceil(cx + radius));
+        int top = Math.max(0, (int) Math.floor(cy - radius));
+        int bottom = Math.min(doc.height, (int) Math.ceil(cy + radius));
+        if (left >= right || top >= bottom) return;
+
+        float scale = 0.65f + 1.35f * (sizePct / 100f);
+        float pitch = 4.6f * scale;
+        float halfW = Math.max(0.50f, 0.58f * (0.78f + 0.44f * (sizePct / 100f)));
+        float segLen = 19.0f * scale;
+        float density = 0.22f + 0.78f * (densityPct / 100f);
+
+        // Screen Y points downward, so positive angleDeg rises bottom-left to top-right.
+        double rad = Math.toRadians(angleDeg);
+        float tx = (float) Math.cos(rad);
+        float ty = -(float) Math.sin(rad);
+        float nx = (float) Math.sin(rad);
+        float ny = (float) Math.cos(rad);
+
+        float feather = Math.max(0.05f, softness / 100f);
+        float inner = Math.max(0f, radius * (1f - feather));
+        float invSpan = 1f / Math.max(1e-4f, radius - inner);
+        float pScale = (0.16f + 0.62f * pressure) * flow;
+
+        PaperTexture.Config texture = doc.isMaskingTarget() ? PaperTexture.Config.NONE : doc.paperTexture();
+        boolean textured = texture.isActive();
+
+        for (int y = top; y < bottom; y++) {
+            float py = y + 0.5f;
+            float dy = py - cy;
+            float dy2 = dy * dy;
+            for (int x = left; x < right; x++) {
+                float px = x + 0.5f;
+                float dx = px - cx;
+                float d2 = dx * dx + dy2;
+                if (d2 >= radius * radius) continue;
+                float dist = (float) Math.sqrt(d2);
+                float mask;
+                if (dist <= inner || softness == 0) {
+                    mask = 1f;
+                } else {
+                    float t = Math.min(1f, (dist - inner) * invSpan);
+                    mask = 1f - t;
+                }
+                if (mask <= 0.001f) continue;
+
+                float u = px * tx + py * ty;
+                float v = px * nx + py * ny;
+                int row = (int) Math.floor(v / pitch);
+                float rowJit = (hatchHash(row, 1, 0x3a11) - 0.5f) * 0.26f * pitch;
+                float dv = Math.abs(v - ((row + 0.5f) * pitch + rowJit));
+                float lineCov = Math.max(0f, Math.min(1f, halfW + 0.5f - dv));
+                if (lineCov <= 0.001f) continue;
+
+                float uShifted = u + hatchHash(row, 2, 0x4b22) * segLen;
+                int seg = (int) Math.floor(uShifted / segLen);
+                float lu = (uShifted - seg * segLen) / segLen;
+
+                float dashFrac = Math.min(0.84f, (0.30f + 0.44f * hatchHash(row, seg, 0x5c33)) * (0.62f + 0.50f * density));
+                float dashStart = hatchHash(row, seg, 0x6d44) * (1f - dashFrac);
+                float dashEnd = dashStart + dashFrac;
+                if (lu <= dashStart || lu >= dashEnd) continue;
+
+                // Soft rim drops whole dashes cleanly instead of creating gray blur.
+                float pri = hatchHash(row, seg, 0x7e55);
+                float thresh = mask * (0.32f + 0.85f * density) * (0.55f + 0.45f * pressure);
+                if (pri > thresh) continue;
+
+                float endDistPx = Math.min(lu - dashStart, dashEnd - lu) * segLen;
+                float endCap = Math.min(1f, endDistPx * 0.9f + 0.15f);
+                float dashVar = 0.78f + 0.22f * hatchHash(row, seg, 0x8f66);
+                float contact = textured ? texture.contact(x, y, pressure) : 1f;
+                float alpha = Math.min(1f, lineCov * endCap * dashVar * pScale * contact);
+                if (alpha <= 0.001f) continue;
+                if (gray == ToneDocument.ERASE) doc.eraseTone(x, y, alpha);
+                else doc.sprayTone(x, y, gray, alpha);
+            }
+        }
+    }
+
+    /**
+     * Canvas-anchored tangled short micro-fibers for the Denimite brush.
+     * {@code sizePct}: fiber scale (0–100). {@code densityPct}: fiber packing (0–100).
+     */
+    static void denimiteDab(ToneDocument doc, float cx, float cy, float radius, int softness,
+                            float pressure, float flow, int gray, int sizePct, int densityPct) {
+        if (flow <= 0.001f || radius <= 0.5f) return;
+        int left = Math.max(0, (int) Math.floor(cx - radius));
+        int right = Math.min(doc.width, (int) Math.ceil(cx + radius));
+        int top = Math.max(0, (int) Math.floor(cy - radius));
+        int bottom = Math.min(doc.height, (int) Math.ceil(cy + radius));
+        if (left >= right || top >= bottom) return;
+
+        byte[] covTile = TextureLibrary.denimiteCoverage();
+        byte[] priTile = TextureLibrary.denimitePriority();
+        float scale = 0.65f + 1.35f * (sizePct / 100f);
+        float invScale = 1f / scale;
+        float density = 0.18f + 0.82f * (densityPct / 100f);
+
+        float feather = Math.max(0.05f, softness / 100f);
+        float inner = Math.max(0f, radius * (1f - feather));
+        float invSpan = 1f / Math.max(1e-4f, radius - inner);
+        float pScale = (0.22f + 0.68f * pressure) * flow;
+
+        PaperTexture.Config texture = doc.isMaskingTarget() ? PaperTexture.Config.NONE : doc.paperTexture();
+        boolean textured = texture.isActive();
+
+        for (int y = top; y < bottom; y++) {
+            float py = y + 0.5f;
+            float dy = py - cy;
+            float dy2 = dy * dy;
+            int ty = ((int) Math.floor(py * invScale)) & TextureLibrary.MASK;
+            int rowOff = ty * TextureLibrary.TILE;
+            for (int x = left; x < right; x++) {
+                float px = x + 0.5f;
+                float dx = px - cx;
+                float d2 = dx * dx + dy2;
+                if (d2 >= radius * radius) continue;
+                int tx = ((int) Math.floor(px * invScale)) & TextureLibrary.MASK;
+                int idx = rowOff + tx;
+                int rawCov = covTile[idx] & 255;
+                if (rawCov == 0) continue;
+
+                float dist = (float) Math.sqrt(d2);
+                float mask;
+                if (dist <= inner || softness == 0) {
+                    mask = 1f;
+                } else {
+                    float t = Math.min(1f, (dist - inner) * invSpan);
+                    mask = 1f - t;
+                }
+                if (mask <= 0.001f) continue;
+
+                float pri = (priTile[idx] & 255) * (1f / 255f);
+                float thresh = mask * (0.25f + 0.88f * density) * (0.50f + 0.50f * pressure);
+                if (pri > thresh) continue;
+
+                float vis = Math.min(1f, (thresh - pri) * 5.0f + 0.35f);
+                float cov = rawCov * (1f / 255f);
+                float contact = textured ? texture.contact(x, y, pressure) : 1f;
+                float alpha = Math.min(1f, cov * vis * pScale * contact);
+                if (alpha <= 0.001f) continue;
+                if (gray == ToneDocument.ERASE) doc.eraseTone(x, y, alpha);
+                else doc.sprayTone(x, y, gray, alpha);
+            }
+        }
+    }
+
+    /**
+     * Soft feathered shading brush modulated by a fixed canvas-anchored tooth texture
+     * (defaulting to {@link TextureLibrary.Texture#FINE_TOOTH}). Light passes show rich fine
+     * grain; heavier pressure or repeated passes smoothly fill valleys into solid dark tone.
+     */
+    static void toneShaderDab(ToneDocument doc, float cx, float cy, float radius, int softness,
+                              float pressure, float flow, int gray,
+                              TextureLibrary.Texture brushTex, int scalePct, int depthPct, boolean invert) {
+        if (flow <= 0.001f || radius <= 0.5f) return;
+        int left = Math.max(0, (int) Math.floor(cx - radius));
+        int right = Math.min(doc.width, (int) Math.ceil(cx + radius));
+        int top = Math.max(0, (int) Math.floor(cy - radius));
+        int bottom = Math.min(doc.height, (int) Math.ceil(cy + radius));
+        if (left >= right || top >= bottom) return;
+
+        TextureLibrary.Texture tex = (brushTex == null || brushTex == TextureLibrary.Texture.NONE)
+                ? TextureLibrary.Texture.FINE_TOOTH : brushTex;
+        float depth = Math.max(0f, Math.min(1f, depthPct / 100f));
+        float valleyLift = 0.58f * pressure * pressure;
+        float effectiveDepth = depth * (1f - valleyLift);
+        float feather = Math.max(0.05f, softness / 100f);
+        float r2 = radius * radius;
+
+        PaperTexture.Config pageTex = doc.isMaskingTarget() ? PaperTexture.Config.NONE : doc.paperTexture();
+        boolean hasPageTex = pageTex.isActive();
+
+        for (int y = top; y < bottom; y++) {
+            float py = y + 0.5f;
+            float dy = py - cy;
+            float dy2 = dy * dy;
+            for (int x = left; x < right; x++) {
+                float px = x + 0.5f;
+                float dx = px - cx;
+                float q = (dx * dx + dy2) / r2;
+                if (q >= 1f) continue;
+                float edge = Math.min(1f, (1f - q) / feather);
+                float mask = edge * edge;
+                if (mask <= 0.001f) continue;
+
+                float tv = TextureLibrary.sample(tex, px, py, scalePct, invert);
+                float grainMod = 1f - effectiveDepth * (1f - tv);
+                float contact = hasPageTex ? pageTex.contact(x, y, pressure) : 1f;
+                float alpha = Math.min(1f, (0.06f + 0.24f * pressure) * mask * grainMod * flow * contact);
+                if (alpha <= 0.001f) continue;
+                if (gray == ToneDocument.ERASE) doc.eraseTone(x, y, alpha);
+                else doc.sprayTone(x, y, gray, alpha);
+            }
+        }
+    }
+
+    /**
+     * Generic texture-painting brush that stamps any tile from {@link TextureLibrary}
+     * in a canvas-anchored frame with configurable scale, depth, rotation angle, and invert.
+     */
+    static void textureDab(ToneDocument doc, float cx, float cy, float radius, int softness,
+                           float pressure, float flow, int gray,
+                           TextureLibrary.Texture brushTex, int scalePct, int depthPct, boolean invert, int angleDeg) {
+        if (flow <= 0.001f || radius <= 0.5f) return;
+        int left = Math.max(0, (int) Math.floor(cx - radius));
+        int right = Math.min(doc.width, (int) Math.ceil(cx + radius));
+        int top = Math.max(0, (int) Math.floor(cy - radius));
+        int bottom = Math.min(doc.height, (int) Math.ceil(cy + radius));
+        if (left >= right || top >= bottom) return;
+
+        TextureLibrary.Texture tex = (brushTex == null || brushTex == TextureLibrary.Texture.NONE)
+                ? TextureLibrary.Texture.CRACKLE : brushTex;
+        double rad = Math.toRadians(angleDeg);
+        float cs = angleDeg == 0 ? 1f : (float) Math.cos(rad);
+        float sn = angleDeg == 0 ? 0f : (float) Math.sin(rad);
+
+        float feather = Math.max(0.05f, softness / 100f);
+        float inner = Math.max(0f, radius * (1f - feather));
+        float invSpan = 1f / Math.max(1e-4f, radius - inner);
+        float pScale = (0.14f + 0.42f * pressure) * flow;
+
+        PaperTexture.Config pageTex = doc.isMaskingTarget() ? PaperTexture.Config.NONE : doc.paperTexture();
+        boolean hasPageTex = pageTex.isActive();
+
+        for (int y = top; y < bottom; y++) {
+            float py = y + 0.5f;
+            float dy = py - cy;
+            float dy2 = dy * dy;
+            for (int x = left; x < right; x++) {
+                float px = x + 0.5f;
+                float dx = px - cx;
+                float d2 = dx * dx + dy2;
+                if (d2 >= radius * radius) continue;
+                float dist = (float) Math.sqrt(d2);
+                float mask;
+                if (dist <= inner || softness == 0) {
+                    mask = 1f;
+                } else {
+                    float t = Math.min(1f, (dist - inner) * invSpan);
+                    float inv = 1f - t;
+                    mask = inv * inv;
+                }
+                if (mask <= 0.001f) continue;
+
+                float tv = TextureLibrary.sample(tex, px, py, scalePct, invert, cs, sn);
+                float texMod = TextureLibrary.applyStrength(tv, depthPct);
+                if (texMod <= 0.001f) continue;
+                float contact = hasPageTex ? pageTex.contact(x, y, pressure) : 1f;
+                float alpha = Math.min(1f, texMod * mask * pScale * contact);
+                if (alpha <= 0.001f) continue;
+                if (gray == ToneDocument.ERASE) doc.eraseTone(x, y, alpha);
+                else doc.sprayTone(x, y, gray, alpha);
             }
         }
     }

@@ -95,7 +95,7 @@ final class ToolLibrary {
         return trimmed;
     }
     /** Current preset format. When appending a tool, bump this and extend {@link #toolCount}; when appending a field, bump this and read it from the new version. */
-    static final int FORMAT = 0x5453504f;
+    static final int FORMAT = 0x54535050;
     byte[] encode() throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream(); DataOutputStream out = new DataOutputStream(bytes);
         out.writeInt(FORMAT);
@@ -171,6 +171,10 @@ final class ToolLibrary {
         out.writeBoolean(settings.ignoreSystemCursor);
         out.writeByte(settings.lineStyle.ordinal());
         out.writeByte(settings.patternStyle);
+        out.writeByte(settings.texture.ordinal());
+        out.writeByte(settings.textureScale);
+        out.writeByte(settings.textureStrength);
+        out.writeBoolean(settings.textureInvert);
     }
     private static ToolSettings read(DataInputStream in, int version) throws IOException {
         int tool = in.readUnsignedByte();
@@ -208,17 +212,24 @@ final class ToolLibrary {
         boolean ignoreSystemCursor = version >= 0x5453504d && in.readBoolean();
         int lineStyleOrd = version >= 0x5453504e ? in.readUnsignedByte() : 0;
         int patternStyle = version >= 0x5453504f ? in.readUnsignedByte() : 0;
+        int textureOrd = version >= 0x54535050 ? in.readUnsignedByte() : 0;
+        int textureScale = version >= 0x54535050 ? in.readUnsignedByte() : TextureLibrary.DEFAULT_SCALE;
+        int textureStrength = version >= 0x54535050 ? in.readUnsignedByte() : TextureLibrary.DEFAULT_STRENGTH;
+        boolean textureInvert = version >= 0x54535050 && in.readBoolean();
         if(shape>=ToolSettings.Shape.values().length) throw new IOException("Unknown shape");
         if(lineStyleOrd>=ToolSettings.LineStyle.values().length) throw new IOException("Unknown line style");
         if(pattern>=ToolSettings.Pattern.values().length) throw new IOException("Unknown pattern");
         if(patternStyle>ToolSettings.MAX_PATTERN_STYLE) throw new IOException("Unknown pattern style");
+        if(textureOrd>=TextureLibrary.Texture.values().length) throw new IOException("Unknown texture");
+        if(textureScale<TextureLibrary.MIN_SCALE || textureScale>TextureLibrary.MAX_SCALE) throw new IOException("Invalid texture scale");
+        if(textureStrength>100) throw new IOException("Invalid texture strength");
         if(cursorOrd>=ToolSettings.CursorMode.values().length) throw new IOException("Unknown cursor mode");
         if(gradient>=ToolSettings.Gradient.values().length) throw new IOException("Unknown gradient type");
         if (head >= ToolSettings.Head.values().length) throw new IOException("Unknown brush head");
         // Earlier builds ignored Flat's stored thickness and always drew 1px.
         // Preserve that appearance until the user changes the new height slider.
         if (version < 0x5453503d && head == ToolSettings.Head.FLAT.ordinal()) headThickness=0;
-        return new ToolSettings(ToolSettings.Tool.values()[tool], minimum, maximum, tip, softness, tilt, hardness, tolerance, strength, pressureResponse, ToolSettings.Head.values()[head], angle, bristles, headThickness, ToolSettings.Gradient.values()[gradient], ToolSettings.Shape.values()[shape], filled, outlineWidth, carry, paintLoad, loadingSpeed, minimumLoad).lineStyle(ToolSettings.LineStyle.values()[lineStyleOrd]).clearWater(clearWater).coverage(coverage).grain(grain).scatter(scatter).spacing(spacing).pattern(ToolSettings.Pattern.values()[pattern]).patternStyle(patternStyle).cursor(ToolSettings.CursorMode.values()[cursorOrd], ignoreSystemCursor).automaticHead();
+        return new ToolSettings(ToolSettings.Tool.values()[tool], minimum, maximum, tip, softness, tilt, hardness, tolerance, strength, pressureResponse, ToolSettings.Head.values()[head], angle, bristles, headThickness, ToolSettings.Gradient.values()[gradient], ToolSettings.Shape.values()[shape], filled, outlineWidth, carry, paintLoad, loadingSpeed, minimumLoad).lineStyle(ToolSettings.LineStyle.values()[lineStyleOrd]).clearWater(clearWater).coverage(coverage).grain(grain).scatter(scatter).spacing(spacing).pattern(ToolSettings.Pattern.values()[pattern]).patternStyle(patternStyle).texture(TextureLibrary.Texture.values()[textureOrd]).textureScale(textureScale).textureStrength(textureStrength).textureInvert(textureInvert).cursor(ToolSettings.CursorMode.values()[cursorOrd], ignoreSystemCursor).automaticHead();
     }
     static final class Preset {
         final String id, name; final ToolSettings settings;

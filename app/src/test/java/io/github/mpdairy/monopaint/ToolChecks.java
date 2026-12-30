@@ -5,7 +5,7 @@ import java.util.Arrays;
 
 public final class ToolChecks {
     public static void main(String[] args) throws Exception {
-        gradientSettings(); presets(); favoriteIsolation(); favoriteNumbers(); flatHeight(); wideFlat(); customEdits(); presetDragOrder(); legacyPresets(); pressureResponse(); brushHeads(); tiltDirection(); sizeRanges(); fills(); tolerantFills(); softErase(); soften(); directionalBlend(); stumpStrength(); pencil(); brushPenMigration(); beforeLasso(); brushCursorSettings(); shapeLineStylePersistence();
+        gradientSettings(); presets(); favoriteIsolation(); favoriteNumbers(); flatHeight(); wideFlat(); customEdits(); presetDragOrder(); legacyPresets(); pressureResponse(); brushHeads(); tiltDirection(); sizeRanges(); fills(); tolerantFills(); softErase(); soften(); directionalBlend(); stumpStrength(); pencil(); brushPenMigration(); beforeLasso(); brushCursorSettings(); shapeLineStylePersistence(); textureSettingsPersistence();
         System.out.println("PASS: preset CRUD/order/recall/persistence, brush pen and lasso migration, bounded four-connected fill/cancel, soft eraser falloff, unbiased soften/edges, logical pencil texture/cap, brush cursor settings, shapes & line styles");
     }
     private static void shapeLineStylePersistence() throws Exception {
@@ -30,13 +30,48 @@ public final class ToolChecks {
         java.io.DataOutputStream out = new java.io.DataOutputStream(bytes);
         in.readInt(); out.writeInt(0x5453504d);
         byte[] record = new byte[90];
-        for (int i = 0; i < 26; i++) { in.readFully(record); in.skipBytes(2); out.write(record); }
+        for (int i = 0; i < 26; i++) { in.readFully(record); in.skipBytes(6); out.write(record); }
         out.writeUTF(in.readUTF()); int count = in.readInt(); out.writeInt(count);
-        for (int i = 0; i < count; i++) { out.writeUTF(in.readUTF()); out.writeUTF(in.readUTF()); in.readFully(record); in.skipBytes(2); out.write(record); }
+        for (int i = 0; i < count; i++) { out.writeUTF(in.readUTF()); out.writeUTF(in.readUTF()); in.readFully(record); in.skipBytes(6); out.write(record); }
         check(in.read() == -1, "0x5453504d fixture consumes every byte");
         ToolLibrary migrated = ToolLibrary.decode(bytes.toByteArray());
         check(migrated.current().shape == ToolSettings.Shape.OVAL && migrated.current().outlineWidth == 7
-                && migrated.current().lineStyle == ToolSettings.LineStyle.SOLID, "0x5453504d presets migrate with SOLID line style");
+                && migrated.current().lineStyle == ToolSettings.LineStyle.SOLID
+                && migrated.current().texture == TextureLibrary.Texture.NONE, "0x5453504d presets migrate with SOLID line style and NONE texture");
+    }
+    private static void textureSettingsPersistence() throws Exception {
+        ToolLibrary lib = new ToolLibrary();
+        lib.select(ToolSettings.Tool.FILL);
+        lib.edit(lib.current().texture(TextureLibrary.Texture.BRICK).textureScale(130).textureStrength(90).textureInvert(true));
+        ToolLibrary.Preset brickFill = lib.add("Brick fill");
+        ToolLibrary restored = ToolLibrary.decode(lib.encode());
+        check(restored.current().texture == TextureLibrary.Texture.BRICK
+                && restored.current().textureScale == 130
+                && restored.current().textureStrength == 90
+                && restored.current().textureInvert
+                && restored.activeId().equals(brickFill.id), "Texture settings survive ToolLibrary round-trip");
+        check(!lib.current().equals(lib.current().texture(TextureLibrary.Texture.NONE)), "Texture participates in settings identity");
+
+        // Backward-compatible decode of previous 0x5453504f (92-byte records without texture fields).
+        ToolLibrary prev = new ToolLibrary();
+        prev.select(ToolSettings.Tool.AIRBRUSH);
+        prev.edit(prev.current().pattern(ToolSettings.Pattern.GRID).patternStyle(3));
+        prev.add("Old grid");
+        java.io.DataInputStream in = new java.io.DataInputStream(new java.io.ByteArrayInputStream(prev.encode()));
+        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+        java.io.DataOutputStream out = new java.io.DataOutputStream(bytes);
+        in.readInt(); out.writeInt(0x5453504f);
+        byte[] record = new byte[92];
+        for (int i = 0; i < 26; i++) { in.readFully(record); in.skipBytes(4); out.write(record); }
+        out.writeUTF(in.readUTF()); int count = in.readInt(); out.writeInt(count);
+        for (int i = 0; i < count; i++) { out.writeUTF(in.readUTF()); out.writeUTF(in.readUTF()); in.readFully(record); in.skipBytes(4); out.write(record); }
+        check(in.read() == -1, "0x5453504f fixture consumes every byte");
+        ToolLibrary migrated = ToolLibrary.decode(bytes.toByteArray());
+        check(migrated.current().pattern == ToolSettings.Pattern.GRID && migrated.current().patternStyle == 3
+                && migrated.current().texture == TextureLibrary.Texture.NONE
+                && migrated.current().textureScale == TextureLibrary.DEFAULT_SCALE
+                && migrated.current().textureStrength == TextureLibrary.DEFAULT_STRENGTH
+                && !migrated.current().textureInvert, "0x5453504f presets migrate with default NONE texture");
     }
     private static void brushCursorSettings() throws Exception {
         ToolSettings brush = ToolSettings.defaults(ToolSettings.Tool.BRUSH);
@@ -91,9 +126,9 @@ public final class ToolChecks {
         java.io.DataInputStream in=new java.io.DataInputStream(new java.io.ByteArrayInputStream(library.encode()));
         java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();java.io.DataOutputStream out=new java.io.DataOutputStream(bytes);
         in.readInt();out.writeInt(0x54535049);byte[] record=new byte[75];
-        for(int i=0;i<26;i++){in.readFully(record);in.skipBytes(17);if(i!=12)out.write(record);}
+        for(int i=0;i<26;i++){in.readFully(record);in.skipBytes(21);if(i!=12)out.write(record);}
         out.writeUTF(in.readUTF());int count=in.readInt();out.writeInt(count);
-        for(int i=0;i<count;i++){out.writeUTF(in.readUTF());out.writeUTF(in.readUTF());in.readFully(record);in.skipBytes(17);out.write(record);}
+        for(int i=0;i<count;i++){out.writeUTF(in.readUTF());out.writeUTF(in.readUTF());in.readFully(record);in.skipBytes(21);out.write(record);}
         check(in.read()==-1,"Pre-lasso fixture consumes every byte");
         ToolLibrary restored=ToolLibrary.decode(bytes.toByteArray());
         check(restored.current().equals(library.current()) && restored.activeId().equals(library.activeId()),"Pre-lasso format keeps the selected favorite");
@@ -105,7 +140,7 @@ public final class ToolChecks {
         ToolLibrary library=new ToolLibrary();library.select(ToolSettings.Tool.BRUSH);library.edit(library.current().oilPaint(true).paintLoad(30));library.add("Oil");
         java.io.DataInputStream in=new java.io.DataInputStream(new java.io.ByteArrayInputStream(library.encode()));
         java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();java.io.DataOutputStream out=new java.io.DataOutputStream(bytes);
-        in.readInt();out.writeInt(version);byte[] record=new byte[kept];int skipped=92-kept;
+        in.readInt();out.writeInt(version);byte[] record=new byte[kept];int skipped=96-kept;
         for(int i=0;i<26;i++){in.readFully(record);in.skipBytes(skipped);if(i!=12)out.write(record);}
         out.writeUTF(in.readUTF());int count=in.readInt();out.writeInt(count);
         for(int i=0;i<count;i++){out.writeUTF(in.readUTF());out.writeUTF(in.readUTF());in.readFully(record);in.skipBytes(skipped);out.write(record);}
@@ -119,9 +154,9 @@ public final class ToolChecks {
         java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();java.io.DataOutputStream out=new java.io.DataOutputStream(bytes);
         // Those formats predate the carry and oil paint fields that end each record.
         in.readInt();out.writeInt(version);byte[] record=new byte[54];
-        for(int i=0;i<26;i++){in.readFully(record);in.skipBytes(38);if(i<tools || i>=13)out.write(record);}
+        for(int i=0;i<26;i++){in.readFully(record);in.skipBytes(42);if(i<tools || i>=13)out.write(record);}
         out.writeUTF(in.readUTF());int count=in.readInt();out.writeInt(count);
-        for(int i=0;i<count;i++){out.writeUTF(in.readUTF());out.writeUTF(in.readUTF());in.readFully(record);in.skipBytes(38);out.write(record);}
+        for(int i=0;i<count;i++){out.writeUTF(in.readUTF());out.writeUTF(in.readUTF());in.readFully(record);in.skipBytes(42);out.write(record);}
         check(in.read()==-1,"Previous format fixture consumes every byte");
         ToolLibrary restored=ToolLibrary.decode(bytes.toByteArray());
         check(restored.current().equals(library.current()) && restored.activeId().equals(library.activeId()),"Previous format retains the selected favorite");
@@ -176,10 +211,10 @@ public final class ToolChecks {
         java.io.DataInputStream in=new java.io.DataInputStream(new java.io.ByteArrayInputStream(library.encode()));
         java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();java.io.DataOutputStream out=new java.io.DataOutputStream(bytes);
         in.readInt();out.writeInt(0x5453503d);byte[] record=new byte[47];
-        for(int i=0;i<26;i++){in.readFully(record);if(i<8 || i>12)out.write(record);in.readUnsignedByte();in.skipBytes(44);}
+        for(int i=0;i<26;i++){in.readFully(record);if(i<8 || i>12)out.write(record);in.readUnsignedByte();in.skipBytes(48);}
         out.writeUTF(in.readUTF());int count=in.readInt();out.writeInt(count);
         for(int i=0;i<count;i++) {
-            out.writeUTF(in.readUTF());out.writeUTF(in.readUTF());in.readFully(record);out.write(record);in.readUnsignedByte();in.skipBytes(44);
+            out.writeUTF(in.readUTF());out.writeUTF(in.readUTF());in.readFully(record);out.write(record);in.readUnsignedByte();in.skipBytes(48);
         }
         check(in.read()==-1,"Legacy fixture consumes every record");return bytes.toByteArray();
     }

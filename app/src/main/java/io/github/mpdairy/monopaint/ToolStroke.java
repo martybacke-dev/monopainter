@@ -75,6 +75,22 @@ final class ToolStroke implements DrawingStroke {
                 sampleTube(x, y, diameter);
                 return;
             }
+            if (settings.pattern == ToolSettings.Pattern.DASH_45) {
+                sampleDash45(x, y, diameter, p);
+                return;
+            }
+            if (settings.pattern == ToolSettings.Pattern.DENIMITE) {
+                sampleDenimite(x, y, diameter, p);
+                return;
+            }
+            if (settings.pattern == ToolSettings.Pattern.TONE_SHADER) {
+                sampleToneShader(x, y, diameter, p);
+                return;
+            }
+            if (settings.pattern == ToolSettings.Pattern.TEXTURE) {
+                sampleTextureBrush(x, y, diameter, p);
+                return;
+            }
             float spacingFactor = settings.pattern == ToolSettings.Pattern.CROSS_HATCH_1
                     ? (0.22f + 0.44f * (settings.spacing / 100f))
                     : (0.50f + 0.70f * (settings.spacing / 100f));
@@ -139,7 +155,8 @@ final class ToolStroke implements DrawingStroke {
         for(int i=1;i<=steps;i++) {
             float t=(float)i/steps,cx=px+(x-px)*t,cy=py+(y-py)*t;
             float size=previousDiameter+(diameter-previousDiameter)*t;
-            ToneDabs.pencil(document,cx,cy,size,Math.min(size,minor),angle,pencilPressure,gray,settings.hardness,settings.grain,erasing,tiltPencil ? settings.pressureResponse : -1, tiltFade);
+            ToneDabs.pencil(document,cx,cy,size,Math.min(size,minor),angle,pencilPressure,gray,settings.hardness,settings.grain,erasing,tiltPencil ? settings.pressureResponse : -1, tiltFade,
+                    settings.texture, settings.textureScale, settings.textureStrength, settings.textureInvert);
         }
         px=x;py=y;previousDiameter=diameter;
     }
@@ -173,10 +190,12 @@ final class ToolStroke implements DrawingStroke {
                     float v = unitHash(baseIdx, sub, 0x369c);
                     float r = diameter * sc * (0.25f + 1.35f * u);
                     float d = Math.max(1.5f, diameter * (1f - 0.65f * sc) * (0.45f + 0.90f * v));
-                    ToneDabs.soft(document, x + (float)Math.cos(a) * r, y + (float)Math.sin(a) * r, d / 2f, settings.softness, pressure, flow, tone);
+                    ToneDabs.soft(document, x + (float)Math.cos(a) * r, y + (float)Math.sin(a) * r, d / 2f, settings.softness, pressure, flow, tone,
+                            settings.texture, settings.textureScale, settings.textureStrength, settings.textureInvert);
                 }
             } else {
-                ToneDabs.soft(document,x,y,diameter/2,settings.softness,pressure,settings.strength/50f,erasing?ToneDocument.ERASE:gray);
+                ToneDabs.soft(document,x,y,diameter/2,settings.softness,pressure,settings.strength/50f,erasing?ToneDocument.ERASE:gray,
+                        settings.texture, settings.textureScale, settings.textureStrength, settings.textureInvert);
             }
         }
         else neighborhood=ToneDabs.soften(document,x,y,diameter/2,dx,dy,settings.strength,pressure,neighborhood);
@@ -397,6 +416,132 @@ final class ToolStroke implements DrawingStroke {
                 ToneDabs.tubeDab(document, px + (x - px) * t, py + (y - py) * t,
                         size, strokeAngle, flow, tone, settings.patternStyle, style, settings.angle, ring);
                 travel += step;
+            }
+            distanceToDab = travel - distance;
+        }
+        px = x; py = y; previousDiameter = diameter;
+    }
+
+    private void sampleDash45(float x, float y, float diameter, float pressure) {
+        float spacingFactor = 0.22f;
+        int tone = erasing ? ToneDocument.ERASE : gray;
+        float flow = settings.strength / 100f;
+        if (!started) {
+            started = true;
+            emitted = true;
+            startX = px = x;
+            startY = py = y;
+            previousDiameter = diameter;
+            ToneDabs.dash45Dab(document, x, y, diameter * 0.5f, settings.softness, pressure,
+                    flow, tone, settings.spacing, settings.grain, settings.angle);
+            distanceToDab = Math.max(1f, diameter * spacingFactor);
+            return;
+        }
+        float distance = (float) Math.hypot(x - px, y - py);
+        if (distance > 0.25f) {
+            float travel = distanceToDab;
+            while (travel <= distance) {
+                float t = travel / distance;
+                float size = previousDiameter + (diameter - previousDiameter) * t;
+                ToneDabs.dash45Dab(document, px + (x - px) * t, py + (y - py) * t,
+                        size * 0.5f, settings.softness, pressure, flow, tone,
+                        settings.spacing, settings.grain, settings.angle);
+                travel += Math.max(1f, size * spacingFactor);
+            }
+            distanceToDab = travel - distance;
+        }
+        px = x; py = y; previousDiameter = diameter;
+    }
+
+    private void sampleDenimite(float x, float y, float diameter, float pressure) {
+        float spacingFactor = 0.22f;
+        int tone = erasing ? ToneDocument.ERASE : gray;
+        float flow = settings.strength / 100f;
+        if (!started) {
+            started = true;
+            emitted = true;
+            startX = px = x;
+            startY = py = y;
+            previousDiameter = diameter;
+            ToneDabs.denimiteDab(document, x, y, diameter * 0.5f, settings.softness, pressure,
+                    flow, tone, settings.spacing, settings.grain);
+            distanceToDab = Math.max(1f, diameter * spacingFactor);
+            return;
+        }
+        float distance = (float) Math.hypot(x - px, y - py);
+        if (distance > 0.25f) {
+            float travel = distanceToDab;
+            while (travel <= distance) {
+                float t = travel / distance;
+                float size = previousDiameter + (diameter - previousDiameter) * t;
+                ToneDabs.denimiteDab(document, px + (x - px) * t, py + (y - py) * t,
+                        size * 0.5f, settings.softness, pressure, flow, tone,
+                        settings.spacing, settings.grain);
+                travel += Math.max(1f, size * spacingFactor);
+            }
+            distanceToDab = travel - distance;
+        }
+        px = x; py = y; previousDiameter = diameter;
+    }
+
+    private void sampleToneShader(float x, float y, float diameter, float pressure) {
+        float spacingFactor = 0.14f;
+        int tone = erasing ? ToneDocument.ERASE : gray;
+        float flow = settings.strength / 50f;
+        if (!started) {
+            started = true;
+            emitted = true;
+            startX = px = x;
+            startY = py = y;
+            previousDiameter = diameter;
+            ToneDabs.toneShaderDab(document, x, y, diameter * 0.5f, settings.softness, pressure,
+                    flow, tone, settings.texture, settings.textureScale, settings.textureStrength, settings.textureInvert);
+            distanceToDab = Math.max(1f, diameter * spacingFactor);
+            return;
+        }
+        float distance = (float) Math.hypot(x - px, y - py);
+        if (distance > 0.25f) {
+            float travel = distanceToDab;
+            while (travel <= distance) {
+                float t = travel / distance;
+                float size = previousDiameter + (diameter - previousDiameter) * t;
+                ToneDabs.toneShaderDab(document, px + (x - px) * t, py + (y - py) * t,
+                        size * 0.5f, settings.softness, pressure, flow, tone,
+                        settings.texture, settings.textureScale, settings.textureStrength, settings.textureInvert);
+                travel += Math.max(1f, size * spacingFactor);
+            }
+            distanceToDab = travel - distance;
+        }
+        px = x; py = y; previousDiameter = diameter;
+    }
+
+    private void sampleTextureBrush(float x, float y, float diameter, float pressure) {
+        float spacingFactor = 0.18f;
+        int tone = erasing ? ToneDocument.ERASE : gray;
+        float flow = settings.strength / 100f;
+        if (!started) {
+            started = true;
+            emitted = true;
+            startX = px = x;
+            startY = py = y;
+            previousDiameter = diameter;
+            ToneDabs.textureDab(document, x, y, diameter * 0.5f, settings.softness, pressure,
+                    flow, tone, settings.texture, settings.textureScale, settings.textureStrength,
+                    settings.textureInvert, settings.angle);
+            distanceToDab = Math.max(1f, diameter * spacingFactor);
+            return;
+        }
+        float distance = (float) Math.hypot(x - px, y - py);
+        if (distance > 0.25f) {
+            float travel = distanceToDab;
+            while (travel <= distance) {
+                float t = travel / distance;
+                float size = previousDiameter + (diameter - previousDiameter) * t;
+                ToneDabs.textureDab(document, px + (x - px) * t, py + (y - py) * t,
+                        size * 0.5f, settings.softness, pressure, flow, tone,
+                        settings.texture, settings.textureScale, settings.textureStrength,
+                        settings.textureInvert, settings.angle);
+                travel += Math.max(1f, size * spacingFactor);
             }
             distanceToDab = travel - distance;
         }

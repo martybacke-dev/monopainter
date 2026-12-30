@@ -15,6 +15,7 @@ public final class BrushSystemChecks {
         testCrossHatchBrushes();
         testDoodleDotsCutOutAndRibbonBrushes();
         testGridAndTubeBrushes();
+        testDash45DenimiteToneShaderAndTextureBrushes();
         testOilPaintEligibility();
         testTechnicalFinelinerBehavior();
         testCodecRoundTripAndCorruption();
@@ -23,7 +24,7 @@ public final class BrushSystemChecks {
 
     private static void testCatalogDefaultsAndFavorites() {
         BrushCatalog catalog = new BrushCatalog();
-        check(catalog.entries().size() == 55, "Should seed 55 built-in brushes (43 curated + 4 Note + 8 Legacy), got " + catalog.entries().size());
+        check(catalog.entries().size() == 59, "Should seed 59 built-in brushes (47 curated + 4 Note + 8 Legacy), got " + catalog.entries().size());
         check(catalog.categories().size() == 8
                         && catalog.categories().get(0).equals(BrushCatalog.CATEGORY_INKING)
                         && catalog.categories().get(1).equals(BrushCatalog.CATEGORY_DRY_MEDIA)
@@ -43,7 +44,7 @@ public final class BrushSystemChecks {
         }
         check(catalog.inCategory(BrushCatalog.CATEGORY_PAINT).size() == 5, "Paint & Bristle should have 5 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_WATERCOLOR).size() == 4, "Watercolor & Washes should have 4 brushes");
-        check(catalog.inCategory(BrushCatalog.CATEGORY_TEXTURE).size() == 12, "Airbrush, Stipple & Texture should have 12 brushes");
+        check(catalog.inCategory(BrushCatalog.CATEGORY_TEXTURE).size() == 16, "Airbrush, Stipple & Texture should have 16 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_SUPERNOTE_NOTE).size() == 4, "Supernote Note category should have 4 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_LEGACY).size() == 8, "Legacy category should have 8 brushes");
         check(catalog.favorites().isEmpty(), "No favorites initially");
@@ -571,6 +572,123 @@ public final class BrushSystemChecks {
                 "Codec must preserve Grid geometry, angle, cell size, and thickness");
         check(decTube.settings.patternStyle == 5 && decTube.settings.grain == 2 && decTube.settings.angle == 90,
                 "Codec must preserve Tube shape, style, and light angle");
+    }
+
+    private static void testDash45DenimiteToneShaderAndTextureBrushes() throws Exception {
+        BrushCatalog catalog = new BrushCatalog();
+        BrushCatalog.BrushEntry dash45 = catalog.require(BrushCatalog.ID_TEX_DASH_45);
+        BrushCatalog.BrushEntry denimite = catalog.require(BrushCatalog.ID_TEX_DENIMITE);
+        BrushCatalog.BrushEntry toneShader = catalog.require(BrushCatalog.ID_TEX_TONE_SHADER);
+        BrushCatalog.BrushEntry textureBrush = catalog.require(BrushCatalog.ID_TEX_TEXTURE);
+
+        check(dash45.category.equals(BrushCatalog.CATEGORY_TEXTURE) && dash45.settings.pattern == ToolSettings.Pattern.DASH_45 && dash45.settings.angle == 45,
+                "Dash 45 registered under Airbrush, Stipple & Texture at 45°");
+        check(denimite.category.equals(BrushCatalog.CATEGORY_TEXTURE) && denimite.settings.pattern == ToolSettings.Pattern.DENIMITE,
+                "Denimite registered under Airbrush, Stipple & Texture");
+        check(toneShader.category.equals(BrushCatalog.CATEGORY_TEXTURE)
+                        && toneShader.settings.pattern == ToolSettings.Pattern.TONE_SHADER
+                        && toneShader.settings.texture == TextureLibrary.Texture.FINE_TOOTH,
+                "Tone Shader registered under Airbrush, Stipple & Texture with Fine Tooth");
+        check(textureBrush.category.equals(BrushCatalog.CATEGORY_TEXTURE)
+                        && textureBrush.settings.pattern == ToolSettings.Pattern.TEXTURE
+                        && textureBrush.settings.texture != TextureLibrary.Texture.NONE,
+                "Texture brush registered under Airbrush, Stipple & Texture with a default texture");
+
+        // Dash 45 renders crisp ink dashes with open gaps and builds darker with heavier pressure.
+        ToneDocument dashLight = new ToneDocument(160, 120);
+        ToneDocument dashFirm = new ToneDocument(160, 120);
+        ToolStroke dl = new ToolStroke(dashLight, dash45.settings, 0, false);
+        ToolStroke df = new ToolStroke(dashFirm, dash45.settings, 0, false);
+        for (int x = 30; x <= 130; x += 6) {
+            dl.sample(x, 60f, 0.14f, 0f, 0f);
+            df.sample(x, 60f, 0.42f, 0f, 0f);
+        }
+        dl.finish();
+        df.finish();
+        int dashLightSum = darkSum(dashLight), dashFirmSum = darkSum(dashFirm);
+        check(dashLightSum > 500 && dashFirmSum > dashLightSum * 2,
+                "Dash 45 must render dashes that darken with firmer pressure (" + dashLightSum + " vs " + dashFirmSum + ")");
+        check(countWhiteInBox(dashFirm, 45, 45, 115, 75) > 200,
+                "Dash 45 must leave crisp open gaps between diagonal dashes");
+
+        // Denimite renders tangled micro-fibers with open gaps.
+        ToneDocument denDoc = new ToneDocument(160, 120);
+        ToolStroke ds = new ToolStroke(denDoc, denimite.settings, 0, false);
+        for (int x = 30; x <= 130; x += 6) ds.sample(x, 60f, 0.38f, 0f, 0f);
+        ds.finish();
+        check(darkSum(denDoc) > 1500 && countWhiteInBox(denDoc, 45, 45, 115, 75) > 200,
+                "Denimite must render crisp micro-fibers with open gaps");
+
+        // Tone Shader renders textured light passes and builds smoothly to darker tones on repeated passes.
+        ToneDocument tsLight = new ToneDocument(160, 120);
+        ToneDocument tsHeavy = new ToneDocument(160, 120);
+        ToolStroke tsl = new ToolStroke(tsLight, toneShader.settings, 0, false);
+        for (int x = 30; x <= 130; x += 5) tsl.sample(x, 60f, 0.16f, 0f, 0f);
+        tsl.finish();
+        for (int pass = 0; pass < 4; pass++) {
+            ToolStroke tsh = new ToolStroke(tsHeavy, toneShader.settings, 0, false);
+            for (int x = 30; x <= 130; x += 5) tsh.sample(x, 60f, 0.44f, 0f, 0f);
+            tsh.finish();
+        }
+        check(darkSum(tsLight) > 1000 && darkSum(tsHeavy) > darkSum(tsLight) * 2,
+                "Tone Shader must build smoothly from textured light shade to deep dark tone");
+
+        // Texture brush paints distinct output for different textures and honors invert.
+        ToneDocument texA = new ToneDocument(160, 120);
+        ToneDocument texB = new ToneDocument(160, 120);
+        ToneDocument texInv = new ToneDocument(160, 120);
+        ToolStroke sa = new ToolStroke(texA, textureBrush.settings.texture(TextureLibrary.Texture.POLKA_DOTS), 0, false);
+        ToolStroke sb = new ToolStroke(texB, textureBrush.settings.texture(TextureLibrary.Texture.BRICK), 0, false);
+        ToolStroke si = new ToolStroke(texInv, textureBrush.settings.texture(TextureLibrary.Texture.POLKA_DOTS).textureInvert(true), 0, false);
+        for (int x = 30; x <= 130; x += 5) {
+            sa.sample(x, 60f, 0.40f, 0f, 0f);
+            sb.sample(x, 60f, 0.40f, 0f, 0f);
+            si.sample(x, 60f, 0.40f, 0f, 0f);
+        }
+        sa.finish(); sb.finish(); si.finish();
+        check(diffPixels(texA, texB) > 500, "Texture brush must produce distinct marks for Polka Dots vs Brick Wall");
+        check(diffPixels(texA, texInv) > 500, "Texture brush must honor textureInvert");
+
+        // Codec round-trip preserves texture fields on built-in brushes.
+        catalog.edit(textureBrush.id, textureBrush.settings
+                .texture(TextureLibrary.Texture.WOOD_PLANKS).textureScale(145).textureStrength(88).textureInvert(true).angle(35));
+        catalog.edit(dash45.id, dash45.settings.angle(135).spacing(60).grain(70));
+        BrushSlots slots = new BrushSlots(4);
+        BrushSystemCodec.Decoded decoded = BrushSystemCodec.decode(BrushSystemCodec.encode(catalog, slots));
+        BrushCatalog.BrushEntry decTex = decoded.catalog.require(BrushCatalog.ID_TEX_TEXTURE);
+        BrushCatalog.BrushEntry decDash = decoded.catalog.require(BrushCatalog.ID_TEX_DASH_45);
+        check(decTex.settings.texture == TextureLibrary.Texture.WOOD_PLANKS
+                        && decTex.settings.textureScale == 145
+                        && decTex.settings.textureStrength == 88
+                        && decTex.settings.textureInvert
+                        && decTex.settings.angle == 35,
+                "Codec must preserve Texture brush texture, scale, strength, invert, and angle");
+        check(decDash.settings.angle == 135 && decDash.settings.spacing == 60 && decDash.settings.grain == 70,
+                "Codec must preserve Dash 45 angle, size, and density");
+    }
+
+    private static int darkSum(ToneDocument doc) {
+        int sum = 0;
+        for (int y = 0; y < doc.height; y++) {
+            for (int x = 0; x < doc.width; x++) sum += (255 - doc.compositeTone(x, y));
+        }
+        return sum;
+    }
+
+    private static int countWhiteInBox(ToneDocument doc, int l, int t, int r, int b) {
+        int count = 0;
+        for (int y = t; y < b; y++) {
+            for (int x = l; x < r; x++) if (doc.compositeTone(x, y) == 255) count++;
+        }
+        return count;
+    }
+
+    private static int diffPixels(ToneDocument a, ToneDocument b) {
+        int count = 0;
+        for (int y = 0; y < a.height; y++) {
+            for (int x = 0; x < a.width; x++) if (a.compositeTone(x, y) != b.compositeTone(x, y)) count++;
+        }
+        return count;
     }
 
     private static void testTiltPencilBehavior(ToolSettings settings) {

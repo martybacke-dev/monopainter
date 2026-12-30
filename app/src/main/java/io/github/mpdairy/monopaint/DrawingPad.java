@@ -174,6 +174,10 @@ final class DrawingPad extends View {
     private float fillStartX, fillStartY, fillEndX, fillEndY;
     private int fillShade, fillOriginalGray, fillTolerance;
     private ToolSettings.Gradient fillGradient = ToolSettings.Gradient.LINEAR;
+    private TextureLibrary.Texture fillTexture = TextureLibrary.Texture.NONE;
+    private int fillTextureScale = TextureLibrary.DEFAULT_SCALE;
+    private int fillTextureStrength = TextureLibrary.DEFAULT_STRENGTH;
+    private boolean fillTextureInvert;
     /** The gradient's direction, the lasso's loop or a selection's frame, whichever is shown. */
     private final CanvasGuide guide;
     /** Cached rasterizer for the per-page drawing guide grid. */
@@ -1948,6 +1952,10 @@ final class DrawingPad extends View {
         fillGradient = app.paint.maskingFluid ? ToolSettings.Gradient.FLAT : settings.gradient;
         fillOriginalGray = app.paint.gray; fillShade = shade;
         fillTolerance = fillGradient == ToolSettings.Gradient.FLAT ? 0 : settings.tolerance;
+        fillTexture = app.paint.maskingFluid ? TextureLibrary.Texture.NONE : settings.texture;
+        fillTextureScale = settings.textureScale;
+        fillTextureStrength = settings.textureStrength;
+        fillTextureInvert = settings.textureInvert;
         if (!showsGradientGuide()) return;
         beginFastPreview(); drawPreviewFrame();
     }
@@ -1966,7 +1974,8 @@ final class DrawingPad extends View {
         if (fillGradient == ToolSettings.Gradient.FLAT || Math.hypot(axis[2]-axis[0], axis[3]-axis[1]) < dp(8)) {
             if (fillGradient != ToolSettings.Gradient.FLAT) clearGradientGuide();
             fill = washing ? FloodFill.region(document, (int)fillStartX, (int)fillStartY, fillTolerance)
-                    : new FloodFill(document, (int)fillStartX, (int)fillStartY, fillShade, fillTolerance);
+                    : new FloodFill(document, (int)fillStartX, (int)fillStartY, fillShade, fillTolerance,
+                            fillTexture, fillTextureScale, fillTextureStrength, fillTextureInvert);
             app.toolbar.operationStatus.setText("Filling…"); post(fillStep);
         } else {
             // Keep only the direction guide until the second color gesture begins.
@@ -2015,7 +2024,8 @@ final class DrawingPad extends View {
             gradientSample = document.snapshot();
             gradientShade = gradientPassShade = shade;
             gradientFill = new FloodFill(document, (int)fillStartX, (int)fillStartY, fillShade, fillTolerance,
-                    fillStartX, fillStartY, fillEndX, fillEndY, shade, fillGradient);
+                    fillStartX, fillStartY, fillEndX, fillEndY, shade, fillGradient,
+                    fillTexture, fillTextureScale, fillTextureStrength, fillTextureInvert);
             gradientWaiting = false; gradientReady = false;
             clearGradientGuide(); post(gradientStep); return;
         }

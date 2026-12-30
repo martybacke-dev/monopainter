@@ -169,7 +169,11 @@ final class ToolSettings {
         CUT_OUT("Cut Out"),
         RIBBON("Ribbon"),
         GRID("Grid"),
-        TUBE("Tube");
+        TUBE("Tube"),
+        DASH_45("Dash 45"),
+        DENIMITE("Denimite"),
+        TONE_SHADER("Tone Shader"),
+        TEXTURE("Texture");
         final String label;
         Pattern(String label) { this.label = label; }
     }
@@ -190,6 +194,14 @@ final class ToolSettings {
     final Pattern pattern;
     /** Sub-style index for patterned brushes (dot shape, dash style, or ribbon back style), 0..7. */
     final int patternStyle;
+    /** Optional shared texture from {@link TextureLibrary} applied by Texture brush, Tone Shader, Fill, or brushes. */
+    final TextureLibrary.Texture texture;
+    /** Texture scale percentage (25–250; 100 = native 1:1 tile). */
+    final int textureScale;
+    /** Texture modulation strength (0–100%). */
+    final int textureStrength;
+    /** Whether to invert texture dark features and open paper gaps. */
+    final boolean textureInvert;
     final CursorMode cursorMode;
     final boolean ignoreSystemCursor;
     final boolean filled;
@@ -231,11 +243,11 @@ final class ToolSettings {
                 DEFAULT_PRESSURE_RESPONSE, Head.ROUND, 0, 0, DEFAULT_HEAD_THICKNESS, Gradient.LINEAR, Shape.LINE, false, 3, 0, UNLIMITED_PAINT, DEFAULT_LOADING_SPEED, DEFAULT_MINIMUM_LOAD);
     }
     ToolSettings(Tool tool, int minimum, int maximum, int tip, int softness, boolean tilt, int hardness, int tolerance, int strength, int pressureResponse, Head head, int angle, int bristles, int headThickness, Gradient gradient, Shape shape, boolean filled, int outlineWidth, int carry, int paintLoad, int loadingSpeed, int minimumLoad) {
-        this(tool, minimum, maximum, tip, softness, tilt, hardness, tolerance, strength, pressureResponse, head, angle, bristles, headThickness, gradient, shape, LineStyle.SOLID, filled, outlineWidth, carry, paintLoad, loadingSpeed, minimumLoad, false, DEFAULT_COVERAGE, 0, 0, 0, Pattern.NONE, 0, CursorMode.OFF, false);
+        this(tool, minimum, maximum, tip, softness, tilt, hardness, tolerance, strength, pressureResponse, head, angle, bristles, headThickness, gradient, shape, LineStyle.SOLID, filled, outlineWidth, carry, paintLoad, loadingSpeed, minimumLoad, false, DEFAULT_COVERAGE, 0, 0, 0, Pattern.NONE, 0, TextureLibrary.Texture.NONE, TextureLibrary.DEFAULT_SCALE, TextureLibrary.DEFAULT_STRENGTH, false, CursorMode.OFF, false);
     }
-    private ToolSettings(Tool tool, int minimum, int maximum, int tip, int softness, boolean tilt, int hardness, int tolerance, int strength, int pressureResponse, Head head, int angle, int bristles, int headThickness, Gradient gradient, Shape shape, LineStyle lineStyle, boolean filled, int outlineWidth, int carry, int paintLoad, int loadingSpeed, int minimumLoad, boolean clearWater, int coverage, int grain, int scatter, int spacing, Pattern pattern, int patternStyle, CursorMode cursorMode, boolean ignoreSystemCursor) {
-        if(shape==null || lineStyle==null || pattern==null || cursorMode==null || outlineWidth<1 || outlineWidth>128 || patternStyle<0 || patternStyle>MAX_PATTERN_STYLE) throw new IllegalArgumentException("Invalid shape settings");
-        this.shape=shape; this.lineStyle=lineStyle; this.pattern=pattern; this.patternStyle=patternStyle; this.cursorMode=cursorMode; this.ignoreSystemCursor=ignoreSystemCursor; this.filled=filled; this.outlineWidth=outlineWidth; this.carry=carry; this.paintLoad=paintLoad; this.loadingSpeed=loadingSpeed; this.minimumLoad=minimumLoad;
+    private ToolSettings(Tool tool, int minimum, int maximum, int tip, int softness, boolean tilt, int hardness, int tolerance, int strength, int pressureResponse, Head head, int angle, int bristles, int headThickness, Gradient gradient, Shape shape, LineStyle lineStyle, boolean filled, int outlineWidth, int carry, int paintLoad, int loadingSpeed, int minimumLoad, boolean clearWater, int coverage, int grain, int scatter, int spacing, Pattern pattern, int patternStyle, TextureLibrary.Texture texture, int textureScale, int textureStrength, boolean textureInvert, CursorMode cursorMode, boolean ignoreSystemCursor) {
+        if(shape==null || lineStyle==null || pattern==null || texture==null || cursorMode==null || outlineWidth<1 || outlineWidth>128 || patternStyle<0 || patternStyle>MAX_PATTERN_STYLE || textureScale<TextureLibrary.MIN_SCALE || textureScale>TextureLibrary.MAX_SCALE || textureStrength<0 || textureStrength>100) throw new IllegalArgumentException("Invalid shape settings");
+        this.shape=shape; this.lineStyle=lineStyle; this.pattern=pattern; this.patternStyle=patternStyle; this.texture=texture; this.textureScale=textureScale; this.textureStrength=textureStrength; this.textureInvert=textureInvert; this.cursorMode=cursorMode; this.ignoreSystemCursor=ignoreSystemCursor; this.filled=filled; this.outlineWidth=outlineWidth; this.carry=carry; this.paintLoad=paintLoad; this.loadingSpeed=loadingSpeed; this.minimumLoad=minimumLoad;
         this.clearWater = clearWater && tool.flowing; this.coverage = coverage;
         this.grain = grain; this.scatter = scatter; this.spacing = spacing;
         if (coverage < 0 || coverage > 100 || grain < 0 || grain > 100 || scatter < 0 || scatter > 100 || spacing < 0 || spacing > 100)
@@ -253,7 +265,7 @@ final class ToolSettings {
     }
     private ToolSettings(Values v) {
         this(v.tool, v.minimum, v.maximum, v.tip, v.softness, v.tilt, v.hardness, v.tolerance, v.strength, v.pressureResponse,
-                v.head, v.angle, v.bristles, v.headThickness, v.gradient, v.shape, v.lineStyle, v.filled, v.outlineWidth, v.carry, v.paintLoad, v.loadingSpeed, v.minimumLoad, v.clearWater, v.coverage, v.grain, v.scatter, v.spacing, v.pattern, v.patternStyle, v.cursorMode, v.ignoreSystemCursor);
+                v.head, v.angle, v.bristles, v.headThickness, v.gradient, v.shape, v.lineStyle, v.filled, v.outlineWidth, v.carry, v.paintLoad, v.loadingSpeed, v.minimumLoad, v.clearWater, v.coverage, v.grain, v.scatter, v.spacing, v.pattern, v.patternStyle, v.texture, v.textureScale, v.textureStrength, v.textureInvert, v.cursorMode, v.ignoreSystemCursor);
     }
     /** First-install settings; the toolbar's tools were tuned by hand on a Manta. */
     static ToolSettings defaults(Tool tool) {
@@ -283,14 +295,14 @@ final class ToolSettings {
 
     /** Mutable copy used to derive a changed, validated settings object. */
     private static final class Values {
-        Tool tool; Head head; Gradient gradient; Shape shape; LineStyle lineStyle; Pattern pattern; CursorMode cursorMode;
-        int minimum, maximum, tip, softness, hardness, tolerance, strength, pressureResponse, angle, bristles, headThickness, outlineWidth, carry, paintLoad, loadingSpeed, minimumLoad, coverage, grain, scatter, spacing, patternStyle;
-        boolean tilt, filled, clearWater, ignoreSystemCursor;
+        Tool tool; Head head; Gradient gradient; Shape shape; LineStyle lineStyle; Pattern pattern; TextureLibrary.Texture texture; CursorMode cursorMode;
+        int minimum, maximum, tip, softness, hardness, tolerance, strength, pressureResponse, angle, bristles, headThickness, outlineWidth, carry, paintLoad, loadingSpeed, minimumLoad, coverage, grain, scatter, spacing, patternStyle, textureScale, textureStrength;
+        boolean tilt, filled, clearWater, textureInvert, ignoreSystemCursor;
     }
     private interface Change { void apply(Values values); }
     private ToolSettings with(Change change) {
         Values v = new Values();
-        v.tool = tool; v.head = head; v.gradient = gradient; v.shape = shape; v.lineStyle = lineStyle; v.pattern = pattern; v.patternStyle = patternStyle; v.cursorMode = cursorMode; v.ignoreSystemCursor = ignoreSystemCursor;
+        v.tool = tool; v.head = head; v.gradient = gradient; v.shape = shape; v.lineStyle = lineStyle; v.pattern = pattern; v.patternStyle = patternStyle; v.texture = texture; v.textureScale = textureScale; v.textureStrength = textureStrength; v.textureInvert = textureInvert; v.cursorMode = cursorMode; v.ignoreSystemCursor = ignoreSystemCursor;
         v.minimum = minimum; v.maximum = maximum; v.tip = tip; v.softness = softness; v.hardness = hardness;
         v.tolerance = tolerance; v.strength = strength; v.pressureResponse = pressureResponse; v.angle = angle;
         v.bristles = bristles; v.headThickness = headThickness; v.outlineWidth = outlineWidth;
@@ -348,6 +360,11 @@ final class ToolSettings {
     ToolSettings spacing(int value) { return with(v -> v.spacing = value); }
     ToolSettings pattern(Pattern value) { return with(v -> v.pattern = value); }
     ToolSettings patternStyle(int value) { return with(v -> v.patternStyle = Math.max(0, Math.min(MAX_PATTERN_STYLE, value))); }
+    ToolSettings texture(TextureLibrary.Texture value) { return with(v -> v.texture = value == null ? TextureLibrary.Texture.NONE : value); }
+    ToolSettings textureScale(int value) { return with(v -> v.textureScale = Math.max(TextureLibrary.MIN_SCALE, Math.min(TextureLibrary.MAX_SCALE, value))); }
+    ToolSettings textureStrength(int value) { return with(v -> v.textureStrength = Math.max(0, Math.min(100, value))); }
+    ToolSettings textureInvert(boolean value) { return with(v -> v.textureInvert = value); }
+    boolean hasTexture() { return texture != TextureLibrary.Texture.NONE && textureStrength > 0; }
     ToolSettings cursorMode(CursorMode value) { return with(v -> v.cursorMode = value); }
     ToolSettings ignoreSystemCursor(boolean value) { return with(v -> v.ignoreSystemCursor = value); }
     ToolSettings cursor(CursorMode mode, boolean ignore) {
@@ -436,7 +453,7 @@ final class ToolSettings {
     @Override public boolean equals(Object other) {
         if (!(other instanceof ToolSettings)) return false;
         ToolSettings s = (ToolSettings)other;
-        return tool == s.tool && minimum == s.minimum && maximum == s.maximum && tip == s.tip && softness == s.softness && tilt == s.tilt && hardness == s.hardness && tolerance == s.tolerance && strength == s.strength && pressureResponse == s.pressureResponse && head == s.head && angle == s.angle && bristles == s.bristles && headThickness == s.headThickness && gradient == s.gradient && shape == s.shape && lineStyle == s.lineStyle && pattern == s.pattern && patternStyle == s.patternStyle && cursorMode == s.cursorMode && ignoreSystemCursor == s.ignoreSystemCursor && filled == s.filled && outlineWidth == s.outlineWidth && carry == s.carry && paintLoad == s.paintLoad && loadingSpeed == s.loadingSpeed && minimumLoad == s.minimumLoad && clearWater == s.clearWater && coverage == s.coverage && grain == s.grain && scatter == s.scatter && spacing == s.spacing;
+        return tool == s.tool && minimum == s.minimum && maximum == s.maximum && tip == s.tip && softness == s.softness && tilt == s.tilt && hardness == s.hardness && tolerance == s.tolerance && strength == s.strength && pressureResponse == s.pressureResponse && head == s.head && angle == s.angle && bristles == s.bristles && headThickness == s.headThickness && gradient == s.gradient && shape == s.shape && lineStyle == s.lineStyle && pattern == s.pattern && patternStyle == s.patternStyle && texture == s.texture && textureScale == s.textureScale && textureStrength == s.textureStrength && textureInvert == s.textureInvert && cursorMode == s.cursorMode && ignoreSystemCursor == s.ignoreSystemCursor && filled == s.filled && outlineWidth == s.outlineWidth && carry == s.carry && paintLoad == s.paintLoad && loadingSpeed == s.loadingSpeed && minimumLoad == s.minimumLoad && clearWater == s.clearWater && coverage == s.coverage && grain == s.grain && scatter == s.scatter && spacing == s.spacing;
     }
-    @Override public int hashCode() { return java.util.Objects.hash(tool, minimum, maximum, tip, softness, tilt, hardness, tolerance, strength, pressureResponse, head, angle, bristles, headThickness, gradient, shape, lineStyle, pattern, patternStyle, cursorMode, ignoreSystemCursor, filled, outlineWidth, carry, paintLoad, loadingSpeed, minimumLoad, clearWater, coverage, grain, scatter, spacing); }
+    @Override public int hashCode() { return java.util.Objects.hash(tool, minimum, maximum, tip, softness, tilt, hardness, tolerance, strength, pressureResponse, head, angle, bristles, headThickness, gradient, shape, lineStyle, pattern, patternStyle, texture, textureScale, textureStrength, textureInvert, cursorMode, ignoreSystemCursor, filled, outlineWidth, carry, paintLoad, loadingSpeed, minimumLoad, clearWater, coverage, grain, scatter, spacing); }
 }

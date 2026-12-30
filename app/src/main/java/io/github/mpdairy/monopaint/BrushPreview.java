@@ -59,6 +59,8 @@ final class BrushPreview {
                 + settings.angle + ":" + settings.tilt + ":" + settings.bristles + ":"
                 + settings.grain + ":" + settings.scatter + ":" + settings.spacing + ":"
                 + settings.pattern.ordinal() + ":" + settings.patternStyle + ":"
+                + settings.texture.ordinal() + ":" + settings.textureScale + ":"
+                + settings.textureStrength + ":" + settings.textureInvert + ":"
                 + settings.pressureResponse + ":" + settings.hardness + ":" + settings.softness + ":"
                 + settings.strength + ":" + settings.limitsPaint() + ":" + directionalCalligraphy
                 + ":" + medium.ordinal() + ":" + smoothEdges + ":" + dryMode.ordinal() + ":" + tiltPencil;
@@ -110,16 +112,30 @@ final class BrushPreview {
         }
 
         ToolSettings strokeSettings = settings;
+        boolean widePatternPreview = false;
         if (settings.tool == ToolSettings.Tool.AIRBRUSH && settings.pattern == ToolSettings.Pattern.GRID) {
             // Use a tighter cell size and stronger flow so the grid reads clearly in the 48px thumbnail.
             strokeSettings = settings.size(Math.min(44, Math.max(28, raw.maximum)))
                     .minimum(Math.min(28, Math.max(16, raw.minimum)))
                     .spacing(Math.min(settings.spacing, 14))
                     .strength(Math.max(settings.strength, 65));
+            widePatternPreview = true;
+        } else if (settings.tool == ToolSettings.Tool.AIRBRUSH
+                && (settings.pattern == ToolSettings.Pattern.DASH_45
+                || settings.pattern == ToolSettings.Pattern.DENIMITE
+                || settings.pattern == ToolSettings.Pattern.TONE_SHADER
+                || settings.pattern == ToolSettings.Pattern.TEXTURE)) {
+            strokeSettings = settings.size(Math.min(44, Math.max(30, raw.maximum)))
+                    .minimum(Math.min(26, Math.max(16, raw.minimum)))
+                    .strength(Math.max(settings.strength, settings.pattern == ToolSettings.Pattern.TONE_SHADER ? 48 : 75));
+            if (settings.pattern == ToolSettings.Pattern.TEXTURE) {
+                strokeSettings = strokeSettings.textureScale(Math.min(settings.textureScale, 65));
+            }
+            widePatternPreview = true;
         }
         DrawingStroke stroke = ToolStrokes.create(doc, strokeSettings, 0, wet, transparent, false, smoothEdges, ink,
                 directionalCalligraphy, 0f, 1f, dryMode, tiltPencil);
-        if (settings.tool == ToolSettings.Tool.AIRBRUSH && settings.pattern == ToolSettings.Pattern.GRID) {
+        if (widePatternPreview) {
             for (int i = 0; i <= 24; i++) {
                 float t = i / 24f;
                 float x = 22f + (WIDTH - 44f) * t;

@@ -54,8 +54,8 @@
       column-gutter: 8pt,
       row-gutter: 7pt,
       [
-        #text(size: 8.5pt, weight: "bold", fill: ink)[#ic("brush", size: 11pt) 45+ Artist Brushes & Note Pens] \
-        #text(size: 7.8pt, fill: charcoal)[Inking pens, 4H–8B tilt pencils, Micron fineliners, bristles, airbrushes, and Supernote Note pens.]
+        #text(size: 8.5pt, weight: "bold", fill: ink)[#ic("brush", size: 11pt) 59 Artist Brushes & Note Pens] \
+        #text(size: 7.8pt, fill: charcoal)[Inking pens, 4H–8B tilt pencils, Micron fineliners, bristles, pattern & texture brushes, and Note pens.]
       ],
       [
         #text(size: 8.5pt, weight: "bold", fill: ink)[#ic("watercolor", size: 11pt) Live Watercolor & Oil Media] \
@@ -359,7 +359,7 @@ Monopainter separates finger gestures from stylus drawing so your palm never lea
 // ----------------------------------------------------------------------------
 // CHAPTER 1: BRUSH SLOTS & BRUSH CATALOG
 // ----------------------------------------------------------------------------
-== Chapter 1: Brush Slots & the 45+ Brush Catalog <sec-brushes>
+== Chapter 1: Brush Slots & the 59-Brush Catalog <sec-brushes>
 #idx("Brush slots") #idx("Brush catalog") #idx("Favorites") #idx("Custom brushes") #idx("Supernote Note pens")
 
 Monopainter replaces cluttered tool strips with configurable *Brush Slots* (default *6* on Manta, *4* on Nomad, customizable from *2 to 8* in *Menu → Settings → Toolbar*). Each slot acts as a dedicated seat for your favorite brushes.
@@ -383,7 +383,7 @@ Every brush slot button has two independent tap zones:
 )
 
 === Navigating the Brush Catalog
-The *Brush Catalog* organizes more than 45 built-in artist brushes into eight focused categories plus your own *Custom* category. Every entry shows a real, live-rendered dithered stroke sample so you can judge its taper, grain, and texture at a glance. Tap the star (`☆`/`★`) on any brush to pin it into the *Favorites* section at the top of the catalog.
+The *Brush Catalog* organizes 59 built-in artist brushes into eight focused categories plus your own *Custom* category. Every entry shows a real, live-rendered dithered stroke sample so you can judge its taper, grain, and texture at a glance. Tap the star (`☆`/`★`) on any brush to pin it into the *Favorites* section at the top of the catalog.
 
 #ui_figure(
   "screenshots/03_brush_catalog.png",
@@ -402,10 +402,26 @@ The *Brush Catalog* organizes more than 45 built-in artist brushes into eight fo
   [*Markers & Highlighters* (4)], [*Chisel Marker*, *Round Alcohol Marker*, *Flat Felt Marker*, and *Wide Highlighter*. Transparent glaze by default with felt-fiber *Dryness* texture.],
   [*Paint & Bristle* (5)], [*Flat Bristle*, *Dry Brush* (oil-loaded), *Opaque Gouache*, *Heavy Acrylic* (oil-loaded), and *Sumi-e Dry Bristle*. Supports multi-strand *Bristles* and *Oil paint mode*.],
   [*Watercolor & Washes* (4)], [*Wet Wash*, *Flat Wash*, *Bloom & Bleed*, and *Clear Water Blender*. Auto-engages Watercolor mode for flowing washes and lifting.],
-  [*Airbrush, Stipple & Texture* (7)], [*Fine Airbrush*, *Grain Shader*, *Fine Stipple*, *Ink Splatter*, *Coarse Spray*, plus pattern brushes *Cross Hatch 1* and *Cross Hatch 2* (scalable hatch spacing).],
+  [*Airbrush, Stipple & Texture* (16)], [*Fine Airbrush*, *Grain Shader*, *Fine Stipple*, *Ink Splatter*, *Coarse Spray*, *Cross Hatch 1*, *Cross Hatch 2*, *Doodle Dots*, *Cut Out*, *Ribbon*, *Grid*, *Tube*, *Dash 45*, *Denimite*, *Tone Shader*, and *Texture* (powered by the 24-texture shared *Texture Library*).],
   [*Supernote Note* (4)], [*Needle-point Pen*, *Ink Pen*, *Calligraphy Pen*, and *Marker*—featuring the familiar Note-style attribute panel with millimeter width presets, `(−)/(+)` live S-curve stepper, and 4 quick shade dots.],
   [*Legacy* (8)], [Original Monopainter classics: *Round Brush*, *Flat Brush*, *Filbert Brush*, *Oil Filbert*, *Dry Brush Pen*, *Wet Brush Pen*, *Graphite Pencil*, and *Soft Airbrush*.],
 )
+
+=== Pattern, Structural & Texture Brushes + Texture Library
+#idx("Doodle Dots") #idx("Cut Out") #idx("Ribbon brush") #idx("Grid brush") #idx("Tube brush") #idx("Dash 45") #idx("Denimite") #idx("Tone Shader") #idx("Texture brush") #idx("Texture Library")
+
+The *Airbrush, Stipple & Texture* category includes nine specialized creative brushes built for crisp monochrome e-ink illustration:
+- *Doodle Dots*: Lays a playful trail of dots along your stroke with 5 *Dot shape* options (*Organic*, *Round*, *Square*, *Diamond*, *Star*), *Size*, *Spacing*, *Irregularity*, and *Flow*.
+- *Cut Out*: Draws smooth curved dashed and dotted paths with 6 *Dash style* rhythms (*Medium Dash*, *Short Dash*, *Long Dash*, *Dash Dot*, *Dash Dot Dot*, *Dotted*), *Width*, *Spacing*, and *Flow*.
+- *Ribbon*: Paints a folded two-sided 3D ribbon whose dark front and lighter edged back flip automatically when stroke direction reverses, with 4 *Ribbon style* finishes (*Two-Tone*, *Light Back*, *Outline Back*, *Shaded*), pressure-sensitive *Min/Max width*, *Follow pen tilt*, *Nib angle*, and *Flow*.
+- *Grid*: Paints a canvas-anchored procedural grid texture with soft pressure-sensitive buildup across 6 geometries (*Square*, *Isometric*, *Hex*, *Brick*, *Dot Grid*, *Cross Grid*), *Cell size*, *Line thickness*, *Grid angle* (`0–180°`), *Softness*, and *Flow*.
+- *Tube*: Extrudes a 3D shaded or wireframe tube that coils over itself as you stroke, with 6 cross-section shapes (*Circle*, *Ellipse*, *Square*, *Diamond*, *Hexagon*, *Star*), 5 styles (*Smooth*, *Glossy*, *Metallic*, *Outline*, *Wireframe*), *Min/Max diameter*, *Light angle* (`0–360°`), and *Flow*.
+- *Dash 45*: Canvas-anchored parallel diagonal hatching dashes (default `45°`, adjustable `0–180°`) with crisp scattered edges, pressure-sensitive buildup, *Dash size*, *Density*, *Softness*, and *Flow*.
+- *Denimite*: Dense canvas-anchored field of short tangled micro-fibers with *Fiber size*, *Density*, *Softness*, and *Flow*—ideal for fibrous cross-hatched shading that stays crisp without muddying.
+- *Tone Shader*: Soft velvety shading brush modulated by a fixed fine paper/cloth grain (default *Fine Tooth*). Light strokes highlight delicate tooth texture while firmer pressure or repeated passes build smoothly into deep solid dark tone.
+- *Texture*: Generic texture-painting brush that stamps any seamless tile from the *Texture Library* in canvas-anchored alignment, with *Scale* (`25–250%`), *Depth*, *Angle* (`0–180°`), *Invert texture*, *Softness*, and *Flow*.
+
+*Shared Texture Library (24 E-Ink Textures)*: Tap the *Texture* row in the *Texture* brush, *Tone Shader*, the *Fill (Paint Bucket)* tool, or any standard *Brush*, *Pencil*, or *Airbrush* to open a 3-column visual e-ink texture browser (*Fine Tooth*, *Linen Weave*, *Burlap Canvas*, *Diagonal Twill*, *Polka Dots*, *Bold Dots*, *Checkerboard*, *Graph Grid*, *Isometric Grid*, *Scattered Stars*, *Vertical/Horizontal Stripes*, *Brick Wall*, *Stacked Slate*, *Crackle Mosaic*, *Wood Planks*, *Tree Bark*, *Crumpled Paper*, *Rough Stucco*, *Pebbles & Gravel*, *Cloud Mottle*, *Organic Blotches*, *Bold Chevron*, and *Fine Stipple Grain*). Adjust *Scale*, *Strength/Depth*, and *Invert texture*—or choose *None (Off)* to return any brush or fill to smooth paint.
 
 === Brush Attributes & Supernote Note Pen Panels
 #idx("Brush Attributes") #idx("Brush cursor") #idx("Nib angle") #idx("Pressure response")
@@ -500,6 +516,7 @@ Tap Fill again while active to choose between three modes:
 - *Linear Gradient* #ic("fill_linear", size: 11pt): Drag a line across the region to set direction and span, then pick a second shade from the color bar, palette, eyedropper, or *Erase color* (for a smooth fade to transparent!).
 - *Circular Gradient* #ic("fill_circular", size: 11pt): Drag from center to outer radius, then select your second shade.
 - *Tolerance (`0–100%`)*: Controls how closely neighboring shades must match the tapped pixel.
+- *Fill Texture (Shared Texture Library)* #idx("Textured fill"): Tap the *Texture* picker inside Fill settings to flood-fill any enclosed region with any of the 24 seamless e-ink textures (such as *Brick Wall*, *Polka Dots*, *Linen Weave*, *Isometric Grid*, *Crackle Mosaic*, or *Wood Planks*) using *Scale* (`25–250%`), *Texture strength* (`0–100%`), and *Invert texture*. Works with Flat Fill, Linear Gradient, and Circular Gradient—and leaves pattern gaps cleanly transparent over lower layers!
 - *Filling a Floating Lasso Selection*: Whenever a Lasso selection is floating on the canvas, tapping the *Fill* tool immediately recolors the selected artwork to your current shade (preserving soft antialiased edges) while keeping the selection floating so you can try multiple shades before placing it!
 
 === Upgraded Shapes Tool: 36 Shapes & 7 Line Styles #ic("shapes", size: 11pt)
@@ -820,6 +837,11 @@ Open *Menu → Settings* to tailor Monopainter to your hand, eyes, and workflow.
 #qa(
   "Can I use guided perspective drawing without seeing the grid lines on screen?",
   [#idx("Hidden guided drawing") Yes! Tap the *top-left padlock corner* of the *Guide Grid* #ic("grid", size: 10pt) button on the toolbar to lock Guided Drawing ON, then tap the main grid icon to hide the visible grid lines. The padlock stays closed (with a `Lock` label) and all brushes and the eraser continue following your perspective or grid trajectories invisibly.],
+)
+
+#qa(
+  "Can I use the Texture Library with the Paint Bucket (Fill) or my regular brushes?",
+  [#idx("Texture Library") Yes! Open the settings panel for *Fill* #ic("fill", size: 10pt) (Flat, Linear, or Circular) or any standard *Brush*, *Pencil*, or *Airbrush*, and tap the *Texture: None · Choose…* row to browse all 24 seamless e-ink textures. Adjust *Scale*, *Strength*, and *Invert texture*—or pick *None (Off)* anytime to return to smooth paint.],
 )
 
 #qa(

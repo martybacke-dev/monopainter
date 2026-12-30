@@ -60,6 +60,8 @@ final class DrawingPad extends View {
     private boolean previewActive;
     /** Pixels {@link #previewDirect} showed, re-presented through {@link #direct} when the preview ends. */
     private final Rect previewArea = new Rect();
+    /** Forces the next {@link #direct} flush to bypass unchanged-diff suppression so fast-preview ghosting is cleaned up. */
+    private boolean forceGrayRefresh;
     /** Panel area of closed controls' fast ink, presented again through {@link #direct}; see {@link #eraseFastInk}. */
     private final RectF fastInk = new RectF();
     private int fastInkRefreshes;
@@ -505,6 +507,7 @@ final class DrawingPad extends View {
         removeCallbacks(retry);
         removeCallbacks(reconnect);
         previewActive = false;
+        forceGrayRefresh = false;
         if (previewDirect != null) { previewDirect.close(); previewDirect = null; previewArea.setEmpty(); }
         if (direct != null) { direct.close(); direct = null; }
         input.disable();
@@ -569,15 +572,21 @@ final class DrawingPad extends View {
         if (!previewActive) return;
         flush(true);
         previewActive = false;
-        queueView(previewArea); previewArea.setEmpty();
-        flush(true);
+        if (!previewArea.isEmpty()) {
+            forceGrayRefresh = true;
+            queueView(previewArea); previewArea.setEmpty();
+            flush(true);
+        }
     }
     private void queueView(Rect r) { pending.add(r.left, r.top, r.right, r.bottom); }
     /** Drops the cached fast session after an error, returning any shown area to {@link #direct}. */
     private void closeFastPreview() {
         previewActive = false;
         if (previewDirect != null) { previewDirect.close(); previewDirect = null; }
-        queueView(previewArea); previewArea.setEmpty();
+        if (!previewArea.isEmpty()) {
+            forceGrayRefresh = true;
+            queueView(previewArea); previewArea.setEmpty();
+        }
     }
     /** Finishes the gesture, sets wet paint and releases the panel, e.g. before a panel covers the canvas. */
     void suspend() { finishStroke(); cancelBrushSizeMode(); dryWet(); disconnectDisplay(); }
@@ -592,7 +601,7 @@ final class DrawingPad extends View {
             return;
         }
         removeCallbacks(retry);
-        if (direct == null) { invalidate(); pending.clear(); return; }
+        if (direct == null) { invalidate(); pending.clear(); forceGrayRefresh = false; return; }
         Session target = previewActive && previewDirect != null ? previewDirect : direct;
         Rect clip = presentedVisibleBounds();
         try {
@@ -600,7 +609,7 @@ final class DrawingPad extends View {
                 int[] patch = pending.first();
                 presenting.set(patch[0], patch[1], patch[2], patch[3]);
                 if (!presenting.intersect(clip)) { pending.removeFirst(); continue; }
-                int result = target == previewDirect
+                int result = (target == previewDirect || forceGrayRefresh)
                         ? target.refresh(presented(), presenting)
                         : target.present(presented(), presenting);
                 lastPresent = SystemClock.uptimeMillis();
@@ -611,6 +620,7 @@ final class DrawingPad extends View {
                 if (target == previewDirect) previewArea.union(presenting);
                 pending.removeFirst(); retries = 0;
             }
+            if (target == direct) forceGrayRefresh = false;
         } catch (RuntimeException error) {
             if (target == previewDirect) {
                 // Keep the canvas on the gray session; only the preview loses its speed.

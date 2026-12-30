@@ -6,6 +6,10 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Cleaner hover cursor cleanup over gray strokes**: Forced a clean gray-mode
+  e-ink refresh pass when fast-binary previews (such as the hovering brush
+  cursor) end, clearing residual ghosting trails over non-black strokes.
+
 - **Timelapse Video Recorder & MP4 Export**: Record timelapses of your drawing
   from **Menu → Record Timelapse…** with four capture modes (**Canvas only**
   default, **Canvas + wet watercolor**, **Viewport (zoom & pan)**, and **Full

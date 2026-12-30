@@ -693,7 +693,13 @@ final class DrawingPad extends View {
         }
         if (floatingShape != null) {
             float[] knob = shapeKnob();
-            int handle = floatingShape.hit(samplePoint[0], samplePoint[1], knob, dp(24) / pageScale());
+            float reach = dp(24) / pageScale();
+            float[] lock = floatingShape.lockBadge(knob, dp(36) / pageScale());
+            if (lock != null && Math.hypot(samplePoint[0] - lock[0], samplePoint[1] - lock[1]) <= reach) {
+                toggleShapeProportionLock();
+                return true;
+            }
+            int handle = floatingShape.hit(samplePoint[0], samplePoint[1], knob, reach);
             if (handle >= 0) { grabShape(event, index, handle); return true; }
             // Ignore brief EMR nib-bounce taps on pen-up.
             if (SystemClock.uptimeMillis() < shapeReleaseUntil) return false;
@@ -1304,8 +1310,17 @@ final class DrawingPad extends View {
         renderDirty();
         shapeSettings = settings;
         shapeStartX = shapeX = samplePoint[0]; shapeStartY = shapeY = samplePoint[1];
-        shapeStroke = new ShapePreview(document, settings, shade, shapeX, shapeY);
+        shapeStroke = new ShapePreview(document, settings, shade, shapeX, shapeY, app.prefs.shapeLockProportion());
         beginFastPreview(); drawPreviewFrame();
+    }
+    private void toggleShapeProportionLock() {
+        if (floatingShape == null || shapeStroke == null) return;
+        eraseGuide();
+        floatingShape.toggleProportionLock();
+        renderShape(shapeStroke.preview(floatingShape, display, viewportBitmap != null));
+        drawShapeFrame();
+        shapeReleaseUntil = SystemClock.uptimeMillis() + 200;
+        flush(true);
     }
     private void grabShape(MotionEvent event, int index, int handle) {
         pointer = event.getPointerId(index);
@@ -1338,7 +1353,7 @@ final class DrawingPad extends View {
         drawPreviewFrame();
         if (floatingShape != null) { releaseShape(); return; }
         FloatingShape floated = FloatingShape.fromDrag(shapeSettings, document.width, document.height,
-                shapeStartX, shapeStartY, shapeX, shapeY);
+                shapeStartX, shapeStartY, shapeX, shapeY, app.prefs.shapeLockProportion());
         pointer = -1; endFastPreview(); getParent().requestDisallowInterceptTouchEvent(false);
         if (floated == null) {
             renderShape(shapeStroke.cancel(display, viewportBitmap != null)); shapeStroke = null; washing = false;
@@ -1405,6 +1420,13 @@ final class DrawingPad extends View {
             float[] stem = presentedPoints(new float[]{knob[2], knob[3], knob[0], knob[1]}, 2);
             guide.add(presented(), stem, 2, false, null, 0, this::queueView);
             guide.addBadge(presented(), stem[2], stem[3], dp(13), CanvasGuide.BADGE_ROTATE, this::queueView);
+            float[] lock = floatingShape.lockBadge(knob, dp(36) / pageScale());
+            if (lock != null) {
+                float[] lp = presentedPoints(lock, 1);
+                guide.addBadge(presented(), lp[0], lp[1], dp(13),
+                        floatingShape.isProportionLocked() ? CanvasGuide.BADGE_LOCK : CanvasGuide.BADGE_UNLOCK,
+                        this::queueView);
+            }
         }
     }
     /** Coalesces queued moves into one preview frame per display frame. */

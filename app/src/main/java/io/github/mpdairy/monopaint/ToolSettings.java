@@ -72,42 +72,42 @@ final class ToolSettings {
     }
     enum Shape {
         // Ordinals 0..4 are fixed for saved ToolLibrary preset compatibility.
-        LINE("Line", true, false, false),
-        RECTANGLE("Rectangle", false, false, true),
-        SQUARE("Square", false, true, true),
-        OVAL("Oval", false, false, true),
-        CIRCLE("Circle", false, true, true),
-        WAVE_LINE("Wavy Line", true, false, false),
-        CURVE("Curve", false, false, false),
-        DIRECTION_LINE("Arrow", true, false, false),
-        BIDIRECTIONAL_LINE("Double Arrow", true, false, false),
-        CURVY_ARROW("Curved Arrow", false, false, false),
-        BIDIRECTIONAL_CURVY_ARROW("Double Curved Arrow", false, false, false),
-        AXIS("2D Axis", false, false, false),
-        THREE_DIMENSIONAL_COORDINATE("3D Axis", false, false, false),
-        BRACKET("Bracket", false, false, false),
-        IRREGULAR_TRIANGLE("Scalene Triangle", false, false, true),
-        ISOSCELES_TRIANGLE("Isosceles Triangle", false, false, true),
-        REGULAR_TRIANGLE("Equilateral Triangle", false, true, true),
-        RIGHT_TRIANGLE("Right Triangle", false, false, true),
-        IRREGULAR_TRAPEZOID("Irregular Trapezoid", false, false, true),
-        ISOSCELES_TRAPEZOID("Isosceles Trapezoid", false, false, true),
-        RIGHT_TRAPEZOID("Right Trapezoid", false, false, true),
-        PARALLELOGRAM("Parallelogram", false, false, true),
-        RHOMBUS("Rhombus", false, false, true),
-        PENTAGON("Pentagon", false, false, true),
-        HEXAGON("Hexagon", false, false, true),
-        OCTAGON("Octagon", false, false, true),
-        STAR("Star", false, false, true),
-        CONE("Cone", false, false, true),
-        TRIANGULAR_PYRAMID("Triangular Pyramid", false, false, true),
-        TRIANGULAR_PRISM("Triangular Prism", false, false, true),
-        CUBE("Cube", false, true, true),
-        SQUARE_PYRAMID("Square Pyramid", false, false, true),
-        CYLINDER("Cylinder", false, false, true),
-        SPHERE("Ellipsoid", false, false, true),
-        REGULAR_SPHERE("Sphere", false, true, true),
-        HEMISPHEROID("Hemisphere", false, false, true);
+        LINE("Line", true, false, false, 1f),
+        RECTANGLE("Rectangle", false, false, true, 1.4f),
+        SQUARE("Square", false, true, true, 1f),
+        OVAL("Oval", false, false, true, 1.4f),
+        CIRCLE("Circle", false, true, true, 1f),
+        WAVE_LINE("Wavy Line", true, false, false, 1f),
+        CURVE("Curve", false, false, false, 1f),
+        DIRECTION_LINE("Arrow", true, false, false, 1f),
+        BIDIRECTIONAL_LINE("Double Arrow", true, false, false, 1f),
+        CURVY_ARROW("Curved Arrow", false, false, false, 1f),
+        BIDIRECTIONAL_CURVY_ARROW("Double Curved Arrow", false, false, false, 1f),
+        AXIS("2D Axis", false, false, false, 1f),
+        THREE_DIMENSIONAL_COORDINATE("3D Axis", false, false, false, 1f),
+        BRACKET("Bracket", false, false, false, 0.45f),
+        IRREGULAR_TRIANGLE("Scalene Triangle", false, false, true, 1.25f),
+        ISOSCELES_TRIANGLE("Isosceles Triangle", false, false, true, 1.15f),
+        REGULAR_TRIANGLE("Equilateral Triangle", false, true, true, 1f),
+        RIGHT_TRIANGLE("Right Triangle", false, false, true, 1.15f),
+        IRREGULAR_TRAPEZOID("Irregular Trapezoid", false, false, true, 1.4f),
+        ISOSCELES_TRAPEZOID("Isosceles Trapezoid", false, false, true, 1.4f),
+        RIGHT_TRAPEZOID("Right Trapezoid", false, false, true, 1.4f),
+        PARALLELOGRAM("Parallelogram", false, false, true, 1.4f),
+        RHOMBUS("Rhombus", false, false, true, 1f),
+        PENTAGON("Pentagon", false, false, true, 1f),
+        HEXAGON("Hexagon", false, false, true, 1f),
+        OCTAGON("Octagon", false, false, true, 1f),
+        STAR("Star", false, false, true, 1f),
+        CONE("Cone", false, false, true, 0.8f),
+        TRIANGULAR_PYRAMID("Triangular Pyramid", false, false, true, 0.85f),
+        TRIANGULAR_PRISM("Triangular Prism", false, false, true, 1.2f),
+        CUBE("Cube", false, true, true, 1f),
+        SQUARE_PYRAMID("Square Pyramid", false, false, true, 0.85f),
+        CYLINDER("Cylinder", false, false, true, 0.78f),
+        SPHERE("Ellipsoid", false, false, true, 1.35f),
+        REGULAR_SPHERE("Sphere", false, true, true, 1f),
+        HEMISPHEROID("Hemisphere", false, false, true, 1.4f);
 
         /** All 36 shapes in the 6x6 Boox Notes grid display order. */
         static final Shape[] DISPLAY_ORDER = {
@@ -123,11 +123,14 @@ final class ToolSettings {
         final boolean endpointLine;
         final boolean uniformAspect;
         final boolean fillable;
-        Shape(String label, boolean endpointLine, boolean uniformAspect, boolean fillable) {
+        /** Default width/height aspect ratio when proportion lock is active. */
+        final float defaultAspect;
+        Shape(String label, boolean endpointLine, boolean uniformAspect, boolean fillable, float defaultAspect) {
             this.label = label;
             this.endpointLine = endpointLine;
             this.uniformAspect = uniformAspect;
             this.fillable = fillable;
+            this.defaultAspect = defaultAspect;
         }
     }
     enum LineStyle {

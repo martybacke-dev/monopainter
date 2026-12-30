@@ -296,6 +296,16 @@ final class ToolSettingsPanel extends SidePanel {
             panel.addView(filledBox);
         }
 
+        if (!current.shape.endpointLine) {
+            android.widget.CheckBox lockBox = new android.widget.CheckBox(app);
+            lockBox.setText("Lock default proportion");
+            lockBox.setContentDescription("Lock default proportion");
+            lockBox.setChecked(app.prefs.shapeLockProportion());
+            Tooltips.set(lockBox, "tool_setting.shape_lock_proportion");
+            lockBox.setOnCheckedChangeListener((btn, checked) -> app.prefs.setShapeLockProportion(checked));
+            panel.addView(lockBox);
+        }
+
         boolean centerDrag = current.shape == ToolSettings.Shape.CIRCLE
                 || current.shape == ToolSettings.Shape.REGULAR_SPHERE;
         TextView hint = SettingsForm.hintText(app, centerDrag

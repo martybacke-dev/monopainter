@@ -277,4 +277,7 @@ final class PaintPreferences {
     void setTimelapseResolution(TimelapsePlan.ResolutionPreset preset) {
         store.edit().putString("timelapse_resolution", (preset == null ? TimelapsePlan.ResolutionPreset.P1080 : preset).name()).apply();
     }
+    /** Whether newly drawn box-based shapes start locked to their default aspect ratio. */
+    boolean shapeLockProportion() { return flag("shape_lock_proportion", false); }
+    void setShapeLockProportion(boolean value) { setFlag("shape_lock_proportion", value); }
 }

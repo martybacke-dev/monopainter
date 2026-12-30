@@ -8,6 +8,7 @@ final class FloatingShapeChecks {
         lineEndpointsAndMove();
         rotatedHollowScanlines();
         allShapesAndLineStyles();
+        defaultProportionLockAndToggle();
         System.out.println("Floating shape checks passed");
     }
 
@@ -70,6 +71,55 @@ final class FloatingShapeChecks {
         ToolSettings circle = ToolSettings.defaults(ToolSettings.Tool.SHAPES).shape(ToolSettings.Shape.CIRCLE).filled(true);
         FloatingShape ci = FloatingShape.fromDrag(circle, 400, 400, 200, 200, 250, 200);
         check(ci != null && Math.abs(ci.halfW - 50) < 0.1f && Math.abs(ci.halfH - 50) < 0.1f, "Circle starts uniform");
+    }
+
+    private static void defaultProportionLockAndToggle() {
+        // Creating a non-uniform shape (Cone, defaultAspect=0.8) with lockProportion=true locks to 0.8.
+        ToolSettings cone = ToolSettings.defaults(ToolSettings.Tool.SHAPES).shape(ToolSettings.Shape.CONE);
+        FloatingShape locked = FloatingShape.fromDrag(cone, 600, 600, 100, 100, 220, 200, true);
+        check(locked != null && locked.isProportionLocked(), "Cone starts locked when lockProportion=true");
+        check(Math.abs((locked.halfW / locked.halfH) - cone.shape.defaultAspect) < 0.02f,
+                "Cone initial aspect matches defaultAspect");
+
+        // Resizing while locked maintains defaultAspect.
+        float[] c = locked.corners();
+        locked.grab(FloatingShape.SCALE + 2);
+        locked.drag(FloatingShape.SCALE + 2, c[4], c[5], c[4] + 80, c[5] + 10);
+        locked.release();
+        check(Math.abs((locked.halfW / locked.halfH) - cone.shape.defaultAspect) < 0.02f,
+                "Cone keeps defaultAspect during locked corner resize");
+
+        // Toggling lock off allows freestyle resizing.
+        locked.toggleProportionLock();
+        check(!locked.isProportionLocked(), "Cone unlocked to freestyle");
+        c = locked.corners();
+        locked.grab(FloatingShape.SCALE + 2);
+        locked.drag(FloatingShape.SCALE + 2, c[4], c[5], c[4] + 120, c[5] - 20);
+        locked.release();
+        check(Math.abs((locked.halfW / locked.halfH) - cone.shape.defaultAspect) > 0.2f,
+                "Cone stretches freestyle once unlocked");
+
+        // Toggling lock back on snaps back to defaultAspect around the current center.
+        float cx = locked.centerX, cy = locked.centerY;
+        locked.toggleProportionLock();
+        check(locked.isProportionLocked(), "Cone re-locked");
+        check(Math.abs((locked.halfW / locked.halfH) - cone.shape.defaultAspect) < 0.02f,
+                "Re-locking snaps back to defaultAspect");
+        check(Math.abs(locked.centerX - cx) < 0.1f && Math.abs(locked.centerY - cy) < 0.1f,
+                "Re-locking preserves center");
+
+        // Lock badge sits beside the rotate knob for box shapes and is null for lines.
+        float[] knob = locked.knob(0, -1, 40, new float[]{0, 0, 600, 600});
+        float[] badge = locked.lockBadge(knob, 36);
+        check(badge != null && Math.abs(Math.hypot(badge[0] - knob[0], badge[1] - knob[1]) - 36f) < 0.5f,
+                "Lock badge positioned at expected offset from rotate knob");
+
+        // Even Square (uniformAspect=true) can be unlocked to freestyle before commit.
+        ToolSettings sq = ToolSettings.defaults(ToolSettings.Tool.SHAPES).shape(ToolSettings.Shape.SQUARE);
+        FloatingShape s = FloatingShape.fromDrag(sq, 400, 400, 100, 100, 180, 150, false);
+        check(s != null && s.isProportionLocked(), "Square still starts locked by default");
+        s.toggleProportionLock();
+        check(!s.isProportionLocked(), "Square can unlock to freestyle");
     }
 
     private static void lineEndpointsAndMove() {

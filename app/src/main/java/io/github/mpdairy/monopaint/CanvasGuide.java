@@ -17,7 +17,8 @@ import java.util.function.Consumer;
  * preview path. The pixels beneath are kept to erase them again.
  */
 final class CanvasGuide {
-    static final int BADGE_ROTATE = 1, BADGE_TRASH = 2, BADGE_COPY = 3, BADGE_PASTE = 4;
+    static final int BADGE_ROTATE = 1, BADGE_TRASH = 2, BADGE_COPY = 3, BADGE_PASTE = 4,
+            BADGE_LOCK = 5, BADGE_UNLOCK = 6;
     /** Black line width, the white edging's width around it, and the longest stretch one saved tile spans. */
     private final float thin, wide, longest;
     private final Paint paint = new Paint();
@@ -271,6 +272,42 @@ final class CanvasGuide {
             canvas.drawRect(clipL, clipT, clipR, clipB, paint);
             canvas.drawLine(cx - s * 0.42f, cy + s * 0.08f, cx + s * 0.42f, cy + s * 0.08f, paint);
             canvas.drawLine(cx - s * 0.42f, cy + s * 0.46f, cx + s * 0.24f, cy + s * 0.46f, paint);
+        } else if (kind == BADGE_LOCK || kind == BADGE_UNLOCK) {
+            boolean locked = kind == BADGE_LOCK;
+            // Outer white halo + circular badge (filled black when locked, white with black ring when unlocked).
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.WHITE);
+            canvas.drawCircle(cx, cy, radius + thin, paint);
+            paint.setColor(Color.BLACK);
+            canvas.drawCircle(cx, cy, radius, paint);
+            if (!locked) {
+                paint.setColor(Color.WHITE);
+                canvas.drawCircle(cx, cy, Math.max(1f, radius - thin), paint);
+            }
+            int fg = locked ? Color.WHITE : Color.BLACK;
+            float s = radius * 0.52f;
+            float bodyL = cx - s * 0.85f, bodyR = cx + s * 0.85f;
+            float bodyT = cy - s * 0.08f, bodyB = cy + s * 0.92f;
+            float shackleR = s * 0.50f;
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setColor(fg);
+            paint.setStrokeWidth(Math.max(2f, thin));
+            if (locked) {
+                // Closed shackle centered over lock body.
+                arcBounds.set(cx - shackleR, bodyT - shackleR * 1.45f, cx + shackleR, bodyT + shackleR * 0.55f);
+                canvas.drawArc(arcBounds, 180f, 180f, false, paint);
+                canvas.drawLine(cx - shackleR, bodyT - shackleR * 0.45f, cx - shackleR, bodyT, paint);
+                canvas.drawLine(cx + shackleR, bodyT - shackleR * 0.45f, cx + shackleR, bodyT, paint);
+            } else {
+                // Open shackle shifted slightly right and lifted off the left side.
+                float scx = cx + s * 0.25f;
+                arcBounds.set(scx - shackleR, bodyT - shackleR * 1.65f, scx + shackleR, bodyT + shackleR * 0.35f);
+                canvas.drawArc(arcBounds, 180f, 180f, false, paint);
+                canvas.drawLine(scx + shackleR, bodyT - shackleR * 0.65f, scx + shackleR, bodyT, paint);
+            }
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(fg);
+            canvas.drawRect(bodyL, bodyT, bodyR, bodyB, paint);
         }
         for (int i = first; i < tiles.size(); i++) changed.accept(tiles.get(i));
     }

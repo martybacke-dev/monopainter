@@ -14,10 +14,12 @@ final class FloatingShape {
     private final int pageWidth, pageHeight;
     // Line endpoints (used when settings.shape == LINE).
     float x0, y0, x1, y1;
-    // Centered box pose (used for Rectangle, Square, Oval, Circle).
+    // Centered box pose (used for Rectangle, Square, Oval, Circle, and other box shapes).
     float centerX, centerY, halfW, halfH;
     /** Radians, clockwise on the page. */
     double angle;
+    /** When true, corner scaling maintains {@code settings.shape.defaultAspect}. */
+    boolean lockProportion;
 
     // Drag start state
     private float startX, startY, startX1, startY1, startHalfW, startHalfH, anchorX, anchorY;
@@ -34,6 +36,12 @@ final class FloatingShape {
     /** Creates a live adjustable shape from the initial drag, or null if the drag was too tiny. */
     static FloatingShape fromDrag(ToolSettings settings, int pageWidth, int pageHeight,
                                   float startX, float startY, float endX, float endY) {
+        return fromDrag(settings, pageWidth, pageHeight, startX, startY, endX, endY, settings.shape.uniformAspect);
+    }
+
+    /** Creates a live adjustable shape, optionally locking to {@code settings.shape.defaultAspect}. */
+    static FloatingShape fromDrag(ToolSettings settings, int pageWidth, int pageHeight,
+                                  float startX, float startY, float endX, float endY, boolean lockProportion) {
         FloatingShape shape = new FloatingShape(settings, pageWidth, pageHeight);
         if (settings.shape.endpointLine) {
             float sx = clamp(startX, 0, pageWidth), sy = clamp(startY, 0, pageHeight);
@@ -42,6 +50,8 @@ final class FloatingShape {
             shape.x0 = sx; shape.y0 = sy; shape.x1 = ex; shape.y1 = ey;
             return shape;
         }
+        boolean locked = lockProportion || settings.shape.uniformAspect;
+        shape.lockProportion = locked;
         if (settings.shape == ToolSettings.Shape.CIRCLE || settings.shape == ToolSettings.Shape.REGULAR_SPHERE) {
             float radius = (float)Math.hypot(endX - startX, endY - startY);
             if (radius < 1) return null;
@@ -50,10 +60,13 @@ final class FloatingShape {
             return shape;
         }
         float ex = clamp(endX, 0, pageWidth), ey = clamp(endY, 0, pageHeight);
-        if (settings.shape.uniformAspect) {
-            float size = Math.max(Math.abs(ex - startX), Math.abs(ey - startY));
-            ex = startX + Math.copySign(size, ex - startX);
-            ey = startY + Math.copySign(size, ey - startY);
+        if (locked) {
+            float aspect = settings.shape.defaultAspect;
+            float dx = ex - startX, dy = ey - startY;
+            float h = Math.max(Math.abs(dy), Math.abs(dx) / aspect);
+            float w = h * aspect;
+            ex = startX + Math.copySign(w, dx == 0 ? 1f : dx);
+            ey = startY + Math.copySign(h, dy == 0 ? 1f : dy);
         }
         float left = Math.min(startX, ex), right = Math.max(startX, ex);
         float top = Math.min(startY, ey), bottom = Math.max(startY, ey);
@@ -66,7 +79,34 @@ final class FloatingShape {
     }
 
     boolean isLine() { return settings.shape.endpointLine; }
-    private boolean uniform() { return settings.shape.uniformAspect; }
+    boolean isProportionLocked() { return !isLine() && lockProportion; }
+
+    /**
+     * Toggles between default-proportion scaling and freestyle scaling before commit.
+     * When re-locking, snaps width and height to {@code settings.shape.defaultAspect} around the
+     * current center while preserving overall visual size.
+     */
+    void toggleProportionLock() {
+        if (isLine()) return;
+        lockProportion = !lockProportion;
+        if (lockProportion) {
+            double aspect = settings.shape.defaultAspect;
+            double geoMean = Math.sqrt(Math.max(4.0, (double)halfW * halfH));
+            double sqrtAspect = Math.sqrt(aspect);
+            halfW = (float)Math.max(2.0, geoMean * sqrtAspect);
+            halfH = (float)Math.max(2.0, geoMean / sqrtAspect);
+        }
+    }
+
+    /** Position {x, y} of the proportion-lock badge beside the rotate knob, or null for lines. */
+    float[] lockBadge(float[] knob, float spacing) {
+        if (isLine() || knob == null) return null;
+        float nx = knob[0] - knob[2], ny = knob[1] - knob[3];
+        float len = (float)Math.hypot(nx, ny);
+        if (len < 1e-4f) return new float[]{knob[0] + spacing, knob[1]};
+        float tx = -ny / len, ty = nx / len;
+        return new float[]{knob[0] + tx * spacing, knob[1] + ty * spacing};
+    }
 
     /** Endpoints of a line: {x0, y0, x1, y1}. */
     float[] endpoints() { return new float[]{x0, y0, x1, y1}; }
@@ -209,10 +249,13 @@ final class FloatingShape {
             double v = (-dx * s + dy * c) * sy;
             double maxDim = 2.0 * Math.max(pageWidth, pageHeight);
             double minDim = 4.0;
-            if (uniform()) {
-                double size = Math.max(minDim, Math.min(maxDim, Math.max(u, v)));
-                halfW = (float)(size / 2.0);
-                halfH = (float)(size / 2.0);
+            if (lockProportion) {
+                double aspect = settings.shape.defaultAspect;
+                double h = Math.max(minDim, Math.min(maxDim, Math.max(v, u / aspect)));
+                double w = Math.max(minDim, Math.min(maxDim, h * aspect));
+                h = w / aspect;
+                halfW = (float)(w / 2.0);
+                halfH = (float)(h / 2.0);
             } else {
                 halfW = (float)(Math.max(minDim, Math.min(maxDim, u)) / 2.0);
                 halfH = (float)(Math.max(minDim, Math.min(maxDim, v)) / 2.0);

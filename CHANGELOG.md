@@ -6,6 +6,13 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Default-proportion lock & live toggle for all Shapes**: Added a **Lock
+  default proportion** checkbox in the **Shapes** panel so any box-based shape
+  (polygons, stars, rectangles, cones, cylinders, prisms, etc.) can be created
+  at its natural aspect ratio. While a shape is floating before commit, a
+  padlock badge beside the rotate knob lets you toggle between **Locked
+  (default proportion)** and **Freestyle** resizing at any time.
+
 - **Reliable 2/3-finger brush size overlay when lowering the pen**: Deferred
   finger-tap dismissal of the brush-size overlay to finger-up so a palm touching
   the glass right before the pen tip arrives no longer dismisses the overlay.

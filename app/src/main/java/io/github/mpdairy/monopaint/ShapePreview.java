@@ -15,6 +15,7 @@ final class ShapePreview {
     private final ToneDocument document;
     private final ToolSettings settings;
     private final float startX, startY;
+    private final boolean lockProportion;
     private final byte[][] tones, alpha;
     private final int[] visible;
     private final int active, shade;
@@ -24,11 +25,16 @@ final class ShapePreview {
     private boolean ended;
 
     ShapePreview(ToneDocument document, ToolSettings settings, int shade, float x, float y) {
+        this(document, settings, shade, x, y, settings.shape.uniformAspect);
+    }
+
+    ShapePreview(ToneDocument document, ToolSettings settings, int shade, float x, float y, boolean lockProportion) {
         this.document = document;
         this.settings = settings;
         this.shade = shade;
         this.startX = x;
         this.startY = y;
+        this.lockProportion = lockProportion;
         ToneDocument.Snapshot source = document.layerSnapshot();
         active = source.active;
         tones = new byte[source.layers.size()][];
@@ -44,7 +50,7 @@ final class ShapePreview {
 
     Rect preview(float x, float y, Bitmap display, boolean logical) {
         if (ended || !Float.isFinite(x) || !Float.isFinite(y)) return new Rect();
-        FloatingShape temp = FloatingShape.fromDrag(settings, document.width, document.height, startX, startY, x, y);
+        FloatingShape temp = FloatingShape.fromDrag(settings, document.width, document.height, startX, startY, x, y, lockProportion);
         return applyShape(temp, display, logical);
     }
 

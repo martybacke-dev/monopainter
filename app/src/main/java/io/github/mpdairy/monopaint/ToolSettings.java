@@ -167,13 +167,18 @@ final class ToolSettings {
         CROSS_HATCH_2("Cross hatch 2"),
         DOODLE_DOTS("Doodle Dots"),
         CUT_OUT("Cut Out"),
-        RIBBON("Ribbon");
+        RIBBON("Ribbon"),
+        GRID("Grid"),
+        TUBE("Tube");
         final String label;
         Pattern(String label) { this.label = label; }
     }
     static final String[] DOODLE_DOT_SHAPES = {"Organic", "Round", "Square", "Diamond", "Star"};
     static final String[] CUT_OUT_STYLES = {"Medium Dash", "Short Dash", "Long Dash", "Dash Dot", "Dash Dot Dot", "Dotted"};
     static final String[] RIBBON_STYLES = {"Two-Tone", "Light Back", "Outline Back", "Shaded"};
+    static final String[] GRID_GEOMETRIES = {"Square", "Isometric", "Hex", "Brick", "Dot Grid", "Cross Grid"};
+    static final String[] TUBE_SHAPES = {"Circle", "Ellipse", "Square", "Diamond", "Hexagon", "Star"};
+    static final String[] TUBE_STYLES = {"Smooth", "Glossy", "Metallic", "Outline"};
     static final int MAX_PATTERN_STYLE = 7;
     enum CursorMode {
         OFF("Off"), HOVER("Hover only"), DRAWING("While drawing");

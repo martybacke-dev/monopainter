@@ -14,6 +14,7 @@ public final class BrushSystemChecks {
         testNewEngineExtensionsAndFixedAngle();
         testCrossHatchBrushes();
         testDoodleDotsCutOutAndRibbonBrushes();
+        testGridAndTubeBrushes();
         testOilPaintEligibility();
         testTechnicalFinelinerBehavior();
         testCodecRoundTripAndCorruption();
@@ -22,7 +23,7 @@ public final class BrushSystemChecks {
 
     private static void testCatalogDefaultsAndFavorites() {
         BrushCatalog catalog = new BrushCatalog();
-        check(catalog.entries().size() == 53, "Should seed 53 built-in brushes (41 curated + 4 Note + 8 Legacy), got " + catalog.entries().size());
+        check(catalog.entries().size() == 55, "Should seed 55 built-in brushes (43 curated + 4 Note + 8 Legacy), got " + catalog.entries().size());
         check(catalog.categories().size() == 8
                         && catalog.categories().get(0).equals(BrushCatalog.CATEGORY_INKING)
                         && catalog.categories().get(1).equals(BrushCatalog.CATEGORY_DRY_MEDIA)
@@ -42,7 +43,7 @@ public final class BrushSystemChecks {
         }
         check(catalog.inCategory(BrushCatalog.CATEGORY_PAINT).size() == 5, "Paint & Bristle should have 5 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_WATERCOLOR).size() == 4, "Watercolor & Washes should have 4 brushes");
-        check(catalog.inCategory(BrushCatalog.CATEGORY_TEXTURE).size() == 10, "Airbrush, Stipple & Texture should have 10 brushes");
+        check(catalog.inCategory(BrushCatalog.CATEGORY_TEXTURE).size() == 12, "Airbrush, Stipple & Texture should have 12 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_SUPERNOTE_NOTE).size() == 4, "Supernote Note category should have 4 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_LEGACY).size() == 8, "Legacy category should have 8 brushes");
         check(catalog.favorites().isEmpty(), "No favorites initially");
@@ -492,6 +493,84 @@ public final class BrushSystemChecks {
                 "Codec must preserve Cut Out patternStyle");
         check(decoded.catalog.require(BrushCatalog.ID_TEX_RIBBON).settings.patternStyle == 2,
                 "Codec must preserve Ribbon patternStyle");
+    }
+
+    private static void testGridAndTubeBrushes() throws Exception {
+        BrushCatalog catalog = new BrushCatalog();
+        BrushCatalog.BrushEntry grid = catalog.require(BrushCatalog.ID_TEX_GRID);
+        BrushCatalog.BrushEntry tube = catalog.require(BrushCatalog.ID_TEX_TUBE);
+        check(grid.settings.pattern == ToolSettings.Pattern.GRID && !grid.monoline,
+                "Grid should be a pressure-sensitive GRID brush");
+        check(tube.settings.pattern == ToolSettings.Pattern.TUBE && !tube.monoline,
+                "Tube should be a pressure-sensitive TUBE brush");
+
+        // 1. Grid: all 6 geometries paint both inked grid lines/marks and untouched cell interiors.
+        for (int geom = 0; geom < ToolSettings.GRID_GEOMETRIES.length; geom++) {
+            ToneDocument doc = new ToneDocument(120, 120);
+            ToolStroke s = new ToolStroke(doc, grid.settings.patternStyle(geom).strength(80).size(80).minimum(80), 0);
+            s.sample(60f, 60f, 0.45f, 0f, 0f);
+            s.finish();
+            int inked = 0, blank = 0;
+            for (int y = 30; y < 90; y++) {
+                for (int x = 30; x < 90; x++) {
+                    if (doc.compositeTone(x, y) < 235) inked++;
+                    else blank++;
+                }
+            }
+            check(inked > 20 && blank > 500,
+                    "Grid geometry " + geom + " must paint visible grid structure with open cells (inked=" + inked + ", blank=" + blank + ")");
+        }
+
+        // 2. Grid: pressure sensitivity builds up darkness from light to firm pressure.
+        ToneDocument lightDoc = new ToneDocument(80, 80);
+        ToolStroke lightStroke = new ToolStroke(lightDoc, grid.settings.size(60).minimum(60).strength(40), 0);
+        lightStroke.sample(40f, 40f, 0.08f, 0f, 0f);
+        lightStroke.finish();
+        ToneDocument firmDoc = new ToneDocument(80, 80);
+        ToolStroke firmStroke = new ToolStroke(firmDoc, grid.settings.size(60).minimum(60).strength(40), 0);
+        firmStroke.sample(40f, 40f, 0.45f, 0f, 0f);
+        firmStroke.finish();
+        long lightInk = 0, firmInk = 0;
+        for (int y = 10; y < 70; y++) for (int x = 10; x < 70; x++) {
+            lightInk += 255 - lightDoc.compositeTone(x, y);
+            firmInk += 255 - firmDoc.compositeTone(x, y);
+        }
+        check(firmInk > lightInk * 2,
+                "Firm pressure must darken Grid much more than light pressure (" + firmInk + " vs " + lightInk + ")");
+
+        // 3. Tube: all 6 shapes and 4 styles produce 3D shaded output with both dark shadow and bright highlight tones.
+        for (int shape = 0; shape < ToolSettings.TUBE_SHAPES.length; shape++) {
+            for (int style = 0; style < ToolSettings.TUBE_STYLES.length; style++) {
+                ToneDocument doc = new ToneDocument(120, 80);
+                ToolStroke s = new ToolStroke(doc, tube.settings.patternStyle(shape).grain(style).size(36).minimum(36), 0);
+                for (int x = 30; x <= 90; x += 6) s.sample(x, 40f, 0.35f, 0f, 0f);
+                s.finish();
+                int minTone = 255, maxTone = 0;
+                for (int y = 20; y < 60; y++) {
+                    for (int x = 40; x < 80; x++) {
+                        if (doc.opacity(x, y) > 200) {
+                            int t = doc.compositeTone(x, y);
+                            if (t < minTone) minTone = t;
+                            if (t > maxTone) maxTone = t;
+                        }
+                    }
+                }
+                check(minTone < 90 && maxTone > 150,
+                        "Tube shape=" + shape + " style=" + style + " must show 3D shadow and highlight range (min=" + minTone + ", max=" + maxTone + ")");
+            }
+        }
+
+        // 4. Codec round-trip preserves Grid and Tube settings.
+        catalog.edit(grid.id, grid.settings.patternStyle(2).angle(30).spacing(45).grain(35));
+        catalog.edit(tube.id, tube.settings.patternStyle(5).grain(2).angle(90));
+        BrushSlots slots = new BrushSlots(4);
+        BrushSystemCodec.Decoded decoded = BrushSystemCodec.decode(BrushSystemCodec.encode(catalog, slots));
+        BrushCatalog.BrushEntry decGrid = decoded.catalog.require(BrushCatalog.ID_TEX_GRID);
+        BrushCatalog.BrushEntry decTube = decoded.catalog.require(BrushCatalog.ID_TEX_TUBE);
+        check(decGrid.settings.patternStyle == 2 && decGrid.settings.angle == 30 && decGrid.settings.spacing == 45 && decGrid.settings.grain == 35,
+                "Codec must preserve Grid geometry, angle, cell size, and thickness");
+        check(decTube.settings.patternStyle == 5 && decTube.settings.grain == 2 && decTube.settings.angle == 90,
+                "Codec must preserve Tube shape, style, and light angle");
     }
 
     private static void testTiltPencilBehavior(ToolSettings settings) {

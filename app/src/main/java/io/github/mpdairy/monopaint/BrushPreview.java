@@ -111,7 +111,22 @@ final class BrushPreview {
 
         DrawingStroke stroke = ToolStrokes.create(doc, settings, 0, wet, transparent, false, smoothEdges, ink,
                 directionalCalligraphy, 0f, 1f, dryMode, tiltPencil);
-        if (settings.tool == ToolSettings.Tool.AIRBRUSH && settings.pattern == ToolSettings.Pattern.RIBBON) {
+        if (settings.tool == ToolSettings.Tool.AIRBRUSH && settings.pattern == ToolSettings.Pattern.GRID) {
+            // Paint two overlapping soft passes with a slightly smaller cell size so the grid reads clearly in the 48px thumbnail.
+            ToolSettings previewGrid = settings.size(Math.min(44, Math.max(28, raw.maximum)))
+                    .minimum(Math.min(28, Math.max(16, raw.minimum)))
+                    .spacing(Math.min(settings.spacing, 14))
+                    .strength(Math.max(settings.strength, 65));
+            stroke = ToolStrokes.create(doc, previewGrid, 0, wet, transparent, false, smoothEdges, ink,
+                    directionalCalligraphy, 0f, 1f, dryMode, tiltPencil);
+            for (int i = 0; i <= 24; i++) {
+                float t = i / 24f;
+                float x = 22f + (WIDTH - 44f) * t;
+                float y = HEIGHT * 0.5f - (float)Math.sin(t * Math.PI * 2.0) * 6f;
+                stroke.sample(x, y, 0.15f + 0.30f * (float)Math.sin(t * Math.PI), 0f, 0f);
+            }
+            stroke.finish();
+        } else if (settings.tool == ToolSettings.Tool.AIRBRUSH && settings.pattern == ToolSettings.Pattern.RIBBON) {
             // Draw a folded Z-ribbon so both dark front and light back sides are visible in the preview.
             float[][] pts = {
                 {24f, 12f, 0.20f}, {92f, 11f, 0.36f}, {168f, 12f, 0.38f}, {182f, 18f, 0.36f},

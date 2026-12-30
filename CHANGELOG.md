@@ -6,8 +6,8 @@ with each change; when cutting a release, turn that section into
 
 ## 0.8 (Unreleased)
 
-- **New pattern & decorative brushes (Doodle Dots, Cut Out, Ribbon)**: Added
-  three new built-in brushes under **Airbrush, Stipple & Texture**:
+- **New pattern & decorative brushes (Doodle Dots, Cut Out, Ribbon, Grid, Tube)**:
+  Added five new built-in brushes under **Airbrush, Stipple & Texture**:
   - **Doodle Dots**: Lays a playful trail of dots along your stroke with
     selectable dot shapes (**Organic**, **Round**, **Square**, **Diamond**,
     and **Star**), plus **Size**, **Spacing**, **Irregularity**, and **Flow**
@@ -21,6 +21,17 @@ with each change; when cutting a release, turn that section into
     **Ribbon style** (**Two-Tone**, **Light Back**, **Outline Back**,
     **Shaded**), pressure-sensitive **Min/Max width**, **Follow pen tilt**,
     **Nib angle**, and **Flow** controls.
+  - **Grid**: Paints a canvas-anchored procedural grid texture with soft
+    pressure-sensitive buildup so you can fade grids in gradually and layer
+    passes cleanly. Supports 6 geometries (**Square**, **Isometric**, **Hex**,
+    **Brick**, **Dot Grid**, and **Cross Grid**) plus **Brush size**,
+    **Cell size**, **Line thickness**, **Grid angle**, **Softness**, and
+    **Flow**.
+  - **Tube**: Draws a 3D shaded extruded tube that coils over itself as you
+    stroke, with 6 cross-section shapes (**Circle**, **Ellipse**, **Square**,
+    **Diamond**, **Hexagon**, and **Star**), 4 shading finishes (**Smooth**,
+    **Glossy**, **Metallic**, and **Outline**), pressure-sensitive **Min/Max
+    diameter**, **Light angle** (`0–360°`), and **Flow**.
 
 - **Updated Illustrated User's Guide (Edition 0.8)**: Added a complete
   **How to Install & Update Monopainter** section (with beginner-friendly ADB

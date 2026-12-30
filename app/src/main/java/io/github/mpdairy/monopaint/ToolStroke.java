@@ -66,6 +66,14 @@ final class ToolStroke implements DrawingStroke {
                 sampleRibbon(x, y, diameter, tx, ty);
                 return;
             }
+            if (settings.pattern == ToolSettings.Pattern.GRID) {
+                sampleGrid(x, y, diameter, p);
+                return;
+            }
+            if (settings.pattern == ToolSettings.Pattern.TUBE) {
+                sampleTube(x, y, diameter);
+                return;
+            }
             float spacingFactor = settings.pattern == ToolSettings.Pattern.CROSS_HATCH_1
                     ? (0.22f + 0.44f * (settings.spacing / 100f))
                     : (0.50f + 0.70f * (settings.spacing / 100f));
@@ -315,6 +323,73 @@ final class ToolStroke implements DrawingStroke {
         ToneDabs.ribbonSegment(document, px, py, previousDiameter, x, y, diameter,
                 nx, ny, flow, tone, settings.patternStyle);
         emitted = true;
+        px = x; py = y; previousDiameter = diameter;
+    }
+
+    private void sampleGrid(float x, float y, float diameter, float pressure) {
+        float spacingFactor = 0.18f;
+        int tone = erasing ? ToneDocument.ERASE : gray;
+        float flow = settings.strength / 100f;
+        if (!started) {
+            started = true;
+            emitted = true;
+            startX = px = x;
+            startY = py = y;
+            previousDiameter = diameter;
+            ToneDabs.gridDab(document, x, y, diameter * 0.5f, settings.softness, pressure,
+                    flow, tone, settings.patternStyle, settings.spacing, settings.grain, settings.angle);
+            distanceToDab = Math.max(1f, diameter * spacingFactor);
+            return;
+        }
+        float distance = (float)Math.hypot(x - px, y - py);
+        if (distance > 0.25f) {
+            float travel = distanceToDab;
+            while (travel <= distance) {
+                float t = travel / distance;
+                float size = previousDiameter + (diameter - previousDiameter) * t;
+                ToneDabs.gridDab(document, px + (x - px) * t, py + (y - py) * t,
+                        size * 0.5f, settings.softness, pressure, flow, tone,
+                        settings.patternStyle, settings.spacing, settings.grain, settings.angle);
+                travel += Math.max(1f, size * spacingFactor);
+            }
+            distanceToDab = travel - distance;
+        }
+        px = x; py = y; previousDiameter = diameter;
+    }
+
+    private void sampleTube(float x, float y, float diameter) {
+        float spacingFactor = 0.08f;
+        int tone = erasing ? ToneDocument.ERASE : gray;
+        float flow = settings.strength / 100f;
+        int style = Math.min(settings.grain, ToolSettings.TUBE_STYLES.length - 1);
+        if (!started) {
+            started = true;
+            emitted = true;
+            startX = px = x;
+            startY = py = y;
+            previousDiameter = diameter;
+            ToneDabs.tubeDab(document, x, y, diameter, 0f, flow, tone,
+                    settings.patternStyle, style, settings.angle);
+            distanceToDab = Math.max(0.8f, diameter * spacingFactor);
+            return;
+        }
+        float distance = (float)Math.hypot(x - px, y - py);
+        if (distance > 0.25f) {
+            float ux = (x - px) / distance, uy = (y - py) / distance;
+            float sx = dirX * 0.35f + ux * 0.65f, sy = dirY * 0.35f + uy * 0.65f;
+            float sl = (float)Math.hypot(sx, sy);
+            if (sl > 1e-4f) { dirX = sx / sl; dirY = sy / sl; }
+            float strokeAngle = (float)Math.atan2(dirY, dirX);
+            float travel = distanceToDab;
+            while (travel <= distance) {
+                float t = travel / distance;
+                float size = previousDiameter + (diameter - previousDiameter) * t;
+                ToneDabs.tubeDab(document, px + (x - px) * t, py + (y - py) * t,
+                        size, strokeAngle, flow, tone, settings.patternStyle, style, settings.angle);
+                travel += Math.max(0.8f, size * spacingFactor);
+            }
+            distanceToDab = travel - distance;
+        }
         px = x; py = y; previousDiameter = diameter;
     }
 

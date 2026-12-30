@@ -50,6 +50,7 @@ public final class FeatureGuardChecks {
             BrushCatalog.ID_TEX_SPRAY, BrushCatalog.ID_TEX_CROSS_HATCH_1,
             BrushCatalog.ID_TEX_CROSS_HATCH_2, BrushCatalog.ID_TEX_DOODLE_DOTS,
             BrushCatalog.ID_TEX_CUT_OUT, BrushCatalog.ID_TEX_RIBBON,
+            BrushCatalog.ID_TEX_GRID, BrushCatalog.ID_TEX_TUBE,
             // Supernote Note
             BrushCatalog.ID_NOTE_NEEDLE_PEN, BrushCatalog.ID_NOTE_INK_PEN,
             BrushCatalog.ID_NOTE_CALLIGRAPHY_PEN, BrushCatalog.ID_NOTE_MARKER,
@@ -75,7 +76,7 @@ public final class FeatureGuardChecks {
         check(ToolSettings.Gradient.values().length >= 3, "All 3 fill modes (Flat, Linear, Circular) must exist");
         check(ToolSettings.Shape.values().length >= 36, "All 36 shapes must exist");
         check(ToolSettings.LineStyle.values().length >= 7, "All 7 line styles must exist");
-        check(ToolSettings.Pattern.values().length >= 6, "All airbrush patterns (None, Cross Hatch 1 & 2, Doodle Dots, Cut Out, Ribbon) must exist");
+        check(ToolSettings.Pattern.values().length >= 8, "All airbrush patterns (None, Cross Hatch 1 & 2, Doodle Dots, Cut Out, Ribbon, Grid, Tube) must exist");
         check(ToolSettings.CursorMode.values().length >= 3, "All 3 brush cursor modes (Off, Hover, Drawing) must exist");
     }
 

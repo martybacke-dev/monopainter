@@ -344,6 +344,71 @@ final class ToolControls {
             form.hint("Reversing stroke direction folds the ribbon to reveal its lighter back side.");
             return;
         }
+        if (current.pattern == ToolSettings.Pattern.GRID) {
+            form.footprint(84, textSize);
+            android.widget.TextView geomLabel = new android.widget.TextView(form.context);
+            geomLabel.setText("Grid geometry");
+            geomLabel.setTextColor(android.graphics.Color.BLACK);
+            geomLabel.setPadding(0, Ui.dp(form.context, 6), 0, 0);
+            form.content.addView(geomLabel);
+            Integer[] geoms = new Integer[ToolSettings.GRID_GEOMETRIES.length];
+            for (int i = 0; i < geoms.length; i++) geoms[i] = i;
+            LinearLayout geomGrid = form.radioGrid(2,
+                    i -> ToolSettings.GRID_GEOMETRIES[i],
+                    i -> "Grid geometry: " + ToolSettings.GRID_GEOMETRIES[i],
+                    s -> Math.min(s.patternStyle, ToolSettings.GRID_GEOMETRIES.length - 1),
+                    ToolSettings::patternStyle,
+                    geoms);
+            Tooltips.set(geomGrid, "tool_setting.grid_geometry");
+            sizes(form, "brush size", 128);
+            tagSlider(form.percent("Cell size", s -> s.spacing, ToolSettings::spacing), "tool_setting.grid_cell_size");
+            tagSlider(form.percent("Line thickness", s -> s.grain, ToolSettings::grain), "tool_setting.grid_thickness");
+            tagSlider(form.slider("Grid angle", s -> "Grid angle\n" + s.angle + "°",
+                    s -> 0, s -> 180, s -> s.angle, ToolSettings::angle), "tool_setting.grid_angle");
+            tagSlider(form.percent("Softness", s -> s.softness, ToolSettings::softness), "tool_setting.softness");
+            tagSlider(form.percent("Flow", s -> s.strength, ToolSettings::strength), "tool_setting.flow");
+            form.hint("Canvas-anchored grid that aligns across strokes. Press lightly to build up gradually.");
+            return;
+        }
+        if (current.pattern == ToolSettings.Pattern.TUBE) {
+            form.footprint(84, textSize);
+            android.widget.TextView shapeLabel = new android.widget.TextView(form.context);
+            shapeLabel.setText("Tube shape");
+            shapeLabel.setTextColor(android.graphics.Color.BLACK);
+            shapeLabel.setPadding(0, Ui.dp(form.context, 6), 0, 0);
+            form.content.addView(shapeLabel);
+            Integer[] shapes = new Integer[ToolSettings.TUBE_SHAPES.length];
+            for (int i = 0; i < shapes.length; i++) shapes[i] = i;
+            LinearLayout shapeGrid = form.radioGrid(3,
+                    i -> ToolSettings.TUBE_SHAPES[i],
+                    i -> "Tube shape: " + ToolSettings.TUBE_SHAPES[i],
+                    s -> Math.min(s.patternStyle, ToolSettings.TUBE_SHAPES.length - 1),
+                    ToolSettings::patternStyle,
+                    shapes);
+            Tooltips.set(shapeGrid, "tool_setting.tube_shape");
+
+            android.widget.TextView styleLabel = new android.widget.TextView(form.context);
+            styleLabel.setText("Tube style");
+            styleLabel.setTextColor(android.graphics.Color.BLACK);
+            styleLabel.setPadding(0, Ui.dp(form.context, 8), 0, 0);
+            form.content.addView(styleLabel);
+            Integer[] styles = new Integer[ToolSettings.TUBE_STYLES.length];
+            for (int i = 0; i < styles.length; i++) styles[i] = i;
+            LinearLayout styleGrid = form.radioGrid(2,
+                    i -> ToolSettings.TUBE_STYLES[i],
+                    i -> "Tube style: " + ToolSettings.TUBE_STYLES[i],
+                    s -> Math.min(s.grain, ToolSettings.TUBE_STYLES.length - 1),
+                    ToolSettings::grain,
+                    styles);
+            Tooltips.set(styleGrid, "tool_setting.tube_style");
+
+            sizes(form, "diameter", 128);
+            tagSlider(form.slider("Light angle", s -> "Light angle\n" + ((s.angle * 2) % 360) + "°",
+                    s -> 0, s -> 180, s -> s.angle, ToolSettings::angle), "tool_setting.tube_light_angle");
+            tagSlider(form.percent("Flow", s -> s.strength, ToolSettings::strength), "tool_setting.flow");
+            form.hint("Draws a 3D shaded tube that coils over itself as you stroke.");
+            return;
+        }
         if (current.pattern != ToolSettings.Pattern.NONE) {
             form.footprint(84, textSize);
             if (monoline) {

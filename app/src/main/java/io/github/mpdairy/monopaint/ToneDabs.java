@@ -458,6 +458,282 @@ final class ToneDabs {
         }
     }
 
+    /**
+     * Paints a canvas-anchored procedural grid texture through a soft, pressure-sensitive radial mask.
+     * {@code geometry}: 0=Square, 1=Isometric, 2=Hex, 3=Brick, 4=Dot Grid, 5=Cross Grid.
+     */
+    static void gridDab(ToneDocument doc, float cx, float cy, float radius, int softness,
+                        float pressure, float flow, int gray, int geometry,
+                        int cellSizePct, int thicknessPct, int angleDeg) {
+        if (flow <= 0.001f || radius <= 0.5f) return;
+        float pad = radius + 1f;
+        int left = Math.max(0, (int)Math.floor(cx - pad));
+        int right = Math.min(doc.width, (int)Math.ceil(cx + pad));
+        int top = Math.max(0, (int)Math.floor(cy - pad));
+        int bottom = Math.min(doc.height, (int)Math.ceil(cy + pad));
+        if (left >= right || top >= bottom) return;
+
+        float cell = 8f + 56f * (Math.max(0, Math.min(100, cellSizePct)) / 100f);
+        float halfW = 0.45f + 1.85f * (Math.max(0, Math.min(100, thicknessPct)) / 100f);
+        float soft = Math.max(0f, Math.min(1f, softness / 100f));
+        float inner = radius * (1f - soft);
+        float invSpan = radius > inner + 1e-3f ? 1f / (radius - inner) : 0f;
+        float rad = (float)Math.toRadians(angleDeg);
+        float cs = (float)Math.cos(rad), sn = (float)Math.sin(rad);
+        float pScale = flow * (0.14f + 0.86f * Math.max(0f, Math.min(1f, pressure)));
+        PaperTexture.Config texture = doc.isMaskingTarget() ? PaperTexture.Config.NONE : doc.paperTexture();
+        boolean textured = texture.isActive();
+
+        for (int y = top; y < bottom; y++) {
+            float dy = y + 0.5f - cy;
+            float py = y + 0.5f;
+            for (int x = left; x < right; x++) {
+                float dx = x + 0.5f - cx;
+                float dist = (float)Math.hypot(dx, dy);
+                if (dist >= radius + 0.5f) continue;
+                float mask;
+                if (soft <= 0.001f) {
+                    mask = Math.min(1f, radius + 0.5f - dist);
+                } else if (dist <= inner) {
+                    mask = 1f;
+                } else {
+                    float t = Math.min(1f, (dist - inner) * invSpan);
+                    float inv = 1f - t;
+                    mask = inv * inv;
+                }
+                if (mask <= 0.001f) continue;
+
+                float px = x + 0.5f;
+                float u = px * cs + py * sn;
+                float v = -px * sn + py * cs;
+                float cov = gridCoverage(u, v, cell, halfW, geometry);
+                if (cov <= 0.001f) continue;
+                float contact = textured ? texture.contact(x, y, 0.8f) : 1f;
+                float alpha = Math.min(1f, cov * mask * pScale * contact);
+                if (alpha <= 0.001f) continue;
+                if (gray == ToneDocument.ERASE) doc.eraseTone(x, y, alpha);
+                else doc.sprayTone(x, y, gray, alpha);
+            }
+        }
+    }
+
+    private static float gridCoverage(float u, float v, float cell, float halfW, int geometry) {
+        switch (geometry) {
+            case 1: { // Isometric (0°, 60°, 120° lattice)
+                float s3 = 0.8660254f;
+                float step = cell * s3;
+                float d0 = linePeriodDist(v, step);
+                float d1 = linePeriodDist(u * s3 + v * 0.5f, step);
+                float d2 = linePeriodDist(-u * s3 + v * 0.5f, step);
+                float d = Math.min(d0, Math.min(d1, d2));
+                return Math.max(0f, Math.min(1f, halfW + 0.5f - d));
+            }
+            case 2: { // Honeycomb Hex
+                float s = cell * 0.58f;
+                float hx = 1.7320508f * s;
+                float hy = 1.5f * s;
+                float periodY = 2f * hy;
+                float ax = posMod(u, hx) - hx * 0.5f;
+                float ay = posMod(v, periodY) - hy;
+                float bx = posMod(u + hx * 0.5f, hx) - hx * 0.5f;
+                float by = posMod(v + hy, periodY) - hy;
+                float dx, dy;
+                if (ax * ax + ay * ay < bx * bx + by * by) { dx = ax; dy = ay; }
+                else { dx = bx; dy = by; }
+                float adx = Math.abs(dx), ady = Math.abs(dy);
+                float hexDist = Math.max(adx, adx * 0.5f + ady * 0.8660254f);
+                float d = Math.abs(hx * 0.5f - hexDist);
+                return Math.max(0f, Math.min(1f, halfW + 0.5f - d));
+            }
+            case 3: { // Brick (running-bond staggered)
+                float bh = Math.max(5f, cell * 0.65f);
+                float bw = Math.max(8f, cell * 1.35f);
+                int row = (int)Math.floor(v / bh);
+                float dv = linePeriodDist(v, bh);
+                float uShift = u + ((row & 1) != 0 ? bw * 0.5f : 0f);
+                float du = linePeriodDist(uShift, bw);
+                float d = Math.min(du, dv);
+                return Math.max(0f, Math.min(1f, halfW + 0.5f - d));
+            }
+            case 4: { // Dot Grid
+                float du = linePeriodDist(u, cell);
+                float dv = linePeriodDist(v, cell);
+                float d = (float)Math.hypot(du, dv);
+                float dotR = halfW * 1.55f + 0.45f;
+                return Math.max(0f, Math.min(1f, dotR + 0.5f - d));
+            }
+            case 5: { // Cross Grid
+                float du = linePeriodDist(u, cell);
+                float dv = linePeriodDist(v, cell);
+                float arm = Math.min(cell * 0.28f, halfW * 3.2f + 2.8f);
+                float hBar = du <= arm ? Math.max(0f, Math.min(1f, halfW + 0.5f - dv)) : 0f;
+                float vBar = dv <= arm ? Math.max(0f, Math.min(1f, halfW + 0.5f - du)) : 0f;
+                return Math.max(hBar, vBar);
+            }
+            default: { // Square Grid
+                float du = linePeriodDist(u, cell);
+                float dv = linePeriodDist(v, cell);
+                float d = Math.min(du, dv);
+                return Math.max(0f, Math.min(1f, halfW + 0.5f - d));
+            }
+        }
+    }
+
+    private static float posMod(float val, float period) {
+        float m = val % period;
+        return m < 0f ? m + period : m;
+    }
+
+    private static float linePeriodDist(float val, float period) {
+        float m = posMod(val, period);
+        return Math.min(m, period - m);
+    }
+
+    /**
+     * Stamps one 3D-lit cross-section for the Tube brush.
+     * {@code shape}: 0=Circle, 1=Ellipse, 2=Square, 3=Diamond, 4=Hexagon, 5=Star.
+     * {@code style}: 0=Smooth, 1=Glossy, 2=Metallic, 3=Outline.
+     */
+    static void tubeDab(ToneDocument doc, float cx, float cy, float diameter, float strokeAngle,
+                        float flow, int gray, int shape, int style, int lightAngleHalfDeg) {
+        if (flow <= 0.001f || diameter <= 1f) return;
+        float r = Math.max(1.5f, diameter * 0.5f);
+        float maxR = (shape == 1 ? r * 1.18f : r * 1.08f) + 1.5f;
+        int left = Math.max(0, (int)Math.floor(cx - maxR));
+        int right = Math.min(doc.width, (int)Math.ceil(cx + maxR));
+        int top = Math.max(0, (int)Math.floor(cy - maxR));
+        int bottom = Math.min(doc.height, (int)Math.ceil(cy + maxR));
+        if (left >= right || top >= bottom) return;
+
+        double lRad = Math.toRadians((lightAngleHalfDeg * 2) % 360);
+        float lx = (float)(Math.cos(lRad) * 0.72);
+        float ly = (float)(Math.sin(lRad) * 0.72);
+        float lz = 0.694f;
+        float cs = (float)Math.cos(strokeAngle), sn = (float)Math.sin(strokeAngle);
+        PaperTexture.Config texture = doc.isMaskingTarget() ? PaperTexture.Config.NONE : doc.paperTexture();
+        boolean textured = texture.isActive();
+
+        int shadowTone, highlightTone;
+        if (gray == ToneDocument.ERASE) {
+            shadowTone = highlightTone = ToneDocument.ERASE;
+        } else if (gray <= 128) {
+            shadowTone = gray;
+            highlightTone = 255;
+        } else {
+            shadowTone = Math.max(18, gray - 190);
+            highlightTone = Math.min(255, gray + 28);
+        }
+
+        for (int y = top; y < bottom; y++) {
+            float dy = y + 0.5f - cy;
+            for (int x = left; x < right; x++) {
+                float dx = x + 0.5f - cx;
+                float sd, nx2d, ny2d;
+                if (shape == 0) { // Circle
+                    float d = (float)Math.hypot(dx, dy);
+                    sd = d / r;
+                    if (sd > 1f + 1.5f / r) continue;
+                    nx2d = dx / r;
+                    ny2d = dy / r;
+                } else {
+                    float u = dx * cs + dy * sn;
+                    float v = -dx * sn + dy * cs;
+                    float lu, lv;
+                    if (shape == 1) { // Ellipse
+                        float rx = r * 1.15f, ry = r * 0.66f;
+                        float ux = u / rx, vy = v / ry;
+                        sd = (float)Math.hypot(ux, vy);
+                        if (sd > 1f + 1.5f / ry) continue;
+                        lu = ux; lv = vy;
+                    } else if (shape == 2) { // Square (beveled rounded square)
+                        float half = r * 0.88f;
+                        float au = Math.abs(u) / half, av = Math.abs(v) / half;
+                        sd = Math.max(au, av);
+                        if (sd > 1f + 1.5f / half) continue;
+                        // Smoothly blend normal across diagonals so 4 sides form a 3D prism
+                        float p4 = (float)Math.pow(au, 3.0), q4 = (float)Math.pow(av, 3.0);
+                        float norm = Math.max(1e-4f, (float)Math.hypot(p4, q4));
+                        lu = Math.signum(u) * (p4 / norm) * sd;
+                        lv = Math.signum(v) * (q4 / norm) * sd;
+                    } else if (shape == 3) { // Diamond
+                        float half = r * 1.06f;
+                        sd = (Math.abs(u) + Math.abs(v)) / half;
+                        if (sd > 1f + 1.5f / half) continue;
+                        lu = (u >= 0f ? 0.7071f : -0.7071f) * sd;
+                        lv = (v >= 0f ? 0.7071f : -0.7071f) * sd;
+                    } else if (shape == 4) { // Hexagon
+                        float half = r * 0.94f;
+                        float au = Math.abs(u), av = Math.abs(v);
+                        float dHoriz = au;
+                        float dDiag = au * 0.5f + av * 0.8660254f;
+                        sd = Math.max(dHoriz, dDiag) / half;
+                        if (sd > 1f + 1.5f / half) continue;
+                        if (dHoriz >= dDiag) {
+                            lu = (u >= 0f ? 1f : -1f) * sd;
+                            lv = 0f;
+                        } else {
+                            lu = (u >= 0f ? 0.5f : -0.5f) * sd;
+                            lv = (v >= 0f ? 0.8660254f : -0.8660254f) * sd;
+                        }
+                    } else { // Star (5-point fluted star)
+                        float rho = (float)Math.hypot(u, v);
+                        float ang = (float)Math.atan2(v, u);
+                        float starR = r * (0.76f + 0.28f * (float)Math.cos(5f * ang));
+                        sd = rho / starR;
+                        if (sd > 1f + 1.5f / r) continue;
+                        float dStarDAng = -r * 1.40f * (float)Math.sin(5f * ang);
+                        float ca = (float)Math.cos(ang), sa = (float)Math.sin(ang);
+                        float tx = starR * ca - dStarDAng * sa;
+                        float ty = starR * sa + dStarDAng * ca;
+                        float tl = Math.max(1e-4f, (float)Math.hypot(tx, ty));
+                        lu = (tx / tl) * sd;
+                        lv = (ty / tl) * sd;
+                    }
+                    nx2d = lu * cs - lv * sn;
+                    ny2d = lu * sn + lv * cs;
+                }
+
+                float edge = (1f - sd) * r + 0.5f;
+                if (edge <= 0.001f) continue;
+                if (edge > 1f) edge = 1f;
+                float contact = textured ? texture.contact(x, y, 0.88f) : 1f;
+                float alpha = Math.min(1f, edge * flow * contact);
+                if (alpha <= 0.001f) continue;
+
+                if (gray == ToneDocument.ERASE) {
+                    doc.eraseTone(x, y, alpha);
+                    continue;
+                }
+
+                float clampedSd = Math.min(1f, sd);
+                float nz = (float)Math.sqrt(Math.max(0f, 1f - clampedSd * clampedSd));
+                float nLen = Math.max(1e-4f, (float)Math.hypot(Math.hypot(nx2d, ny2d), nz));
+                float nx = nx2d / nLen, ny = ny2d / nLen, nzn = nz / nLen;
+                float ndotl = Math.max(0f, nx * lx + ny * ly + nzn * lz);
+
+                float lit;
+                if (style == 1) { // Glossy
+                    float spec = (float)Math.pow(ndotl, 4.0);
+                    lit = Math.min(1f, 0.02f + 0.72f * (float)Math.pow(ndotl, 1.25) + 0.58f * spec);
+                } else if (style == 2) { // Metallic
+                    float band = 0.5f + 0.5f * (float)Math.sin((ndotl * 2.6f - 0.5f) * Math.PI);
+                    lit = Math.min(1f, band * (0.42f + 0.58f * ndotl));
+                } else if (style == 3) { // Outline (cel-shaded)
+                    if (sd > 0.86f) lit = 0f;
+                    else if (ndotl > 0.52f) lit = 0.94f;
+                    else if (ndotl > 0.24f) lit = 0.46f;
+                    else lit = 0.12f;
+                } else { // Smooth (classic 3D tube)
+                    float spec = (float)Math.pow(ndotl, 5.0);
+                    lit = Math.min(1f, 0.05f + 0.88f * (float)Math.pow(ndotl, 1.1) + 0.22f * spec);
+                }
+
+                int tone = Math.round(shadowTone + (highlightTone - shadowTone) * lit);
+                doc.sprayTone(x, y, Math.max(0, Math.min(255, tone)), alpha);
+            }
+        }
+    }
+
     private static float hatchHash(int a, int b, int seed) {
         int h = a * 0x1f123bb5 + b * 0x05491333 + seed * 0x27d4eb2d;
         h ^= h >>> 16; h *= 0x45d9f3b; h ^= h >>> 16;

@@ -163,6 +163,8 @@ final class BrushCatalog {
     static final String ID_TEX_DOODLE_DOTS = "builtin:tex_doodle_dots";
     static final String ID_TEX_CUT_OUT = "builtin:tex_cut_out";
     static final String ID_TEX_RIBBON = "builtin:tex_ribbon";
+    static final String ID_TEX_GRID = "builtin:tex_grid";
+    static final String ID_TEX_TUBE = "builtin:tex_tube";
 
     static final String ID_ROUND_BRUSH = "builtin:round_brush";
     static final String ID_FLAT_BRUSH = "builtin:flat_brush";
@@ -355,6 +357,16 @@ final class BrushCatalog {
                 ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(56).minimum(10)
                         .softness(0).strength(100).angle(55).tilt(false)
                         .pattern(ToolSettings.Pattern.RIBBON).patternStyle(0),
+                IconKind.DEFAULT, false, MediumMode.NONE, false, false);
+        addBuiltin(ID_TEX_GRID, "Grid", CATEGORY_TEXTURE,
+                ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(96).minimum(24)
+                        .softness(75).strength(30).spacing(30).grain(20).angle(0)
+                        .pattern(ToolSettings.Pattern.GRID).patternStyle(0),
+                IconKind.DEFAULT, false, MediumMode.NONE, false, false);
+        addBuiltin(ID_TEX_TUBE, "Tube", CATEGORY_TEXTURE,
+                ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(56).minimum(10)
+                        .softness(0).strength(100).angle(135).grain(0)
+                        .pattern(ToolSettings.Pattern.TUBE).patternStyle(0),
                 IconKind.DEFAULT, false, MediumMode.NONE, false, false);
 
         // 7. Supernote Note (4) — unchanged.

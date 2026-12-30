@@ -110,6 +110,13 @@ public final class FeatureGuardChecks {
         String settingsSrc = new String(Files.readAllBytes(root.resolve("AppSettingsDialog.java")), StandardCharsets.UTF_8);
         check(settingsSrc.contains("GuideViewerDialog.show"), "AppSettingsDialog.java must provide access to User's Guide");
         check(Files.exists(Paths.get("app/src/main/assets/Monopainter_Users_Guide.pdf")), "Bundled User's Guide PDF asset must exist");
+
+        String paintSrc = new String(Files.readAllBytes(root.resolve("PaintActivity.java")), StandardCharsets.UTF_8);
+        check(paintSrc.contains("Record Timelapse…") && paintSrc.contains("Stop Timelapse…"),
+                "PaintActivity.java must expose Record/Stop Timelapse in the file menu");
+        check(Files.exists(root.resolve("TimelapseRecorder.java")) && Files.exists(root.resolve("TimelapseEncoder.java")),
+                "TimelapseRecorder and TimelapseEncoder must exist");
+        check(Files.exists(Paths.get("app/src/main/res/drawable/ic_timelapse.xml")), "Drawable ic_timelapse.xml must exist");
     }
 
     private static void checkBlendingStumpBehavior() {

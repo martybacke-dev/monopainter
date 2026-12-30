@@ -1948,6 +1948,7 @@ final class DrawingPad extends View {
             disconnectDisplay(); updateViewport(); invalidate();
         }
         if (direct == null) post(this::connectDisplay); else scheduleWet();
+        app.onViewportTimelapseTick();
     }
     private void drawNavigationFrame() {
         removeCallbacks(navigationFrame); navigationFrameScheduled = false;
@@ -2020,6 +2021,7 @@ final class DrawingPad extends View {
         if (show) { renderDirty(); lastWetShown = now; }
         long rendered = System.nanoTime();
         if (show) flush(true);
+        if (show && wetChanged) app.onWetTimelapseTick();
         long finished = System.nanoTime();
         lastWetComputeNanos = computed - start;
         lastWetRenderNanos = rendered - computed;

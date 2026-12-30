@@ -102,7 +102,8 @@ public final class PaintActivity extends Activity implements ControlHost {
     LinearLayout root, body, palette, headerControls, leftHeader, rightHeader, menuControls;
     android.widget.FrameLayout stage, canvasFrame;
     View canvasSpacer;
-    TextView rotationBadge;
+    TextView rotationBadge, timelapseBadge;
+    TimelapseRecorder timelapse;
     QuarterTurnLayout paletteFrame, orientationFrame;
     PanelPreviewLayout previewFrame;
     DrawingPad pad;
@@ -168,6 +169,8 @@ public final class PaintActivity extends Activity implements ControlHost {
         paint.eraseMode &= library.current().supportsEraseMode();
         // Start in private storage; loadDrawing() moves the library to shared storage when allowed.
         store = new DocumentStore(DrawingStorage.appPrivate(this), DrawingStorage.recovery(this));
+        TimelapseRecorder.cleanupStaleScratch(this);
+        timelapse = new TimelapseRecorder(this);
 
         root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.TRANSPARENT);
@@ -199,6 +202,23 @@ public final class PaintActivity extends Activity implements ControlHost {
         android.widget.FrameLayout.LayoutParams badgeParams = new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
         badgeParams.setMargins(dp(12), dp(12), dp(12), dp(12));
         canvasFrame.addView(rotationBadge, badgeParams);
+        timelapseBadge = new TextView(this);
+        timelapseBadge.setText("● REC");
+        timelapseBadge.setTextColor(Color.WHITE);
+        timelapseBadge.setTextSize(14);
+        timelapseBadge.setTypeface(null, Typeface.BOLD);
+        timelapseBadge.setPadding(dp(10), dp(6), dp(10), dp(6));
+        android.graphics.drawable.GradientDrawable recBg = new android.graphics.drawable.GradientDrawable();
+        recBg.setColor(Color.BLACK);
+        recBg.setCornerRadius(dp(8));
+        timelapseBadge.setBackground(recBg);
+        timelapseBadge.setVisibility(View.GONE);
+        timelapseBadge.setContentDescription("Timelapse recording active. Tap to stop and export.");
+        Tooltips.set(timelapseBadge, "timelapse.badge");
+        timelapseBadge.setOnClickListener(v -> { if (!busy()) stopTimelapse(); });
+        android.widget.FrameLayout.LayoutParams recParams = new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
+        recParams.setMargins(dp(12), dp(12), dp(12), dp(12));
+        canvasFrame.addView(timelapseBadge, recParams);
         canvasSpacer = new View(this);
         canvasSpacer.setClickable(false);
         canvasSpacer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -210,7 +230,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         stage.addView(root, new android.widget.FrameLayout.LayoutParams(-1, -1));
         orientationFrame = new QuarterTurnLayout(this);
         orientationFrame.addView(stage);
-        orientationFrame.afterLayout = () -> { positionRotationBadge(); pad.disconnectDisplay(); pad.updateViewport(); pad.post(pad::connectDisplay); };
+        orientationFrame.afterLayout = () -> { positionRotationBadge(); positionTimelapseBadge(); pad.disconnectDisplay(); pad.updateViewport(); pad.post(pad::connectDisplay); };
         previewFrame = new PanelPreviewLayout(this);
         previewFrame.addView(orientationFrame);
         previewFrame.setRotationHint(rotateButton, menuButton, dp(48), dp(8));
@@ -250,6 +270,52 @@ public final class PaintActivity extends Activity implements ControlHost {
         bp.setMargins(leftInset + m, topInset + m, rightInset + m, m);
         rotationBadge.setLayoutParams(bp);
     }
+    /** Keeps the floating REC badge clear of visible control panels. */
+    void positionTimelapseBadge() {
+        if (timelapseBadge == null) return;
+        boolean colors = fullscreen == null || fullscreen.colorsVisible();
+        boolean tools = fullscreen == null || fullscreen.toolsVisible();
+        int topInset = landscape ? (tools ? dp(64) : 0) : (colors ? dp(48) : 0);
+        int leftInset = landscape ? (colors && !toolboxRight ? dp(48) : 0) : (tools && !toolboxRight ? dp(64) : 0);
+        int rightInset = landscape ? (colors && toolboxRight ? dp(48) : 0) : (tools && toolboxRight ? dp(64) : 0);
+        int m = dp(12);
+        android.widget.FrameLayout.LayoutParams bp = (android.widget.FrameLayout.LayoutParams) timelapseBadge.getLayoutParams();
+        bp.gravity = Gravity.BOTTOM | (toolboxRight && !landscape ? Gravity.START : Gravity.END);
+        bp.setMargins(leftInset + m, topInset + m, rightInset + m, m);
+        timelapseBadge.setLayoutParams(bp);
+    }
+
+    /** Starts timelapse recording with the chosen mode and appearance. */
+    void startTimelapse(TimelapsePlan.Mode mode, boolean dithered) {
+        if (timelapse == null || timelapse.isRecording()) return;
+        timelapse.start(mode, dithered);
+        if (timelapse.isRecording()) {
+            positionTimelapseBadge();
+            timelapseBadge.setVisibility(View.VISIBLE);
+            message("Recording timelapse (" + mode.label + ")");
+        }
+    }
+
+    /** Stops timelapse recording and opens the export dialog (or cleans up if empty). */
+    void stopTimelapse() {
+        if (timelapse == null || !timelapse.isRecording()) return;
+        if (timelapseBadge != null && timelapseBadge.getVisibility() == View.VISIBLE) {
+            RectF area = Popups.bounds(root, timelapseBadge);
+            timelapseBadge.setVisibility(View.GONE);
+            if (pad != null && area.width() > 0 && area.height() > 0) pad.eraseFastInk(area);
+        }
+        pad.finishStroke();
+        timelapse.stop(session -> TimelapseExportDialog.showExport(this, session, drawingName));
+    }
+
+    void onWetTimelapseTick() {
+        if (timelapse != null) timelapse.onWetTick();
+    }
+
+    void onViewportTimelapseTick() {
+        if (timelapse != null) timelapse.onViewportChanged();
+    }
+
     /** Updates the floating canvas rotation badge; visible whenever the canvas is rotated off 0°. */
     void updateRotationBadge() {
         if (rotationBadge == null || pad == null) return;
@@ -1130,13 +1196,21 @@ public final class PaintActivity extends Activity implements ControlHost {
     AlertDialog appSettings() { closePagePanel(); return new AppSettingsDialog(this).dialog; }
 
     private void fileMenu(View anchor) {
-        String[] names = {"New painting", "Open painting", "Save painting as…", "Import image…", "Export Drawing…", "About painting", "Fullscreen…", "Settings"};
-        String[] tooltipKeys = {"menu.new", "menu.open", "menu.save_as", "menu.import_image", "menu.export_png", "menu.about_painting", "menu.fullscreen", "menu.settings"};
-        int[] icons = {R.drawable.ic_new, R.drawable.ic_open, R.drawable.ic_save, R.drawable.ic_import, R.drawable.ic_export,
+        boolean recording = timelapse != null && timelapse.isRecording();
+        String[] names = {"New painting", "Open painting", "Save painting as…", "Import image…",
+                "Export Drawing…", recording ? "Stop Timelapse…" : "Record Timelapse…",
+                "About painting", "Fullscreen…", "Settings"};
+        String[] tooltipKeys = {"menu.new", "menu.open", "menu.save_as", "menu.import_image",
+                "menu.export_png", recording ? "menu.timelapse_stop" : "menu.timelapse_start",
+                "menu.about_painting", "menu.fullscreen", "menu.settings"};
+        int[] icons = {R.drawable.ic_new, R.drawable.ic_open, R.drawable.ic_save, R.drawable.ic_import,
+                R.drawable.ic_export, R.drawable.ic_timelapse,
                 R.drawable.ic_page, R.drawable.ic_zoom, R.drawable.ic_settings};
         Runnable[] actions = {() -> settleChanges("starting a new painting", this::promptNewDrawing),
                 () -> settleChanges("opening another painting", this::openDrawing), this::saveDrawingAs, this::importImage,
-                this::exportPng, () -> AboutPaintingDialog.show(this), () -> fullscreen.showModes(), this::appSettings};
+                this::exportPng,
+                recording ? this::stopTimelapse : () -> TimelapseExportDialog.showStart(this),
+                () -> AboutPaintingDialog.show(this), () -> fullscreen.showModes(), this::appSettings};
         menu(anchor, names, icons, actions, tooltipKeys);
     }
     /** A list of labeled rows below the hamburger; tapping one closes the list and runs its action. */
@@ -1426,6 +1500,7 @@ public final class PaintActivity extends Activity implements ControlHost {
     /** Queues an autosave of the whole book to the recovery file, and to the painting's own file soon after. */
     void recovery() {
         if (loading || pad.document == null) return;
+        if (timelapse != null && timelapse.isRecording()) timelapse.onDocumentChanged();
         store.recoverLater(new DocumentStore.Snapshot(book, drawingName), (unused, error) -> {
             if (error != null) {
                 Log.e(ProbeActivity.TAG, "Drawing recovery save failed", error);
@@ -1665,6 +1740,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         if (rotationPrompt != null) rotationPrompt.orientationSensor.disable();
         selectionFeedback.close();
         layerFeedback.close();
+        if (timelapse != null) timelapse.shutdown();
         if (pad != null) pad.close();
         book = null;
         super.onDestroy();

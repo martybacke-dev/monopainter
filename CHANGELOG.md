@@ -6,6 +6,17 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Timelapse Video Recorder & MP4 Export**: Record timelapses of your drawing
+  from **Menu → Record Timelapse…** with four capture modes (**Canvas only**
+  default, **Canvas + wet watercolor**, **Viewport (zoom & pan)**, and **Full
+  UI**) plus smooth grayscale or e-ink dot appearance. Tapping **Menu → Stop
+  Timelapse…** or the floating **`● REC`** badge opens the **Export Timelapse**
+  dialog with pacing controls (full speed or fit to 15/30/60 s), frame rate
+  (15/24/30 fps), final-frame hold (Off/2/3/5 s), resolution (720p/1080p/Native),
+  orientation matching, and destination folder selection. Internal capture
+  scratch files are automatically deleted as soon as the MP4 finishes exporting
+  or if you discard/cancel the recording.
+
 - **Illustrated Grayscale User's Guide (PDF) in Settings**: Added a
   comprehensive 36-page illustrated grayscale User's Guide formatted natively
   for Supernote Nomad and Manta (with Introduction, Beginner's Guide, Full

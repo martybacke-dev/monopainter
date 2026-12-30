@@ -248,4 +248,33 @@ final class PaintPreferences {
         store.edit().putString("brush_system_v1",
                 java.util.Base64.getEncoder().encodeToString(BrushSystemCodec.encode(catalog, slots))).apply();
     }
+
+    TimelapsePlan.Mode timelapseMode() {
+        return TimelapsePlan.Mode.fromName(store.getString("timelapse_mode", TimelapsePlan.Mode.CANVAS_ONLY.name()));
+    }
+    void setTimelapseMode(TimelapsePlan.Mode mode) {
+        store.edit().putString("timelapse_mode", (mode == null ? TimelapsePlan.Mode.CANVAS_ONLY : mode).name()).apply();
+    }
+    boolean timelapseDithered() { return flag("timelapse_dithered", false); }
+    void setTimelapseDithered(boolean value) { setFlag("timelapse_dithered", value); }
+    TimelapsePlan.DurationPreset timelapseDuration() {
+        return TimelapsePlan.DurationPreset.fromName(store.getString("timelapse_duration", TimelapsePlan.DurationPreset.FULL.name()));
+    }
+    void setTimelapseDuration(TimelapsePlan.DurationPreset preset) {
+        store.edit().putString("timelapse_duration", (preset == null ? TimelapsePlan.DurationPreset.FULL : preset).name()).apply();
+    }
+    int timelapseFps() { return TimelapsePlan.clampFps(store.getInt("timelapse_fps", TimelapsePlan.DEFAULT_FPS)); }
+    void setTimelapseFps(int fps) { store.edit().putInt("timelapse_fps", TimelapsePlan.clampFps(fps)).apply(); }
+    int timelapseHoldSeconds() {
+        return TimelapsePlan.clampHoldSeconds(store.getInt("timelapse_hold_seconds", TimelapsePlan.DEFAULT_HOLD_SECONDS));
+    }
+    void setTimelapseHoldSeconds(int seconds) {
+        store.edit().putInt("timelapse_hold_seconds", TimelapsePlan.clampHoldSeconds(seconds)).apply();
+    }
+    TimelapsePlan.ResolutionPreset timelapseResolution() {
+        return TimelapsePlan.ResolutionPreset.fromName(store.getString("timelapse_resolution", TimelapsePlan.ResolutionPreset.P1080.name()));
+    }
+    void setTimelapseResolution(TimelapsePlan.ResolutionPreset preset) {
+        store.edit().putString("timelapse_resolution", (preset == null ? TimelapsePlan.ResolutionPreset.P1080 : preset).name()).apply();
+    }
 }

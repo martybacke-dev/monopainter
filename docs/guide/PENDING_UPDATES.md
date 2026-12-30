@@ -15,4 +15,8 @@ When the user approves a User's Guide update:
 
 ## Queued Items
 
-*(None — all queued updates have been incorporated into the User's Guide.)*
+- **New pattern & decorative brushes under Airbrush, Stipple & Texture** (`2026-12-30`):
+  - **Doodle Dots**: Trail of dots along the stroke with **Dot shape** (`Organic`, `Round`, `Square`, `Diamond`, `Star`), **Size**, **Spacing**, **Irregularity**, and **Flow**.
+  - **Cut Out**: Smooth curved dashed and dotted lines along the stroke with **Dash style** (`Medium Dash`, `Short Dash`, `Long Dash`, `Dash Dot`, `Dash Dot Dot`, `Dotted`), **Width**, **Spacing**, and **Flow**.
+  - **Ribbon**: Two-sided 3D folded ribbon whose front and lighter edged back flip automatically when stroke direction reverses, with **Ribbon style** (`Two-Tone`, `Light Back`, `Outline Back`, `Shaded`), pressure-sensitive **Min/Max width**, **Follow pen tilt**, **Nib angle**, and **Flow**.
+  - Update the Brush Catalog / Airbrush, Stipple & Texture brush list (now 10 brushes; 53 built-in brushes total) and Index entries.

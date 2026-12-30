@@ -18,17 +18,29 @@ final class DocumentCodec {
     private static final int MASK_MAGIC = 0x54534d34; // TSM4
     /** Adds per-page paper texture metadata (type, strength, scale) and optional mask; untextured pages keep writing TSM3/TSM4. */
     private static final int TEXTURE_MAGIC = 0x54534d35; // TSM5
+    /** Adds per-page drawing guide metadata alongside optional mask and paper texture. */
+    private static final int GUIDE_MAGIC = 0x54534d36; // TSM6
     static void write(OutputStream stream, ToneDocument.Snapshot snapshot) throws IOException {
         boolean textured = snapshot.paperTexture != null && snapshot.paperTexture.isActive();
+        boolean guided = snapshot.guide != null && snapshot.guide.isStored();
         DataOutputStream header=new DataOutputStream(stream);
-        header.writeInt(textured ? TEXTURE_MAGIC : snapshot.mask != null ? MASK_MAGIC : OPACITY_MAGIC);
+        header.writeInt(guided ? GUIDE_MAGIC : textured ? TEXTURE_MAGIC : snapshot.mask != null ? MASK_MAGIC : OPACITY_MAGIC);
         header.writeInt(snapshot.width); header.writeInt(snapshot.height);
         java.util.zip.Deflater deflater=new java.util.zip.Deflater();
         try {
             DeflaterOutputStream compressed=new DeflaterOutputStream(stream,deflater);
             CRC32 crc=new CRC32();
             DataOutputStream data=new DataOutputStream(new java.util.zip.CheckedOutputStream(compressed,crc));
-            if (textured) {
+            if (guided) {
+                data.writeBoolean(snapshot.mask != null);
+                data.writeBoolean(textured);
+                if (textured) {
+                    data.writeByte(snapshot.paperTexture.type.ordinal());
+                    data.writeByte(snapshot.paperTexture.strength);
+                    data.writeShort(snapshot.paperTexture.scale);
+                }
+                writeGuide(data, snapshot.guide);
+            } else if (textured) {
                 data.writeBoolean(snapshot.mask != null);
                 data.writeByte(snapshot.paperTexture.type.ordinal());
                 data.writeByte(snapshot.paperTexture.strength);
@@ -44,14 +56,79 @@ final class DocumentCodec {
             compressed.finish(); compressed.flush();
         } finally { deflater.end(); }
     }
-    private static ToneDocument readLayers(InputStream stream,int width,int height,boolean retain,boolean hasOpacity,boolean hasMask,boolean hasTexture) throws IOException {
+    private static void writeGuide(DataOutputStream data, DrawingGuide.Config g) throws IOException {
+        data.writeByte(1); // guide block format version
+        data.writeByte(g.type.ordinal());
+        int flags = (g.visible ? 1 : 0)
+                | (g.locked ? 2 : 0)
+                | (g.aboveArtwork ? 4 : 0)
+                | (g.dots ? 8 : 0)
+                | (g.isoVerticals ? 16 : 0)
+                | (g.showHorizon ? 32 : 0)
+                | (g.lockHorizon ? 64 : 0);
+        data.writeByte(flags);
+        data.writeByte(g.opacity);
+        data.writeShort(g.spacing);
+        data.writeFloat(g.angleDeg);
+        data.writeFloat(g.isoAngleDeg);
+        data.writeByte(g.curvilinearVariant.ordinal());
+        data.writeByte(g.curvilinearBands);
+        data.writeByte(g.perspectiveRays);
+        data.writeFloat(g.originX); data.writeFloat(g.originY); data.writeFloat(g.radius);
+        data.writeFloat(g.vp1X); data.writeFloat(g.vp1Y);
+        data.writeFloat(g.vp2X); data.writeFloat(g.vp2Y);
+        data.writeFloat(g.vp3X); data.writeFloat(g.vp3Y);
+    }
+    private static DrawingGuide.Config readGuide(DataInputStream data) throws IOException {
+        int version = data.readUnsignedByte();
+        if (version != 1) throw new IOException("Unsupported drawing guide version");
+        int typeOrd = data.readUnsignedByte();
+        DrawingGuide.Type[] types = DrawingGuide.Type.values();
+        if (typeOrd >= types.length) throw new IOException("Invalid drawing guide type");
+        int flags = data.readUnsignedByte();
+        int opacity = data.readUnsignedByte();
+        int spacing = data.readUnsignedShort();
+        float angleDeg = data.readFloat();
+        float isoAngleDeg = data.readFloat();
+        int variantOrd = data.readUnsignedByte();
+        DrawingGuide.CurvilinearVariant[] variants = DrawingGuide.CurvilinearVariant.values();
+        if (variantOrd >= variants.length) throw new IOException("Invalid curvilinear guide variant");
+        int bands = data.readUnsignedByte();
+        int rays = data.readUnsignedByte();
+        float ox = data.readFloat(), oy = data.readFloat(), rad = data.readFloat();
+        float vp1x = data.readFloat(), vp1y = data.readFloat();
+        float vp2x = data.readFloat(), vp2y = data.readFloat();
+        float vp3x = data.readFloat(), vp3y = data.readFloat();
+        return new DrawingGuide.Config(
+                true, types[typeOrd],
+                (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, opacity,
+                (flags & 8) != 0, spacing, angleDeg, (flags & 16) != 0, isoAngleDeg,
+                variants[variantOrd], bands, rays,
+                (flags & 32) != 0, (flags & 64) != 0,
+                ox, oy, rad, vp1x, vp1y, vp2x, vp2y, vp3x, vp3y);
+    }
+    private static ToneDocument readLayers(InputStream stream,int width,int height,boolean retain,boolean hasOpacity,boolean hasMask,boolean hasTexture,boolean hasGuide) throws IOException {
         java.util.zip.Inflater inflater=new java.util.zip.Inflater();
         try {
             InflaterInputStream compressed=new InflaterInputStream(stream,inflater);
             CRC32 crc=new CRC32();
             DataInputStream data=new DataInputStream(new java.util.zip.CheckedInputStream(compressed,crc));
             PaperTexture.Config paperTexture=PaperTexture.Config.NONE;
-            if(hasTexture) {
+            DrawingGuide.Config guide=DrawingGuide.Config.NONE;
+            if(hasGuide) {
+                int maskFlag=data.readUnsignedByte();
+                int texFlag=data.readUnsignedByte();
+                if(maskFlag>1||texFlag>1) throw new IOException("Invalid guide header flags");
+                hasMask=maskFlag==1;
+                if(texFlag==1) {
+                    int typeOrdinal=data.readUnsignedByte(), strength=data.readUnsignedByte(), scale=data.readUnsignedShort();
+                    PaperTexture.Type[] types=PaperTexture.Type.values();
+                    if(typeOrdinal>=types.length||strength>100||scale<PaperTexture.MIN_SCALE||scale>PaperTexture.MAX_SCALE)
+                        throw new IOException("Invalid paper texture");
+                    paperTexture=new PaperTexture.Config(types[typeOrdinal],strength,scale);
+                }
+                guide=readGuide(data);
+            } else if(hasTexture) {
                 int maskFlag=data.readUnsignedByte();
                 if(maskFlag>1) throw new IOException("Invalid mask flag");
                 hasMask=maskFlag==1;
@@ -85,7 +162,7 @@ final class DocumentCodec {
             long checksum=crc.getValue();
             if(new DataInputStream(compressed).readLong()!=checksum) throw new IOException("Painting checksum mismatch");
             if(compressed.read()!=-1) throw new IOException("Extra painting data");
-            return retain?new ToneDocument(width,height,layers,active,mask,paperTexture):null;
+            return retain?new ToneDocument(width,height,layers,active,mask,paperTexture,guide):null;
         } finally { inflater.end(); }
     }
     static void write(OutputStream stream, int width, int height, byte[] tones) throws IOException {
@@ -109,13 +186,13 @@ final class DocumentCodec {
     private static ToneDocument read(InputStream stream,boolean retain,int expectedWidth,int expectedHeight) throws IOException {
         DataInputStream header = new DataInputStream(stream);
         int magic=header.readInt();
-        if (magic != MAGIC && magic != LAYER_MAGIC && magic != OPACITY_MAGIC && magic != MASK_MAGIC && magic != TEXTURE_MAGIC) throw new IOException("Unknown painting format");
+        if (magic != MAGIC && magic != LAYER_MAGIC && magic != OPACITY_MAGIC && magic != MASK_MAGIC && magic != TEXTURE_MAGIC && magic != GUIDE_MAGIC) throw new IOException("Unknown painting format");
         int width = header.readInt(), height = header.readInt();
         try { ToneDocument.validateSize(width, height); }
         catch (IllegalArgumentException invalid) { throw new IOException("Invalid painting dimensions", invalid); }
         if(expectedWidth!=0&&(width!=expectedWidth||height!=expectedHeight)) throw new IOException("Page size mismatch");
-        if(magic==LAYER_MAGIC || magic==OPACITY_MAGIC || magic==MASK_MAGIC || magic==TEXTURE_MAGIC)
-            return readLayers(stream,width,height,retain,magic!=LAYER_MAGIC,magic==MASK_MAGIC,magic==TEXTURE_MAGIC);
+        if(magic==LAYER_MAGIC || magic==OPACITY_MAGIC || magic==MASK_MAGIC || magic==TEXTURE_MAGIC || magic==GUIDE_MAGIC)
+            return readLayers(stream,width,height,retain,magic!=LAYER_MAGIC,magic==MASK_MAGIC,magic==TEXTURE_MAGIC,magic==GUIDE_MAGIC);
         long checksum=header.readLong();
         byte[] tones = retain?new byte[width * height]:null;
         CRC32 crc = new CRC32();

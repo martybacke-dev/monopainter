@@ -40,9 +40,18 @@ final class ToneDocument {
     private Layer bound;
     /** Surface grain this page's drawing tools interact with; locked once any mark is made. */
     private PaperTexture.Config paperTexture = PaperTexture.Config.NONE;
+    /** Non-destructive drawing guide grid and assisted-drawing lock for this page. */
+    private DrawingGuide.Config guide = DrawingGuide.Config.NONE;
     private long revision;
     long revision() { return revision; }
     PaperTexture.Config paperTexture() { return paperTexture; }
+    DrawingGuide.Config guide() { return guide; }
+    void setGuide(DrawingGuide.Config config) {
+        if (config == null) throw new IllegalArgumentException("Invalid drawing guide");
+        if (guide.equals(config)) return;
+        guide = config;
+        revision++;
+    }
     /** True while no layer has any marks and no masking fluid is on the page. */
     boolean isBlank() {
         if (hasMask()) return false;
@@ -78,11 +87,13 @@ final class ToneDocument {
         /** The masking fluid, or null when the page has none. */
         final Layer mask;
         final PaperTexture.Config paperTexture;
+        final DrawingGuide.Config guide;
         Snapshot(ToneDocument document) {
             width=document.width; height=document.height; active=document.active;
             for(Layer layer:document.layers) layers.add(layer.copy());
             mask=document.hasMask()?document.mask.copy():null;
             paperTexture=document.paperTexture;
+            guide=document.guide;
         }
     }
     Snapshot layerSnapshot() { return new Snapshot(this); }
@@ -188,6 +199,7 @@ final class ToneDocument {
         for(Layer layer:layers) expanded.add(expanded(layer,(int)w,(int)h,left,top));
         Layer fluid=mask==null?null:expanded(mask,(int)w,(int)h,left,top);
         width=(int)w; height=(int)h; layers.clear(); layers.addAll(expanded); mask=fluid;
+        guide=guide.translate(left,top);
         captured=new boolean[columns()*((height+TILE-1)/TILE)];
         selectLayer(active); stackEdit(old);
     }
@@ -206,8 +218,9 @@ final class ToneDocument {
         redo.clear(); undo.addLast(edit); historyBytes+=edit.bytes; trimHistory(HISTORY_BYTES);
     }
     /** Bottom-to-top source-over composition on white paper. Brushes read only the active layer. */
-    int compositeTone(int x,int y) {
-        int i=y*width+x, result=255;
+    int compositeTone(int x,int y) { return compositeTone(x,y,255); }
+    int compositeTone(int x,int y,int paperTone) {
+        int i=y*width+x, result=paperTone;
         for(int n=0;n<layers.size();n++) {
             Layer layer=layers.get(n); if(!layer.visible) continue;
             int a=((layer.alpha[i]&255)*layer.opacity+50)/100;
@@ -257,13 +270,17 @@ final class ToneDocument {
         this(width,height,source,active,mask,PaperTexture.Config.NONE);
     }
     ToneDocument(int width,int height,ArrayList<Layer> source,int active,Layer mask,PaperTexture.Config paperTexture) {
+        this(width,height,source,active,mask,paperTexture,DrawingGuide.Config.NONE);
+    }
+    ToneDocument(int width,int height,ArrayList<Layer> source,int active,Layer mask,PaperTexture.Config paperTexture,DrawingGuide.Config guide) {
         validateSize(width,height); this.width=width; this.height=height;
         if(source.isEmpty()||source.size()>MAX_LAYERS) throw new IllegalArgumentException("Invalid layer count");
         if(paperTexture==null) throw new IllegalArgumentException("Invalid paper texture");
+        if(guide==null) throw new IllegalArgumentException("Invalid drawing guide");
         ArrayList<Layer> all=new ArrayList<>(source); if(mask!=null) all.add(mask);
         for(Layer layer:all)
             if(layer.tones.length!=width*height||layer.alpha.length!=width*height) throw new IllegalArgumentException("Invalid layer pixels");
-        layers.addAll(source); this.mask=mask; this.paperTexture=paperTexture;
+        layers.addAll(source); this.mask=mask; this.paperTexture=paperTexture; this.guide=guide;
         selectLayer(active); captured=new boolean[columns()*((height+TILE-1)/TILE)]; clearDirty();
     }
     static void validateSize(int width, int height) {

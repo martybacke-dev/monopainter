@@ -237,7 +237,7 @@ final class DrawingBook {
         int count() { return pages.size(); }
         /** Decodes one page without selecting it or touching the live book's undo history. */
         ToneDocument page(int i) throws IOException {
-            if (i == index) return new ToneDocument(activePage.width, activePage.height, activePage.layers, activePage.active, activePage.mask, activePage.paperTexture);
+            if (i == index) return new ToneDocument(activePage.width, activePage.height, activePage.layers, activePage.active, activePage.mask, activePage.paperTexture, activePage.guide);
             try (InputStream in = pages.get(i).open()) { return DocumentCodec.read(in); }
         }
     }

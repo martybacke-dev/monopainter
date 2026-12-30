@@ -26,7 +26,7 @@ final class Toolbar {
             ToolSettings.Tool.FILL, ToolSettings.Tool.SHAPES,
             ToolSettings.Tool.ERASER, ToolSettings.Tool.SOFTEN, ToolSettings.Tool.LASSO};
     /** Toolbar entries that are not individual utility tools. */
-    static final String BRUSHES = "BRUSHES", LAYERS = "LAYERS", ZOOM = "ZOOM", PALETTE = "PALETTE";
+    static final String BRUSHES = "BRUSHES", LAYERS = "LAYERS", GRID = "GRID", ZOOM = "ZOOM", PALETTE = "PALETTE";
 
     private final PaintActivity app;
     final ToolRail toolRail;
@@ -38,7 +38,7 @@ final class Toolbar {
     final TextView sidePageLabel;
     /** Selectable buttons by key: {@code slot:<index>} for brush slots, {@code tool:<TOOL>} for utility tools. */
     final Map<String, ToolButton> selectionButtons = new LinkedHashMap<>();
-    ToolButton layersButton, zoomButton;
+    ToolButton layersButton, gridButton, zoomButton;
     LinearLayout sidebarPalette;
     final ArrayList<PaletteSwatch> sidebarSwatches = new ArrayList<>();
     /** Progress text for long operations such as fills. */
@@ -92,7 +92,7 @@ final class Toolbar {
         return app.prefs.shapeChosen(!library().builtin(ToolSettings.Tool.SHAPES).equals(ToolSettings.defaults(ToolSettings.Tool.SHAPES)));
     }
     private boolean isUtilityTool(String key) {
-        return !key.equals(BRUSHES) && !key.equals(LAYERS) && !key.equals(ZOOM) && !key.equals(PALETTE);
+        return !key.equals(BRUSHES) && !key.equals(LAYERS) && !key.equals(GRID) && !key.equals(ZOOM) && !key.equals(PALETTE);
     }
 
     /** All entries in the saved order, with any new entries placed in their default spot. */
@@ -100,7 +100,7 @@ final class Toolbar {
         ArrayList<String> defaults = new ArrayList<>(), order = new ArrayList<>();
         defaults.add(BRUSHES);
         for (ToolSettings.Tool tool : TOOLS) defaults.add(tool.name());
-        defaults.add(LAYERS); defaults.add(ZOOM); defaults.add(PALETTE);
+        defaults.add(LAYERS); defaults.add(GRID); defaults.add(ZOOM); defaults.add(PALETTE);
         for (String key : app.prefs.toolbarOrder()) if (defaults.contains(key) && !order.contains(key)) order.add(key);
         for (int i = 0; i < defaults.size(); i++) if (!order.contains(defaults.get(i)))
             order.add(i == 0 ? 0 : order.indexOf(defaults.get(i - 1)) + 1, defaults.get(i));
@@ -149,7 +149,7 @@ final class Toolbar {
                 }
             }
         }
-        layersButton = null; zoomButton = null;
+        layersButton = null; gridButton = null; zoomButton = null;
         sidebarPalette = null; sidebarSwatches.clear();
         toolRail.removeAllViews(); selectionButtons.clear();
         for (String key : toolbarOrder()) {
@@ -158,6 +158,7 @@ final class Toolbar {
             else if (key.equals(PALETTE)) addSidebarPalette();
             else if (key.equals(ZOOM)) addZoom();
             else if (key.equals(LAYERS)) addLayers();
+            else if (key.equals(GRID)) addGrid();
             else addTool(ToolSettings.Tool.valueOf(key));
         }
         app.refreshEraseControl();
@@ -201,6 +202,22 @@ final class Toolbar {
         Tooltips.set(layersButton, "toolbar.layers");
         layersButton.selectionOutline = true; layersButton.press.feedback = app.selectionFeedback;
         markActive(layersButton, false); refreshLayers();
+    }
+    private void addGrid() {
+        boolean landscape = landscape();
+        gridButton = railButton("Guide grid", R.drawable.ic_grid, app::toggleGuideVisible);
+        Tooltips.set(gridButton, "toolbar.grid");
+        gridButton.iconHalf = 15;
+        gridButton.iconOffset = landscape ? 0 : -6;
+        gridButton.selectionOutline = true;
+        gridButton.settingsArrow = app.getDrawable(R.drawable.ic_chevron);
+        gridButton.arrowBottom = landscape;
+        gridButton.arrowAction = () -> app.showGrid(gridButton);
+        gridButton.cornerAction = app::toggleGuideLock;
+        gridButton.press.feedback = app.selectionFeedback;
+        gridButton.overlay = (canvas, button) -> drawGridLock(canvas, button, app.isGuideLocked());
+        markActive(gridButton, false);
+        refreshGrid();
     }
     private void addZoom() {
         zoomButton = railButton("Zoom", R.drawable.ic_zoom, app::toggleNavigationLock);
@@ -311,6 +328,30 @@ final class Toolbar {
         layersButton.invalidate();
     }
 
+    void refreshGrid() {
+        if (gridButton == null) return;
+        ToneDocument doc = app.pad == null ? null : app.pad.document;
+        DrawingGuide.Config g = doc == null ? DrawingGuide.Config.NONE : doc.guide();
+        boolean visible = g.visible;
+        boolean locked = g.locked;
+        String caption = visible ? g.shortBadge() : (locked ? "Lock" : null);
+        Runnable change = () -> {
+            gridButton.marked = visible;
+            gridButton.caption = caption;
+            String desc = "Guide grid, " + g.type.label
+                    + (visible ? ", shown" : ", hidden")
+                    + (locked ? ", guided drawing locked on" : ", guided drawing off")
+                    + ". Tap to toggle grid; tap lock to toggle guided drawing; tap arrow for grid settings.";
+            gridButton.setContentDescription(desc);
+        };
+        if (gridButton.getWidth() > 0 && app.selectionFeedback != null) {
+            app.selectionFeedback.update(gridButton, change);
+        } else {
+            change.run();
+            gridButton.invalidate();
+        }
+    }
+
     void refreshZoom() {
         if (zoomButton == null) return;
         int pct = app.pad == null ? 100 : app.pad.viewport.percent();
@@ -331,23 +372,29 @@ final class Toolbar {
     }
     /** The padlock in the Zoom button's corner; open when pinch and pan are allowed. */
     private static void drawLock(Canvas canvas, ToolButton button, boolean locked) {
+        drawCornerLock(canvas, button, button.getWidth() - dp(button, 16), dp(button, 4), locked);
+    }
+    /** The guided-drawing padlock in the Grid button's top-left corner; closed when guided drawing is active. */
+    private static void drawGridLock(Canvas canvas, ToolButton button, boolean locked) {
+        drawCornerLock(canvas, button, dp(button, 4), dp(button, 4), locked);
+    }
+    private static void drawCornerLock(Canvas canvas, ToolButton button, float left, float top, boolean locked) {
         Paint paint = new Paint();
-        int right = button.getWidth()-dp(button, 4), top = dp(button, 4);
+        float right = left + dp(button, 12);
         paint.setColor(Color.WHITE);
-        canvas.drawRect(right-dp(button, 17), top-dp(button, 1), right+dp(button, 1), top+dp(button, 19), paint);
+        canvas.drawRect(left - dp(button, 2), top - dp(button, 1), right + dp(button, 2), top + dp(button, 19), paint);
         paint.setColor(Color.BLACK); paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(dp(button, 2)); paint.setAntiAlias(true);
-        float left = right-dp(button, 12);
         canvas.save();
-        if (!locked) canvas.rotate(-35, left+dp(button, 2), top+dp(button, 8));
-        canvas.drawArc(left+dp(button, 2), top, right-dp(button, 2), top+dp(button, 12), 180, 180, false, paint);
-        canvas.drawLine(left+dp(button, 2), top+dp(button, 6), left+dp(button, 2), top+dp(button, 9), paint);
-        canvas.drawLine(right-dp(button, 2), top+dp(button, 6), right-dp(button, 2), top+dp(button, 9), paint);
+        if (!locked) canvas.rotate(-35, left + dp(button, 2), top + dp(button, 8));
+        canvas.drawArc(left + dp(button, 2), top, right - dp(button, 2), top + dp(button, 12), 180, 180, false, paint);
+        canvas.drawLine(left + dp(button, 2), top + dp(button, 6), left + dp(button, 2), top + dp(button, 9), paint);
+        canvas.drawLine(right - dp(button, 2), top + dp(button, 6), right - dp(button, 2), top + dp(button, 9), paint);
         canvas.restore();
         paint.setStyle(Paint.Style.FILL);
-        canvas.drawRoundRect(left, top+dp(button, 8), right, top+dp(button, 17), dp(button, 2), dp(button, 2), paint);
+        canvas.drawRoundRect(left, top + dp(button, 8), right, top + dp(button, 17), dp(button, 2), dp(button, 2), paint);
         paint.setColor(Color.WHITE);
-        canvas.drawCircle(left+dp(button, 6), top+dp(button, 12), dp(button, 1), paint);
+        canvas.drawCircle(left + dp(button, 6), top + dp(button, 12), dp(button, 1), paint);
     }
     private static int dp(View view, float value) { return Ui.dp(view.getContext(), value); }
 

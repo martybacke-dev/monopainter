@@ -19,7 +19,7 @@ public final class FeatureGuardChecks {
     };
 
     private static final String[] REQUIRED_TOOLBAR_ENTRIES = {
-            "BRUSHES", "LAYERS", "ZOOM", "PALETTE"
+            "BRUSHES", "LAYERS", "GRID", "ZOOM", "PALETTE"
     };
 
     private static final String[] REQUIRED_BRUSH_IDS = {
@@ -95,6 +95,11 @@ public final class FeatureGuardChecks {
             check(toolbarSrc.contains("\"" + entry + "\""), "Toolbar.java is missing required entry: " + entry);
         }
         check(toolbarSrc.contains("refreshLayers()"), "Toolbar.java must maintain the active layer indicator");
+        check(toolbarSrc.contains("refreshGrid()"), "Toolbar.java must maintain the guide grid control");
+        check(Files.exists(Paths.get("app/src/main/res/drawable/ic_grid.xml")), "Drawable ic_grid.xml must exist");
+        check(Files.exists(root.resolve("DrawingGuide.java")) && Files.exists(root.resolve("StrokeGuide.java"))
+                && Files.exists(root.resolve("DrawingGuideRenderer.java")) && Files.exists(root.resolve("GridPanel.java")),
+                "Guide grid classes must exist");
         String controlsSrc = new String(Files.readAllBytes(root.resolve("ToolControls.java")), StandardCharsets.UTF_8);
         for (String branch : new String[]{"case BRUSH:", "case PENCIL:", "case ERASER:", "case SOFTEN:",
                 "case AIRBRUSH:", "case BRUSH_PEN:", "case FILL:", "case SHAPES:"}) {

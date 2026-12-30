@@ -23,7 +23,7 @@ public final class TooltipCatalogChecks {
         // Side Toolbar
         "tool.brush", "tool.brush_pen", "tool.pencil", "tool.airbrush",
         "tool.fill", "tool.shapes", "tool.eraser", "tool.soften", "tool.lasso",
-        "toolbar.layers", "toolbar.zoom", "toolbar.palette", "toolbar.palette_swatch", "toolbar.preset",
+        "toolbar.layers", "toolbar.grid", "toolbar.zoom", "toolbar.palette", "toolbar.palette_swatch", "toolbar.preset",
         // Tool Settings Variants & Controls
         "variant.brush_pen.dry", "variant.brush_pen.wet",
         "variant.head.round", "variant.head.flat", "variant.head.filbert",
@@ -71,7 +71,17 @@ public final class TooltipCatalogChecks {
         "import.new_layer", "import.fit_page", "import.actual_size",
         "export.this_page", "export.all_pages", "export.format_png", "export.format_pdf",
         "export.format_zip", "export.name", "export.dithered",
-        "export.size_preset", "export.size_custom", "export.change_folder"
+        "export.size_preset", "export.size_custom", "export.change_folder", "export.include_guide",
+        // Guide Grid Panel
+        "grid.done", "grid.visible", "grid.lock", "grid.edit_handles",
+        "grid.type.orthogonal", "grid.type.isometric", "grid.type.curvilinear",
+        "grid.type.perspective_1pt", "grid.type.perspective_2pt", "grid.type.perspective_3pt",
+        "grid.style_lines", "grid.style_dots", "grid.spacing", "grid.angle",
+        "grid.iso_angle", "grid.iso_verticals",
+        "grid.curvilinear.5pt", "grid.curvilinear.4pt_v", "grid.curvilinear.4pt_h",
+        "grid.density", "grid.radius", "grid.vp_spread", "grid.vp3_offset",
+        "grid.horizon", "grid.lock_horizon", "grid.above", "grid.below",
+        "grid.opacity", "grid.reset"
     };
 
     public static void main(String[] args) throws Exception {

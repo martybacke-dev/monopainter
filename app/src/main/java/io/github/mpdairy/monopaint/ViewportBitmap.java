@@ -33,9 +33,16 @@ final class ViewportBitmap {
     }
     /** The page as a screen of that size would show it: smoothly scaled tones, then its dots. */
     static Bitmap dithered(ToneDocument document,int width,int height) {
+        return dithered(document,width,height,false);
+    }
+    static Bitmap dithered(ToneDocument document,int width,int height,boolean includeGuide) {
         Bitmap page=Bitmap.createBitmap(document.width,document.height,Bitmap.Config.ARGB_8888);
         boolean same=width==document.width && height==document.height;
         compose(document,page,same);
+        if(includeGuide && document.guide().visible) {
+            byte[] mask=DrawingGuideRenderer.rasterizeMask(document.guide(),document.width,document.height);
+            DrawingGuideRenderer.applyMaskToBitmap(document,document.guide(),mask,page,same);
+        }
         if(same) return page;
         Bitmap scaled=Bitmap.createScaledBitmap(page,width,height,true);
         page.recycle();

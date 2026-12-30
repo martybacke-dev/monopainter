@@ -48,6 +48,8 @@ final class FullscreenController {
                 app.canvasSpacer.removeOnLayoutChangeListener(this);
                 changing=false;
                 app.positionRotationBadge();
+                app.positionTimelapseBadge();
+                app.positionGuideEditBanner();
                 if(!hidingTools.isEmpty()) app.pad.eraseFastInk(hidingTools);
                 if(!hidingColors.isEmpty()) app.pad.eraseFastInk(hidingColors);
                 app.pad.invalidate();

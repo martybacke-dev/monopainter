@@ -304,6 +304,7 @@ final class AppSettingsDialog {
         switch (key) {
             case Toolbar.BRUSHES: return "Brush slots";
             case Toolbar.LAYERS: return "Layers";
+            case Toolbar.GRID: return "Guide grid";
             case Toolbar.ZOOM: return "Zoom";
             case Toolbar.PALETTE: return "Palette";
             default: return app.library.builtin(ToolSettings.Tool.valueOf(key)).label();
@@ -313,6 +314,7 @@ final class AppSettingsDialog {
         switch (key) {
             case Toolbar.BRUSHES: return R.drawable.ic_brush;
             case Toolbar.LAYERS: return R.drawable.ic_layers;
+            case Toolbar.GRID: return R.drawable.ic_grid;
             case Toolbar.ZOOM: return R.drawable.ic_zoom;
             case Toolbar.PALETTE: return R.drawable.ic_palette;
             default:

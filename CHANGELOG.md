@@ -6,6 +6,20 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Guide Grids & Guided Drawing**: Added a dedicated **Guide Grid** control
+  to the side toolbar (with quick-tap visibility toggle, top-left padlock
+  switch for guided drawing, and chevron for full grid settings). Supports 6
+  non-destructive per-page grid modes without consuming any of the 8 artwork
+  layers: **Grid** (lines or dots), **Isometric**, **Curvilinear** (5-Point
+  Fisheye, 4-Point Vertical Cylindrical, and 4-Point Horizontal Panoramic),
+  **1-Point**, **2-Point**, and **3-Point Perspective**. Includes draggable
+  on-canvas handles (**Edit Handles**), spacing/density/spread/angle/darkness
+  controls, **Above** (default) or **Below artwork** placement, guided drawing
+  for all brushes and the eraser anywhere between grid lines (even when the
+  grid is hidden), per-page persistence & page-duplication inheritance, and an
+  optional **Include visible guide grid** checkbox in **Export Drawing…**
+  (off by default, never exported when hidden).
+
 - **Active layer indicator on the Layers toolbar icon**: When a page has more
   than one layer, the bottom of the **Layers** button now shows which layer is
   active (for example, `2 of 4`). On single-layer pages, no indicator is shown.

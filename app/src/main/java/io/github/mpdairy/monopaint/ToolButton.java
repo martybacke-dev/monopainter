@@ -38,8 +38,11 @@ final class ToolButton extends Button {
     Drawable settingsArrow;
     /** Optional second hit zone on the chevron edge (right in portrait, bottom in landscape). */
     Runnable arrowAction;
+    /** Optional top-left corner hit zone (e.g. guided-drawing lock switch on the Grid button). */
+    Runnable cornerAction;
     boolean arrowBottom;
     private boolean touchInArrow;
+    private boolean touchInCorner;
     private Drawable centerIcon;
     /** Drawn instead of the icon while unmarked, so the icon itself shows the selection, with no dot; or null. */
     private Drawable unmarkedIcon;
@@ -61,6 +64,29 @@ final class ToolButton extends Button {
     }
 
     @Override public boolean onTouchEvent(MotionEvent event) {
+        if (cornerAction != null) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                touchInCorner = inCornerZone(event.getX(), event.getY());
+                if (touchInCorner) {
+                    press.onTouch(event, isEnabled() && !host.busy());
+                    return true;
+                }
+            } else if (touchInCorner) {
+                press.onTouch(event, isEnabled() && !host.busy());
+                if (action == MotionEvent.ACTION_UP) {
+                    touchInCorner = false;
+                    press.releaseLater();
+                    if (isEnabled() && !host.busy() && inCornerZone(event.getX(), event.getY())) {
+                        playSoundEffect(android.view.SoundEffectConstants.CLICK);
+                        cornerAction.run();
+                    }
+                } else if (action == MotionEvent.ACTION_CANCEL) {
+                    touchInCorner = false;
+                }
+                return true;
+            }
+        }
         if (arrowAction != null) {
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
@@ -88,6 +114,9 @@ final class ToolButton extends Button {
         boolean handled = super.onTouchEvent(event);
         if (event.getActionMasked() == MotionEvent.ACTION_UP) press.releaseLater();
         return handled;
+    }
+    private boolean inCornerZone(float x, float y) {
+        return x < dp(26) && y < dp(26);
     }
     private boolean inArrowZone(float x, float y) {
         if (arrowBottom) return y >= getHeight() - dp(20);

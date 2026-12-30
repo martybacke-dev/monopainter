@@ -4,12 +4,13 @@ cd "$(dirname "$0")/.."
 test_classes=$(mktemp -d)
 trap 'rm -rf "$test_classes"' EXIT
 javac -d "$test_classes" \
-  app/src/main/java/io/github/mpdairy/monopaint/{GrayPalette,DotPattern,PaperTexture,ToneDocument,DocumentCodec,PageStore,PagePresets,DrawingBook,BookCodec,DrawingFiles,RecoveryCodec,ToolSettings,ToolLibrary,NotePenProfile,BrushCatalog,BrushSlots,BrushSystemCodec,BrushDirection,DryNibTexture,BristleStrands,WetWatercolor,WetWorkBudget,FloodFill,ToneDabs,DrawingStroke,ToolStroke,ShapeStroke,ShapeGeometry,FloatingShape,DirtyRegions,PaintLoad,BrushInk,WatercolorWash,SelectionContour,FloatingSelection,SelectionClipboard}.java \
-  app/src/test/java/io/github/mpdairy/monopaint/{LayerChecks,MaskChecks,DocumentChecks,PaperTextureChecks,ToolChecks,BrushSystemChecks,BookChecks,DrawingFilesChecks,BristleChecks,WetWatercolorChecks,FlatWashChecks,CanvasPaintChecks,GradientFillChecks,AirbrushChecks,EraseChecks,ShapeChecks,FloatingShapeChecks,PaintLoadChecks,CanvasSizeChecks,SelectionChecks}.java
+  app/src/main/java/io/github/mpdairy/monopaint/{GrayPalette,DotPattern,PaperTexture,DrawingGuide,StrokeGuide,ToneDocument,DocumentCodec,PageStore,PagePresets,DrawingBook,BookCodec,DrawingFiles,RecoveryCodec,ToolSettings,ToolLibrary,NotePenProfile,BrushCatalog,BrushSlots,BrushSystemCodec,BrushDirection,DryNibTexture,BristleStrands,WetWatercolor,WetWorkBudget,FloodFill,ToneDabs,DrawingStroke,ToolStroke,ShapeStroke,ShapeGeometry,FloatingShape,DirtyRegions,PaintLoad,BrushInk,WatercolorWash,SelectionContour,FloatingSelection,SelectionClipboard}.java \
+  app/src/test/java/io/github/mpdairy/monopaint/{LayerChecks,MaskChecks,DocumentChecks,PaperTextureChecks,DrawingGuideChecks,ToolChecks,BrushSystemChecks,BookChecks,DrawingFilesChecks,BristleChecks,WetWatercolorChecks,FlatWashChecks,CanvasPaintChecks,GradientFillChecks,AirbrushChecks,EraseChecks,ShapeChecks,FloatingShapeChecks,PaintLoadChecks,CanvasSizeChecks,SelectionChecks}.java
 javac -d "$test_classes" app/src/main/java/io/github/mpdairy/monopaint/RotationSuggestion.java app/src/test/java/io/github/mpdairy/monopaint/RotationSuggestionChecks.java
 java -cp "$test_classes" io.github.mpdairy.monopaint.RotationSuggestionChecks
 java -cp "$test_classes" io.github.mpdairy.monopaint.DocumentChecks
 java -cp "$test_classes" io.github.mpdairy.monopaint.PaperTextureChecks
+java -cp "$test_classes" io.github.mpdairy.monopaint.DrawingGuideChecks
 java -cp "$test_classes" io.github.mpdairy.monopaint.ToolChecks
 java -cp "$test_classes" io.github.mpdairy.monopaint.BrushSystemChecks
 java -cp "$test_classes" io.github.mpdairy.monopaint.BristleChecks

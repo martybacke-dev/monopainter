@@ -148,6 +148,59 @@ final class CanvasGuide {
         for (int i = first; i < tiles.size(); i++) changed.accept(tiles.get(i));
     }
     /**
+     * Draws a draggable guide-grid handle target with a high-contrast label pill (e.g. "VP1",
+     * "Center", "Origin") in strictly black-and-white pixels for fast e-ink display.
+     */
+    void addHandle(Bitmap target, float cx, float cy, float radius, String label, Consumer<Rect> changed) {
+        if (target == null) return;
+        int first = tiles.size();
+        float pad = radius + wide + 4f;
+        RectF bounds = new RectF(cx - pad, cy - pad, cx + pad, cy + pad);
+        float textSize = Math.max(14f, radius * 1.1f);
+        float pillW = 0f, pillH = 0f, pillTop = 0f;
+        if (label != null && !label.isEmpty()) {
+            paint.setTextSize(textSize);
+            paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            pillW = paint.measureText(label) + radius * 1.0f;
+            pillH = textSize + radius * 0.55f;
+            pillTop = cy - radius - wide - pillH - 4f;
+            if (pillTop < 4f) pillTop = cy + radius + wide + 4f;
+            bounds.union(cx - pillW * 0.5f - 3f, pillTop - 3f, cx + pillW * 0.5f + 3f, pillTop + pillH + 3f);
+        }
+        keep(target, bounds);
+        Canvas canvas = new Canvas(target);
+        paint.setAntiAlias(false);
+        paint.setPathEffect(null);
+        // Outer white halo + black target ring + white interior + center crosshair dot
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(Color.WHITE);
+        canvas.drawCircle(cx, cy, radius + wide * 0.7f, paint);
+        paint.setColor(Color.BLACK);
+        canvas.drawCircle(cx, cy, radius, paint);
+        paint.setColor(Color.WHITE);
+        canvas.drawCircle(cx, cy, Math.max(2f, radius - Math.max(2.5f, thin * 1.3f)), paint);
+        paint.setColor(Color.BLACK);
+        canvas.drawCircle(cx, cy, Math.max(2.5f, radius * 0.28f), paint);
+        if (label != null && !label.isEmpty()) {
+            RectF pill = new RectF(cx - pillW * 0.5f, pillTop, cx + pillW * 0.5f, pillTop + pillH);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.WHITE);
+            canvas.drawRect(pill, paint);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(2f, thin));
+            paint.setColor(Color.BLACK);
+            canvas.drawRect(pill, paint);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(textSize);
+            paint.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            Paint.FontMetrics fm = paint.getFontMetrics();
+            float textY = pill.centerY() - (fm.ascent + fm.descent) * 0.5f;
+            canvas.drawText(label, pill.centerX(), textY, paint);
+        }
+        for (int i = first; i < tiles.size(); i++) changed.accept(tiles.get(i));
+    }
+    /**
      * Draws a black-and-white icon badge at (cx, cy) without antialiasing so pixels remain
      * strictly binary for Mode.FAST_BINARY. {@link #BADGE_ROTATE} is drawn inside a circular
      * badge; {@link #BADGE_TRASH} is drawn as a trashcan without an enclosing circle.

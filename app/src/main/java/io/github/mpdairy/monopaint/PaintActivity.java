@@ -103,6 +103,7 @@ public final class PaintActivity extends Activity implements ControlHost {
     android.widget.FrameLayout stage, canvasFrame;
     View canvasSpacer;
     TextView rotationBadge, timelapseBadge;
+    LinearLayout guideEditBanner;
     TimelapseRecorder timelapse;
     QuarterTurnLayout paletteFrame, orientationFrame;
     PanelPreviewLayout previewFrame;
@@ -123,7 +124,7 @@ public final class PaintActivity extends Activity implements ControlHost {
     TextView pageNumber;
 
     // Panels. At most one popup is open at a time.
-    PopupWindow toolPicker, filePopup, layersPopup;
+    PopupWindow toolPicker, filePopup, layersPopup, gridPopup;
     PaletteEditor paletteEditor;
     AlertDialog pageOverview, pageConfirmation;
     QuarterTurnLayout pagePanel;
@@ -219,6 +220,51 @@ public final class PaintActivity extends Activity implements ControlHost {
         android.widget.FrameLayout.LayoutParams recParams = new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
         recParams.setMargins(dp(12), dp(12), dp(12), dp(12));
         canvasFrame.addView(timelapseBadge, recParams);
+        guideEditBanner = new LinearLayout(this);
+        guideEditBanner.setOrientation(LinearLayout.HORIZONTAL);
+        guideEditBanner.setGravity(Gravity.CENTER_VERTICAL);
+        guideEditBanner.setBackground(Ui.outline(Color.WHITE, dp(2), Color.BLACK, dp(8)));
+        guideEditBanner.setPadding(dp(12), dp(6), dp(8), dp(6));
+        guideEditBanner.setVisibility(View.GONE);
+        TextView editLabel = new TextView(this);
+        editLabel.setText("Edit Grid: drag handles");
+        editLabel.setTextColor(Color.BLACK);
+        editLabel.setTextSize(14);
+        editLabel.setTypeface(null, Typeface.BOLD);
+        guideEditBanner.addView(editLabel);
+        Button editReset = new Button(this);
+        editReset.setText("Reset");
+        editReset.setAllCaps(false);
+        editReset.setTextColor(Color.BLACK);
+        editReset.setBackground(Ui.outline(Color.WHITE, dp(1), Color.BLACK, dp(4)));
+        editReset.setStateListAnimator(null);
+        editReset.setPadding(dp(10), 0, dp(10), 0);
+        editReset.setOnClickListener(v -> {
+            if (pad != null && pad.document != null) {
+                pad.document.setGuide(pad.document.guide().resetGeometry(pad.document.width, pad.document.height));
+                refreshGridUi();
+                pad.refreshGuideDisplay();
+                recovery();
+            }
+        });
+        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(-2, dp(36));
+        rLp.leftMargin = dp(10);
+        guideEditBanner.addView(editReset, rLp);
+        Button editDone = new Button(this);
+        editDone.setText("Done");
+        editDone.setAllCaps(false);
+        editDone.setTextColor(Color.WHITE);
+        editDone.setTypeface(null, Typeface.BOLD);
+        editDone.setBackground(Ui.outline(Color.BLACK, dp(1), Color.BLACK, dp(4)));
+        editDone.setStateListAnimator(null);
+        editDone.setPadding(dp(12), 0, dp(12), 0);
+        editDone.setOnClickListener(v -> setGuideEditing(false));
+        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(-2, dp(36));
+        dLp.leftMargin = dp(6);
+        guideEditBanner.addView(editDone, dLp);
+        android.widget.FrameLayout.LayoutParams editParams = new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        editParams.setMargins(dp(12), dp(12), dp(12), dp(12));
+        canvasFrame.addView(guideEditBanner, editParams);
         canvasSpacer = new View(this);
         canvasSpacer.setClickable(false);
         canvasSpacer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -230,7 +276,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         stage.addView(root, new android.widget.FrameLayout.LayoutParams(-1, -1));
         orientationFrame = new QuarterTurnLayout(this);
         orientationFrame.addView(stage);
-        orientationFrame.afterLayout = () -> { positionRotationBadge(); positionTimelapseBadge(); pad.disconnectDisplay(); pad.updateViewport(); pad.post(pad::connectDisplay); };
+        orientationFrame.afterLayout = () -> { positionRotationBadge(); positionTimelapseBadge(); positionGuideEditBanner(); pad.disconnectDisplay(); pad.updateViewport(); pad.post(pad::connectDisplay); };
         previewFrame = new PanelPreviewLayout(this);
         previewFrame.addView(orientationFrame);
         previewFrame.setRotationHint(rotateButton, menuButton, dp(48), dp(8));
@@ -283,6 +329,20 @@ public final class PaintActivity extends Activity implements ControlHost {
         bp.gravity = Gravity.BOTTOM | (toolboxRight && !landscape ? Gravity.START : Gravity.END);
         bp.setMargins(leftInset + m, topInset + m, rightInset + m, m);
         timelapseBadge.setLayoutParams(bp);
+    }
+    /** Keeps the floating Edit Grid banner clear of visible control panels. */
+    void positionGuideEditBanner() {
+        if (guideEditBanner == null) return;
+        boolean colors = fullscreen == null || fullscreen.colorsVisible();
+        boolean tools = fullscreen == null || fullscreen.toolsVisible();
+        int topInset = landscape ? (tools ? dp(64) : 0) : (colors ? dp(48) : 0);
+        int leftInset = landscape ? (colors && !toolboxRight ? dp(48) : 0) : (tools && !toolboxRight ? dp(64) : 0);
+        int rightInset = landscape ? (colors && toolboxRight ? dp(48) : 0) : (tools && toolboxRight ? dp(64) : 0);
+        int m = dp(10);
+        android.widget.FrameLayout.LayoutParams bp = (android.widget.FrameLayout.LayoutParams) guideEditBanner.getLayoutParams();
+        bp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        bp.setMargins(leftInset + m, topInset + m, rightInset + m, m);
+        guideEditBanner.setLayoutParams(bp);
     }
 
     /** Starts timelapse recording with the chosen mode and appearance. */
@@ -572,7 +632,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         updatePageRow(pageNumber, previousPage, nextPage, index, count);
         if (pagesButton != null) pagesButton.setContentDescription("Pages. Page " + (index+1) + " of " + count);
         if (popupPageNumber != null) updatePageRow(popupPageNumber, popupPrevious, popupNext, index, count);
-        if (toolbar != null) { toolbar.updatePageLabel(index + 1); toolbar.refreshLayers(); }
+        if (toolbar != null) { toolbar.updatePageLabel(index + 1); toolbar.refreshLayers(); toolbar.refreshGrid(); }
     }
     private void updatePageRow(TextView label, View previous, View next, int index, int count) {
         label.setText((index+1) + " / " + count); label.setContentDescription("Page " + (index+1) + " of " + count + ". Show all pages");
@@ -780,7 +840,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         if (tooltips != null) tooltips.dismiss();
         edgeBars.reset();
         closePagePanel(); closePaletteEditor();
-        dismiss(filePopup); dismiss(layersPopup);
+        dismiss(filePopup); dismiss(layersPopup); dismiss(gridPopup);
         boolean right = prefs.toolboxRight();
         toolboxRight = right;
         if (pad != null) { pad.finishStroke(); pad.disconnectDisplay(); }
@@ -936,7 +996,7 @@ public final class PaintActivity extends Activity implements ControlHost {
     void dismissPanels() {
         if (tooltips != null) tooltips.dismiss();
         closePagePanel(); closePaletteEditor(); setPickingShade(false);
-        dismiss(filePopup); dismiss(layersPopup); dismiss(toolPicker);
+        dismiss(filePopup); dismiss(layersPopup); dismiss(gridPopup); dismiss(toolPicker);
     }
     /** Whether a panel or prompt covers the canvas, so direct presentation must pause. */
     boolean canvasCovered() {
@@ -1193,8 +1253,58 @@ public final class PaintActivity extends Activity implements ControlHost {
         closePagePanel();
         if (busy()) return;
         if (layersPopup != null) { layersPopup.dismiss(); return; }
+        dismiss(gridPopup);
         pad.finishStroke(); pad.dryWet();
         new LayersPanel(this, anchor);
+    }
+    void showGrid(ToolButton anchor) {
+        closePagePanel();
+        if (busy()) return;
+        if (gridPopup != null) { gridPopup.dismiss(); return; }
+        dismiss(layersPopup); dismiss(filePopup); dismiss(toolPicker);
+        pad.finishStroke(); pad.dryWet();
+        new GridPanel(this, anchor);
+    }
+    void toggleGuideVisible() {
+        if (busy() || pad == null || pad.document == null) return;
+        pad.finishStroke(); pad.dryWet();
+        DrawingGuide.Config next = pad.document.guide().withVisible(!pad.document.guide().visible,
+                pad.document.width, pad.document.height);
+        pad.document.setGuide(next);
+        if (!next.visible && pad.editingGuide) setGuideEditing(false);
+        refreshGridUi();
+        pad.refreshGuideDisplay();
+        recovery();
+    }
+    void toggleGuideLock() {
+        if (busy() || pad == null || pad.document == null) return;
+        pad.finishStroke();
+        DrawingGuide.Config next = pad.document.guide().withLocked(!pad.document.guide().locked,
+                pad.document.width, pad.document.height);
+        pad.document.setGuide(next);
+        refreshGridUi();
+        recovery();
+    }
+    boolean isGuideLocked() {
+        return pad != null && pad.document != null && pad.document.guide().locked;
+    }
+    void refreshGridUi() {
+        if (toolbar != null) toolbar.refreshGrid();
+    }
+    void setGuideEditing(boolean editing) {
+        if (pad == null) return;
+        if (editing) {
+            positionGuideEditBanner();
+            if (guideEditBanner != null) guideEditBanner.setVisibility(View.VISIBLE);
+            pad.setEditingGuide(true);
+        } else {
+            if (guideEditBanner != null && guideEditBanner.getVisibility() == View.VISIBLE) {
+                RectF area = Popups.bounds(root, guideEditBanner);
+                guideEditBanner.setVisibility(View.GONE);
+                if (area.width() > 0 && area.height() > 0) pad.eraseFastInk(area);
+            }
+            pad.setEditingGuide(false);
+        }
     }
     void paletteSettings() {
         closePagePanel();
@@ -1230,7 +1340,7 @@ public final class PaintActivity extends Activity implements ControlHost {
     /** A list of labeled rows below the hamburger; tapping one closes the list and runs its action. */
     private void menu(View anchor, String[] names, int[] icons, Runnable[] actions, String[] tooltipKeys) {
         closePagePanel();
-        dismiss(filePopup); dismiss(layersPopup);
+        dismiss(filePopup); dismiss(layersPopup); dismiss(gridPopup);
         LinearLayout rows = new LinearLayout(this); rows.setOrientation(LinearLayout.VERTICAL);
         ScrollView scroll = new ScrollView(this); scroll.addView(rows);
         PopupWindow menu = Popups.create(scroll, appTurn());

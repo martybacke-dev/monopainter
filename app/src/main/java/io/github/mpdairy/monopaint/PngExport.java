@@ -77,6 +77,8 @@ final class PngExport {
     private String folder;
     /** The size of dithered pages, or null for smooth grays at each page's native size. */
     private ExportSize dotSize;
+    /** Whether to include visible page guide grids in the exported image/PDF (always false for hidden grids). */
+    private boolean includeGuide;
 
     private PngExport(PaintActivity app, DrawingBook.Snapshot book, int rotation) {
         this.app = app; this.book = book; this.rotation = rotation;
@@ -239,6 +241,16 @@ final class PngExport {
         dots.setOnCheckedChangeListener((box, checked) -> showSizes.run());
         sizes.setOnCheckedChangeListener((group, id) -> showSizes.run());
 
+        boolean activeGuideVisible = book.activePage.guide != null && book.activePage.guide.visible;
+        CheckBox guideBox = new CheckBox(app);
+        guideBox.setText("Include visible guide grid");
+        guideBox.setChecked(false);
+        Tooltips.set(guideBox, "export.include_guide");
+        if (activeGuideVisible || multiPage) {
+            content.addView(guideBox);
+            guideBox.setVisibility(activeGuideVisible ? View.VISIBLE : View.GONE);
+        }
+
         divider(content);
 
         // 5. Destination folder + live file path preview
@@ -258,6 +270,10 @@ final class PngExport {
 
         Runnable describe = () -> {
             boolean every = multiPage && all.isChecked();
+            if (activeGuideVisible || multiPage) {
+                guideBox.setVisibility(activeGuideVisible || every ? View.VISIBLE : View.GONE);
+                if (guideBox.getVisibility() != View.VISIBLE) guideBox.setChecked(false);
+            }
             Format fmt = every ? allFormat[0] : singleFormat[0];
             String base = ExportNaming.stripExtension(name.getText().toString());
             String displayBase = base.isEmpty() ? "<name>" : base;
@@ -367,6 +383,7 @@ final class PngExport {
                 dotSize = preset(sizeKey);
             }
             boolean every = multiPage && all.isChecked();
+            includeGuide = guideBox.getVisibility() == View.VISIBLE && guideBox.isChecked();
             Format fmt = every ? allFormat[0] : singleFormat[0];
             dialog.dismiss();
             app.prefs.setExportDithered(dots.isChecked());
@@ -608,6 +625,7 @@ final class PngExport {
 
     private Bitmap renderPageBitmap(int index) throws IOException {
         ToneDocument page = book.page(index);
+        boolean drawGuide = includeGuide && page.guide().visible;
         Bitmap image;
         if (dotSize != null) {
             int[] upright = upright(page.width, page.height);
@@ -616,9 +634,11 @@ final class PngExport {
             if (!ToneDocument.validSize(size[0], size[1])) {
                 throw new IOException("Page " + (index + 1) + " is too large at that size");
             }
-            image = ViewportBitmap.dithered(page, size[0], size[1]);
+            image = ViewportBitmap.dithered(page, size[0], size[1], drawGuide);
         } else {
-            image = Bitmap.createBitmap(page.exportPixels(true), page.width, page.height, Bitmap.Config.ARGB_8888);
+            int[] pixels = page.exportPixels(true);
+            if (drawGuide) DrawingGuideRenderer.applyToExportPixels(page, pixels, true);
+            image = Bitmap.createBitmap(pixels, page.width, page.height, Bitmap.Config.ARGB_8888);
         }
         Bitmap upright = PageOverview.turned(image, rotation);
         if (upright != image) image.recycle();
@@ -657,7 +677,18 @@ final class PngExport {
             } else {
                 ToneDocument page = book.page(i);
                 int[] outSize = upright(page.width, page.height);
-                byte[] gray = StreamingPdfWriter.extractCalibratedGray(page, rotation);
+                byte[] gray;
+                if (includeGuide && page.guide().visible) {
+                    Bitmap upright = renderPageBitmap(i);
+                    int w = upright.getWidth(), h = upright.getHeight();
+                    int[] pixels = new int[w * h];
+                    try { upright.getPixels(pixels, 0, w, 0, 0, w, h); }
+                    finally { upright.recycle(); }
+                    gray = new byte[w * h];
+                    for (int k = 0; k < pixels.length; k++) gray[k] = (byte) (pixels[k] & 0xff);
+                } else {
+                    gray = StreamingPdfWriter.extractCalibratedGray(page, rotation);
+                }
                 if (cancelled.get()) throw new CancelledException();
                 pdf.addGrayPage(outSize[0], outSize[1], gray);
             }

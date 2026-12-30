@@ -176,6 +176,15 @@ final class DrawingPad extends View {
     private ToolSettings.Gradient fillGradient = ToolSettings.Gradient.LINEAR;
     /** The gradient's direction, the lasso's loop or a selection's frame, whichever is shown. */
     private final CanvasGuide guide;
+    /** Cached rasterizer for the per-page drawing guide grid. */
+    private final DrawingGuideRenderer guideRenderer = new DrawingGuideRenderer();
+    /** Direction-locking stroke filter when guided drawing is locked on. */
+    private final StrokeGuide strokeGuide = new StrokeGuide();
+    /** On-canvas Edit Grid mode: shows draggable VP/origin handles and blocks stray painting. */
+    boolean editingGuide;
+    private int guideHandle = DrawingGuide.HANDLE_NONE;
+    private int guidePointer = -1;
+    private long lastGuideDragMs;
     private final Runnable gradientStep = this::advanceGradient;
     private final Runnable fillStep = this::advanceFill;
 
@@ -318,6 +327,7 @@ final class DrawingPad extends View {
     }
     /** Shows another page of the current book, presenting it directly when possible. */
     void showPage(ToneDocument page) {
+        if (editingGuide) app.setGuideEditing(false);
         suspend();
         PageTurnDisplay turn = null;
         // Same-sized fitted pages share a transform. Snapshot the old panel
@@ -367,6 +377,7 @@ final class DrawingPad extends View {
         display.eraseColor(Color.WHITE);
         if (document != null) {
             ViewportBitmap.compose(document, display, viewportBitmap == null);
+            guideRenderer.applyToBitmap(document, display, viewportBitmap == null);
             drawMask();
             document.clearDirty();
         }
@@ -424,12 +435,19 @@ final class DrawingPad extends View {
         int strip = Math.min(dirty.height(), 64);
         int count = width * strip;
         if (renderPixels.length < count) renderPixels = new int[count];
+        DrawingGuide.Config g = document.guide();
+        byte[] guideMask = g.visible ? guideRenderer.mask(g, document.width, document.height) : null;
         for (int top = dirty.top; top < dirty.bottom; top += strip) {
             int h = Math.min(strip, dirty.bottom - top);
-            if (viewportBitmap == null) document.render(renderPixels, dirty.left, top, width, h);
-            else for (int y = top, i = 0; y < top + h; y++) for (int x = dirty.left; x < dirty.right; x++) {
-                int hatch = document.maskHatch(x, y), tone = hatch >= 0 ? hatch : document.compositeTone(x, y);
-                renderPixels[i++] = Color.rgb(tone, tone, tone);
+            if (guideMask == null) {
+                if (viewportBitmap == null) document.render(renderPixels, dirty.left, top, width, h);
+                else for (int y = top, i = 0; y < top + h; y++) for (int x = dirty.left; x < dirty.right; x++) {
+                    int hatch = document.maskHatch(x, y), tone = hatch >= 0 ? hatch : document.compositeTone(x, y);
+                    renderPixels[i++] = Color.rgb(tone, tone, tone);
+                }
+            } else {
+                DrawingGuideRenderer.renderRect(document, g, guideMask, renderPixels,
+                        dirty.left, top, width, h, viewportBitmap == null);
             }
             display.setPixels(renderPixels, 0, width, dirty.left, top, width, h);
         }
@@ -460,7 +478,44 @@ final class DrawingPad extends View {
         else if (lassoCount > 0) { eraseGuide(); lassoShown = 0; lassoDashOffset = 0f; drawLasso(); }
         else if (selection != null) drawSelectionFrame();
         else if (floatingShape != null) drawShapeFrame();
+        else if (editingGuide && document != null && document.guide().visible) drawGridEditHandles();
         else eraseGuide();
+    }
+    /** Draws interactive vanishing-point / origin handles for Edit Grid mode. */
+    private void drawGridEditHandles() {
+        eraseGuide();
+        Bitmap target = presented();
+        if (target == null || document == null) return;
+        java.util.List<DrawingGuide.Handle> handles = document.guide().handles(document.width, document.height);
+        float radius = dp(11);
+        for (DrawingGuide.Handle h : handles) {
+            float[] pt = presentedPoints(new float[]{h.x, h.y}, 1);
+            if (pt[0] < -radius * 3 || pt[1] < -radius * 3
+                    || pt[0] > target.getWidth() + radius * 3 || pt[1] > target.getHeight() + radius * 3) continue;
+            guide.addHandle(target, pt[0], pt[1], radius, h.label, this::queueView);
+        }
+    }
+    /** Updates the page's drawing guide visual immediately and refreshes the display. */
+    void refreshGuideDisplay() {
+        if (document == null || display == null) return;
+        renderAll();
+        present();
+    }
+    /** Enters or exits on-canvas Edit Grid handle mode. */
+    void setEditingGuide(boolean editing) {
+        if (editingGuide == editing) return;
+        if (editing) finishStroke();
+        editingGuide = editing;
+        guideHandle = DrawingGuide.HANDLE_NONE;
+        guidePointer = -1;
+        if (editing && document != null && !document.guide().visible) {
+            document.setGuide(document.guide().withVisible(true, document.width, document.height));
+            app.refreshGridUi();
+            refreshGuideDisplay();
+        } else {
+            drawGuide();
+            flush(true);
+        }
     }
     /** Restores the pixels under the guide and queues them. */
     private void eraseGuide() { if (presented() != null) guide.erase(presented(), this::queueView); }
@@ -641,6 +696,7 @@ final class DrawingPad extends View {
         if (handleBrushSizeTouch(event)) return true;
         if (historyTap(event)) return true;
         if (navigationGesture(event)) return true;
+        if (editingGuide) { handleGuideEditTouch(event); return true; }
         if (app.pickingShade || pickPointer != -1) { sampleShadeGesture(event); return true; }
         if (hasGradient()) return true;
         if (fillGesture) { continueFillGesture(event); return true; }
@@ -757,6 +813,8 @@ final class DrawingPad extends View {
                 app.prefs.smoothEdges() || app.isActiveSmoothBrush(),
                 settings.tool.flowing ? (settings.holdsInk() ? paint.brushInk : null) : watercolor ? paint.brushLoad : null,
                 calligraphy, downX, downY, app.activeDryMode(), app.isActiveTiltPencil());
+        strokeGuide.begin(document.guide(), document.width, document.height,
+                samplePoint[0], samplePoint[1], dp(8) / pageScale());
         if (settings.effectiveCursorMode(app.prefs.brushCursorMode()) == ToolSettings.CursorMode.DRAWING) {
             cursorStrokeActive = true;
             cursorStrokeSettings = settings;
@@ -1250,7 +1308,66 @@ final class DrawingPad extends View {
         cursorPressure = pressure;
         cursorTiltX = tiltX;
         cursorTiltY = tiltY;
-        stroke.sample(samplePoint[0], samplePoint[1], pressure, tiltX, tiltY);
+        strokeGuide.feed(samplePoint[0], samplePoint[1], pressure, tiltX, tiltY, (gx, gy, gp, gtx, gty) -> {
+            cursorPageX = gx;
+            cursorPageY = gy;
+            stroke.sample(gx, gy, gp, gtx, gty);
+        });
+        if (strokeGuide.isActive() && !strokeGuide.isLocked()) {
+            cursorPageX = strokeGuide.lastX();
+            cursorPageY = strokeGuide.lastY();
+        }
+    }
+    /** Handles dragging vanishing points, center, radius, or origin handles while Edit Grid mode is active. */
+    private void handleGuideEditTouch(MotionEvent event) {
+        if (document == null) return;
+        int action = event.getActionMasked(), index = event.getActionIndex();
+        if (action == MotionEvent.ACTION_DOWN) {
+            if (guidePointer != -1) return;
+            pagePoint(event.getX(index), event.getY(index));
+            float reach = dp(30) / pageScale();
+            int hit = document.guide().hitHandle(samplePoint[0], samplePoint[1], reach, document.width, document.height);
+            if (hit != DrawingGuide.HANDLE_NONE) {
+                guideHandle = hit;
+                guidePointer = event.getPointerId(index);
+                lastGuideDragMs = 0L;
+                getParent().requestDisallowInterceptTouchEvent(true);
+            }
+            return;
+        }
+        if (guidePointer == -1) return;
+        int p = event.findPointerIndex(guidePointer);
+        if (p < 0 || action == MotionEvent.ACTION_CANCEL) {
+            guideHandle = DrawingGuide.HANDLE_NONE;
+            guidePointer = -1;
+            getParent().requestDisallowInterceptTouchEvent(false);
+            refreshGuideDisplay();
+            return;
+        }
+        if (action == MotionEvent.ACTION_MOVE) {
+            pagePoint(event.getX(p), event.getY(p));
+            DrawingGuide.Config next = document.guide().moveHandle(guideHandle, samplePoint[0], samplePoint[1],
+                    document.width, document.height);
+            document.setGuide(next);
+            long now = SystemClock.uptimeMillis();
+            if (now - lastGuideDragMs >= 50) {
+                lastGuideDragMs = now;
+                renderAll();
+                present();
+            }
+            return;
+        }
+        if (action == MotionEvent.ACTION_UP || (action == MotionEvent.ACTION_POINTER_UP && event.getPointerId(index) == guidePointer)) {
+            pagePoint(event.getX(p), event.getY(p));
+            DrawingGuide.Config next = document.guide().moveHandle(guideHandle, samplePoint[0], samplePoint[1],
+                    document.width, document.height);
+            document.setGuide(next);
+            guideHandle = DrawingGuide.HANDLE_NONE;
+            guidePointer = -1;
+            getParent().requestDisallowInterceptTouchEvent(false);
+            refreshGuideDisplay();
+            app.recovery();
+        }
     }
 
     /** Ends or cancels whatever gesture is running, committing finished work. */
@@ -1292,6 +1409,7 @@ final class DrawingPad extends View {
             renderDirty(); flush(true); app.toolbar.operationStatus.setText("");
         }
         if (stroke == null) return;
+        strokeGuide.finish((gx, gy, gp, gtx, gty) -> stroke.sample(gx, gy, gp, gtx, gty));
         boolean changed = stroke.finish(); stroke = null; pointer = -1;
         lastStrokeEndedMs = SystemClock.uptimeMillis();
         if (cursorStrokeActive) {
@@ -2117,6 +2235,7 @@ final class DrawingPad extends View {
 
     void close() {
         finishStroke(); dryWet(); disconnectDisplay(); input.close();
+        guideRenderer.clear();
         if (display != null) display.recycle();
         if (viewportBitmap != null) { viewportBitmap.close(); viewportBitmap = null; }
         display = null; renderPixels = new int[0]; document = null;

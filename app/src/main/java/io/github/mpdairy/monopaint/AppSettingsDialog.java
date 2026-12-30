@@ -25,24 +25,6 @@ final class AppSettingsDialog {
         this.app = app; prefs = app.prefs;
         content = new LinearLayout(app); content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20), dp(8), dp(20), dp(8));
-        Button usersGuide = new Button(app);
-        usersGuide.setText("Open User's Guide (PDF)");
-        usersGuide.setContentDescription("Open User's Guide PDF");
-        usersGuide.setAllCaps(false);
-        usersGuide.setTextColor(Color.BLACK);
-        usersGuide.setBackground(Ui.outline(0xfff5f5f5, dp(1), Color.BLACK, dp(6)));
-        usersGuide.setStateListAnimator(null);
-        Tooltips.set(usersGuide, "settings.users_guide");
-        LinearLayout.LayoutParams guideParams = new LinearLayout.LayoutParams(-1, dp(48));
-        guideParams.setMargins(0, dp(4), 0, dp(2));
-        content.addView(usersGuide, guideParams);
-        content.addView(SettingsForm.hintText(app,
-                "Illustrated guide with hyperlinked Contents & Index. Also saved to " + DrawingStorage.SHARED_NAME + "."));
-        View guideDivider = new View(app);
-        guideDivider.setBackgroundColor(0xffcccccc);
-        LinearLayout.LayoutParams divParams = new LinearLayout.LayoutParams(-1, dp(1));
-        divParams.setMargins(0, dp(8), 0, dp(6));
-        content.addView(guideDivider, divParams);
         label("Drawing hand");
         RadioGroup hand = SettingsForm.pair(app, "Right-handed", "Left-handed", prefs.toolboxRight(),
                 left -> { prefs.setToolboxRight(left); app.applyToolboxSide(); });
@@ -203,7 +185,6 @@ final class AppSettingsDialog {
         dialog.show(); app.compactDialog(dialog, 520);
         simulate.setOnCheckedChangeListener((button, checked) -> { dialog.dismiss(); app.setSimulating(checked); });
         manualRotation.setOnClickListener(v -> { dialog.dismiss(); app.requestQuarter(app.landscape ? 0 : 3); });
-        usersGuide.setOnClickListener(v -> { dialog.dismiss(); GuideViewerDialog.show(app); });
     }
     private int dp(float value) { return app.dp(value); }
     /** Fast e-ink or Android drawing, with the firmware build so a report can name it. */

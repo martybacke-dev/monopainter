@@ -6,6 +6,14 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Active layer indicator on the Layers toolbar icon**: When a page has more
+  than one layer, the bottom of the **Layers** button now shows which layer is
+  active (for example, `2 of 4`). On single-layer pages, no indicator is shown.
+
+- **User's Guide moved to the main menu**: Moved **Open User's Guide (PDF)**
+  from inside **Settings** to the bottom of the main hamburger menu (below
+  **Settings**), with its description combined into its long-press tooltip.
+
 - **Freestyle proportion toggle for Lasso selections**: Floating Lasso
   selections (and imported/pasted images) now include the same padlock badge
   beside the action icons. They always start locked to uniform proportion;

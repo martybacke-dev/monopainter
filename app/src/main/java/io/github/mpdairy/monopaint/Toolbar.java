@@ -200,7 +200,7 @@ final class Toolbar {
         layersButton = railButton("Layers", R.drawable.ic_layers, () -> app.showLayers(layersButton));
         Tooltips.set(layersButton, "toolbar.layers");
         layersButton.selectionOutline = true; layersButton.press.feedback = app.selectionFeedback;
-        markActive(layersButton, false);
+        markActive(layersButton, false); refreshLayers();
     }
     private void addZoom() {
         zoomButton = railButton("Zoom", R.drawable.ic_zoom, app::toggleNavigationLock);
@@ -298,6 +298,17 @@ final class Toolbar {
         boolean outline = selected && !app.selectionFeedback.enabled && !button.selectionOutline;
         button.setBackground(Ui.outline(outline ? dp(2) : 1, outline ? Color.BLACK : 0xffaaaaaa, dp(4)));
         button.setSelected(selected);
+    }
+
+    void refreshLayers() {
+        if (layersButton == null) return;
+        ToneDocument doc = app.pad == null ? null : app.pad.document;
+        int count = doc == null ? 1 : doc.layerCount();
+        String caption = count > 1 ? (doc.activeLayer() + 1) + " of " + count : null;
+        if (java.util.Objects.equals(layersButton.caption, caption)) return;
+        layersButton.caption = caption;
+        layersButton.setContentDescription(caption == null ? "Layers" : "Layers, " + caption);
+        layersButton.invalidate();
     }
 
     void refreshZoom() {

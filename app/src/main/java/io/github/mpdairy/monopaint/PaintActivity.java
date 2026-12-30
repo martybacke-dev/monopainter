@@ -572,7 +572,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         updatePageRow(pageNumber, previousPage, nextPage, index, count);
         if (pagesButton != null) pagesButton.setContentDescription("Pages. Page " + (index+1) + " of " + count);
         if (popupPageNumber != null) updatePageRow(popupPageNumber, popupPrevious, popupNext, index, count);
-        if (toolbar != null) toolbar.updatePageLabel(index + 1);
+        if (toolbar != null) { toolbar.updatePageLabel(index + 1); toolbar.refreshLayers(); }
     }
     private void updatePageRow(TextView label, View previous, View next, int index, int count) {
         label.setText((index+1) + " / " + count); label.setContentDescription("Page " + (index+1) + " of " + count + ". Show all pages");
@@ -1212,18 +1212,19 @@ public final class PaintActivity extends Activity implements ControlHost {
         boolean recording = timelapse != null && timelapse.isRecording();
         String[] names = {"New painting", "Open painting", "Save painting as…", "Import image…",
                 "Export Drawing…", recording ? "Stop Timelapse…" : "Record Timelapse…",
-                "About painting", "Fullscreen…", "Settings"};
+                "About painting", "Fullscreen…", "Settings", "Open User's Guide (PDF)"};
         String[] tooltipKeys = {"menu.new", "menu.open", "menu.save_as", "menu.import_image",
                 "menu.export_png", recording ? "menu.timelapse_stop" : "menu.timelapse_start",
-                "menu.about_painting", "menu.fullscreen", "menu.settings"};
+                "menu.about_painting", "menu.fullscreen", "menu.settings", "menu.users_guide"};
         int[] icons = {R.drawable.ic_new, R.drawable.ic_open, R.drawable.ic_save, R.drawable.ic_import,
                 R.drawable.ic_export, R.drawable.ic_timelapse,
-                R.drawable.ic_page, R.drawable.ic_zoom, R.drawable.ic_settings};
+                R.drawable.ic_page, R.drawable.ic_zoom, R.drawable.ic_settings, R.drawable.ic_guide};
         Runnable[] actions = {() -> settleChanges("starting a new painting", this::promptNewDrawing),
                 () -> settleChanges("opening another painting", this::openDrawing), this::saveDrawingAs, this::importImage,
                 this::exportPng,
                 recording ? this::confirmStopTimelapse : () -> TimelapseExportDialog.showStart(this),
-                () -> AboutPaintingDialog.show(this), () -> fullscreen.showModes(), this::appSettings};
+                () -> AboutPaintingDialog.show(this), () -> fullscreen.showModes(), this::appSettings,
+                () -> GuideViewerDialog.show(this)};
         menu(anchor, names, icons, actions, tooltipKeys);
     }
     /** A list of labeled rows below the hamburger; tapping one closes the list and runs its action. */
@@ -1265,7 +1266,7 @@ public final class PaintActivity extends Activity implements ControlHost {
     void layerChange(Runnable action) {
         if (busy()) return;
         pad.finishStroke(); pad.dryWet();
-        try { action.run(); pad.renderDirty(); pad.present(); recovery(); }
+        try { action.run(); pad.renderDirty(); pad.present(); if (toolbar != null) toolbar.refreshLayers(); recovery(); }
         catch (IllegalStateException | IllegalArgumentException error) { message(error.getMessage()); }
     }
     interface HistoryStep { boolean apply(); }
@@ -1280,6 +1281,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         if (step.apply()) {
             if(width!=pad.document.width || height!=pad.document.height) { pad.viewport.reset(); pad.canvasResized(); }
             else { pad.renderDirty(); pad.present(); }
+            if (toolbar != null) toolbar.refreshLayers();
             recovery();
         }
     }

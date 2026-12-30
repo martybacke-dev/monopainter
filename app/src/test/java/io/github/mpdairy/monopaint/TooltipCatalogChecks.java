@@ -19,7 +19,7 @@ public final class TooltipCatalogChecks {
         "page.add", "page.duplicate", "page.delete", "page.clear", "page.clear_layer",
         // Main File Menu
         "menu.new", "menu.open", "menu.save_as", "menu.import_image",
-        "menu.export_png", "menu.fullscreen", "menu.settings",
+        "menu.export_png", "menu.fullscreen", "menu.settings", "menu.users_guide",
         // Side Toolbar
         "tool.brush", "tool.brush_pen", "tool.pencil", "tool.airbrush",
         "tool.fill", "tool.shapes", "tool.eraser", "tool.soften", "tool.lasso",
@@ -51,7 +51,6 @@ public final class TooltipCatalogChecks {
         // Palette Editor
         "palette.close", "palette.cell", "palette.add_cell", "palette.trash",
         // Settings Dialog
-        "settings.users_guide",
         "settings.hand_right", "settings.hand_left", "settings.rotate",
         "settings.text_medium", "settings.text_large", "settings.tooltip_duration",
         "settings.wet_gravity", "settings.smooth_edges",

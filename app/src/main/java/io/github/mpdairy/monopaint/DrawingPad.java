@@ -1726,7 +1726,10 @@ final class DrawingPad extends View {
         catch (IllegalStateException error) { changed = false; app.message(error.getMessage()); }
         // The preview showed nearest pixels; the page now holds them blended.
         renderArea(area); renderDirty(); flush(true);
-        if (changed) app.recovery();
+        if (changed) {
+            if (app.toolbar != null) app.toolbar.refreshLayers();
+            app.recovery();
+        }
     }
     /** Drops the floating piece, leaving the page as it was; false when none floats. */
     boolean cancelSelection() {

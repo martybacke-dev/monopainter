@@ -94,6 +94,7 @@ public final class FeatureGuardChecks {
         for (String entry : REQUIRED_TOOLBAR_ENTRIES) {
             check(toolbarSrc.contains("\"" + entry + "\""), "Toolbar.java is missing required entry: " + entry);
         }
+        check(toolbarSrc.contains("refreshLayers()"), "Toolbar.java must maintain the active layer indicator");
         String controlsSrc = new String(Files.readAllBytes(root.resolve("ToolControls.java")), StandardCharsets.UTF_8);
         for (String branch : new String[]{"case BRUSH:", "case PENCIL:", "case ERASER:", "case SOFTEN:",
                 "case AIRBRUSH:", "case BRUSH_PEN:", "case FILL:", "case SHAPES:"}) {
@@ -107,11 +108,11 @@ public final class FeatureGuardChecks {
         for (String model : new String[]{"MANTA", "NOMAD", "OTHER"}) {
             check(deviceSrc.contains(model), "Device.java is missing hardware profile: " + model);
         }
-        String settingsSrc = new String(Files.readAllBytes(root.resolve("AppSettingsDialog.java")), StandardCharsets.UTF_8);
-        check(settingsSrc.contains("GuideViewerDialog.show"), "AppSettingsDialog.java must provide access to User's Guide");
-        check(Files.exists(Paths.get("app/src/main/assets/Monopainter_Users_Guide.pdf")), "Bundled User's Guide PDF asset must exist");
-
         String paintSrc = new String(Files.readAllBytes(root.resolve("PaintActivity.java")), StandardCharsets.UTF_8);
+        check(paintSrc.contains("GuideViewerDialog.show") && paintSrc.contains("Open User's Guide (PDF)"),
+                "PaintActivity.java must provide access to User's Guide in the main menu");
+        check(Files.exists(Paths.get("app/src/main/assets/Monopainter_Users_Guide.pdf")), "Bundled User's Guide PDF asset must exist");
+        check(Files.exists(Paths.get("app/src/main/res/drawable/ic_guide.xml")), "Drawable ic_guide.xml must exist");
         check(paintSrc.contains("Record Timelapse…") && paintSrc.contains("Stop Timelapse…"),
                 "PaintActivity.java must expose Record/Stop Timelapse in the file menu");
         check(Files.exists(root.resolve("TimelapseRecorder.java")) && Files.exists(root.resolve("TimelapseEncoder.java")),

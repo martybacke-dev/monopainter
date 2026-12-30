@@ -16,7 +16,8 @@ with each change; when cutting a release, turn that section into
   to the side toolbar (with quick-tap visibility toggle, top-left padlock
   switch for guided drawing, and chevron for full grid settings). Supports 6
   non-destructive per-page grid modes without consuming any of the 8 artwork
-  layers: **Grid** (lines or dots), **Isometric**, **Curvilinear** (5-Point
+  layers: **Grid** (lines or dots, with metric 2/4/5/10 mm and imperial
+  1/8", 1/4", 1/2", 1" size presets at 300 PPI), **Isometric**, **Curvilinear** (5-Point
   Fisheye, 4-Point Vertical Cylindrical, and 4-Point Horizontal Panoramic),
   **1-Point**, **2-Point**, and **3-Point Perspective**. Includes draggable
   on-canvas handles (**Edit Handles**), spacing/density/spread/angle/darkness

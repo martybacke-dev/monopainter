@@ -59,18 +59,20 @@ final class GridPanel {
 
         // Quick-toggle row: Show Grid | Lock Guide | Edit Handles
         LinearLayout quick = new LinearLayout(app);
+        quick.setBaselineAligned(false);
+        quick.setGravity(Gravity.CENTER_VERTICAL);
         quick.setPadding(0, dp(4), 0, dp(6));
-        ToolButton showBtn = actionButton(cfg.visible ? "✓ Grid: On" : "Grid: Off", () -> {
+        ToolButton showBtn = actionButton(cfg.visible ? "Grid: On" : "Grid: Off", () -> {
             update(document.guide().withVisible(!document.guide().visible, document.width, document.height), true);
             reopen();
         }, cfg.visible);
         Tooltips.set(showBtn, "grid.visible");
-        ToolButton lockBtn = actionButton(cfg.locked ? "✓ Guide: Locked" : "Guide: Off", () -> {
+        ToolButton lockBtn = actionButton(cfg.locked ? "Locked" : "Unlocked", () -> {
             update(document.guide().withLocked(!document.guide().locked, document.width, document.height), true);
             reopen();
         }, cfg.locked);
         Tooltips.set(lockBtn, "grid.lock");
-        ToolButton editBtn = actionButton(app.pad.editingGuide ? "✓ Done Edit" : "Edit Handles", () -> {
+        ToolButton editBtn = actionButton(app.pad.editingGuide ? "Done Edit" : "Edit Handles", () -> {
             boolean nextEdit = !app.pad.editingGuide;
             dismiss();
             app.setGuideEditing(nextEdit);
@@ -89,11 +91,13 @@ final class GridPanel {
         DrawingGuide.Type[] allTypes = DrawingGuide.Type.values();
         for (int rowIdx = 0; rowIdx < 2; rowIdx++) {
             LinearLayout typeRow = new LinearLayout(app);
+            typeRow.setBaselineAligned(false);
+            typeRow.setGravity(Gravity.CENTER_VERTICAL);
             typeRow.setPadding(0, dp(2), 0, dp(2));
             for (int col = 0; col < 3; col++) {
                 DrawingGuide.Type t = allTypes[rowIdx * 3 + col];
                 boolean selected = cfg.type == t;
-                ToolButton b = actionButton((selected ? "✓ " : "") + t.label, () -> {
+                ToolButton b = actionButton(t.label, () -> {
                     DrawingGuide.Config next = document.guide().withType(t, document.width, document.height);
                     if (!next.visible) next = next.withVisible(true, document.width, document.height);
                     update(next, true);
@@ -182,6 +186,14 @@ final class GridPanel {
                 Tooltips.set(style.getChildAt(1), "grid.style_dots");
                 rows.addView(style);
 
+                sectionLabel(rows, "Size presets (at 300 PPI)");
+                addSpacingPresetRow(rows, cfg.spacing,
+                        new String[]{"2 mm", "4 mm", "5 mm", "10 mm"},
+                        new int[]{24, 47, 59, 118});
+                addSpacingPresetRow(rows, cfg.spacing,
+                        new String[]{"1/8\"", "1/4\"", "1/2\"", "1\""},
+                        new int[]{38, 75, 150, 300});
+
                 addSlider(rows, "Spacing", cfg.spacing + " px",
                         DrawingGuide.MAX_SPACING - DrawingGuide.MIN_SPACING,
                         cfg.spacing - DrawingGuide.MIN_SPACING,
@@ -236,12 +248,14 @@ final class GridPanel {
             case CURVILINEAR: {
                 sectionLabel(rows, "Curvilinear variation");
                 LinearLayout varRow = new LinearLayout(app);
+                varRow.setBaselineAligned(false);
+                varRow.setGravity(Gravity.CENTER_VERTICAL);
                 varRow.setPadding(0, dp(2), 0, dp(4));
                 DrawingGuide.CurvilinearVariant[] variants = DrawingGuide.CurvilinearVariant.values();
                 for (int i = 0; i < variants.length; i++) {
                     DrawingGuide.CurvilinearVariant v = variants[i];
                     boolean varSel = cfg.curvilinearVariant == v;
-                    ToolButton b = actionButton((varSel ? "✓ " : "") + v.shortLabel, () -> {
+                    ToolButton b = actionButton(v.shortLabel, () -> {
                         update(document.guide().withCurvilinearVariant(v), true);
                         reopen();
                     }, varSel);
@@ -422,11 +436,34 @@ final class GridPanel {
         }
     }
 
+    private void addSpacingPresetRow(LinearLayout rows, int currentSpacing, String[] labels, int[] pxValues) {
+        LinearLayout row = new LinearLayout(app);
+        row.setBaselineAligned(false);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(2), 0, dp(2));
+        for (int i = 0; i < labels.length; i++) {
+            final int px = pxValues[i];
+            boolean selected = currentSpacing == px;
+            ToolButton b = actionButton(labels[i], () -> {
+                update(document.guide().withSpacing(px), true);
+                reopen();
+            }, selected);
+            Tooltips.set(b, "grid.spacing_preset");
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1);
+            if (i > 0) lp.leftMargin = dp(4);
+            row.addView(b, lp);
+        }
+        rows.addView(row);
+    }
+
     private ToolButton actionButton(String label, Runnable action, boolean active) {
         ToolButton button = new ToolButton(app, app);
         button.press.feedback = app.layerFeedback;
         button.setText(label);
         button.setAllCaps(false);
+        button.setSingleLine(true);
+        button.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        button.setGravity(Gravity.CENTER);
         button.setTextSize(13);
         button.setTextColor(Color.BLACK);
         button.setTypeface(null, active ? Typeface.BOLD : Typeface.NORMAL);

@@ -14,8 +14,8 @@ import java.util.Objects;
  */
 final class DrawingGuide {
     static final int MIN_SPACING = 16;
-    static final int MAX_SPACING = 256;
-    static final int DEFAULT_SPACING = 80;
+    static final int MAX_SPACING = 300;
+    static final int DEFAULT_SPACING = 75;
 
     static final int MIN_OPACITY = 20;
     static final int MAX_OPACITY = 100;

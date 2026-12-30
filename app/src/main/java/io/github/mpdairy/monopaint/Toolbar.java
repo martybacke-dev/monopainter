@@ -348,7 +348,7 @@ final class Toolbar {
             boolean visible = g.visible;
             boolean locked = g.locked;
             gridButton.marked = visible;
-            gridButton.caption = visible ? g.shortBadge() : (locked ? "Lock" : null);
+            gridButton.caption = null;
             String desc = "Guide grid, " + g.type.label
                     + (visible ? ", shown" : ", hidden")
                     + (locked ? ", guided drawing locked on" : ", guided drawing off")

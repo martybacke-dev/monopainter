@@ -76,7 +76,7 @@ public final class TooltipCatalogChecks {
         "grid.done", "grid.visible", "grid.lock", "grid.edit_handles",
         "grid.type.orthogonal", "grid.type.isometric", "grid.type.curvilinear",
         "grid.type.perspective_1pt", "grid.type.perspective_2pt", "grid.type.perspective_3pt",
-        "grid.style_lines", "grid.style_dots", "grid.spacing", "grid.angle",
+        "grid.style_lines", "grid.style_dots", "grid.spacing", "grid.spacing_preset", "grid.angle",
         "grid.iso_angle", "grid.iso_verticals",
         "grid.curvilinear.5pt", "grid.curvilinear.4pt_v", "grid.curvilinear.4pt_h",
         "grid.density", "grid.radius", "grid.vp_spread", "grid.vp3_offset",

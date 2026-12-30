@@ -684,7 +684,13 @@ final class DrawingPad extends View {
             float[] trash = selectionTrash(knob);
             float[] copy = selectionCopy(knob, trash);
             float[] paste = selectionPaste(knob, trash, copy);
-            int handle = selection.hit(samplePoint[0], samplePoint[1], knob, trash, copy, paste, dp(24) / pageScale());
+            float[] lock = selectionLock(knob, trash, copy, paste);
+            float reach = dp(24) / pageScale();
+            if (lock != null && Math.hypot(samplePoint[0] - lock[0], samplePoint[1] - lock[1]) <= reach) {
+                toggleSelectionProportionLock();
+                return false;
+            }
+            int handle = selection.hit(samplePoint[0], samplePoint[1], knob, trash, copy, paste, reach);
             if (handle == FloatingSelection.DELETE) { deleteSelection(); return false; }
             if (handle == FloatingSelection.COPY) { copySelection(); return false; }
             if (handle == FloatingSelection.PASTE) { pasteSelection(); return false; }
@@ -1492,6 +1498,16 @@ final class DrawingPad extends View {
     private float[] selectionPaste(float[] knob, float[] trash, float[] copy) {
         return clipboard == null ? null : selection.paste(knob, trash, copy, dp(44) / pageScale(), visiblePageArea());
     }
+    private float[] selectionLock(float[] knob, float[] trash, float[] copy, float[] paste) {
+        return selection.lockBadge(knob, trash, copy, paste, dp(44) / pageScale(), visiblePageArea());
+    }
+    private void toggleSelectionProportionLock() {
+        if (selection == null || selectionPreview == null) return;
+        stopSelectionMarch(true);
+        selection.toggleProportionLock();
+        showSelection(); flush(true);
+        startSelectionMarch();
+    }
     /** Ends the pen's hold on the canvas after a lasso loop or selection drag. */
     private void endPenPreview() {
         removeCallbacks(previewFrame); previewFrameScheduled = false;
@@ -1597,6 +1613,7 @@ final class DrawingPad extends View {
         float[] trash = selectionTrash(knob);
         float[] copy = selectionCopy(knob, trash);
         float[] paste = selectionPaste(knob, trash, copy);
+        float[] lock = selectionLock(knob, trash, copy, paste);
         guide.addDots(presented(), corners, dp(5), this::queueView);
         float[] knobPt = presentedPoints(new float[]{knob[0], knob[1]}, 1);
         guide.addBadge(presented(), knobPt[0], knobPt[1], dp(13), CanvasGuide.BADGE_ROTATE, this::queueView);
@@ -1611,6 +1628,12 @@ final class DrawingPad extends View {
         if (paste != null) {
             float[] pastePt = presentedPoints(paste, 1);
             guide.addBadge(presented(), pastePt[0], pastePt[1], dp(13), CanvasGuide.BADGE_PASTE, this::queueView);
+        }
+        if (lock != null) {
+            float[] lockPt = presentedPoints(lock, 1);
+            guide.addBadge(presented(), lockPt[0], lockPt[1], dp(13),
+                    selection.isProportionLocked() ? CanvasGuide.BADGE_LOCK : CanvasGuide.BADGE_UNLOCK,
+                    this::queueView);
         }
     }
     private boolean canMarch() {

@@ -8,6 +8,7 @@ public final class SelectionChecks {
         deleteSelection(); fillSelection(); fillPastedDoesNotMutateClipboard(); copyAndPaste(); multiPasteRepeatsTransform(); pasteAcrossPages();
         importAsLayer(); importOntoLayer(); emptyLoop(); importedGrays();
         contoursRect(); contoursTriangle(); contoursIslands(); contoursTransformed();
+        freestyleResizeAndLockToggle();
         System.out.println("Selection checks passed");
     }
     private static float[] box(float l, float t, float r, float b) { return new float[]{l, t, r, t, r, b, l, b}; }
@@ -84,6 +85,39 @@ public final class SelectionChecks {
                 "Scaling holds the opposite corner still");
         piece.place(doc);
         check(doc.opacity(30, 20) == 255 && doc.opacity(68, 58) == 255 && doc.opacity(71, 61) == 0, "Scaled piece covers twice the size");
+    }
+    private static void freestyleResizeAndLockToggle() {
+        ToneDocument doc = square();
+        FloatingSelection piece = FloatingSelection.lift(doc, box(0, 0, 120, 100), 4);
+        check(piece != null && piece.isProportionLocked(), "Lasso selection defaults to locked proportion");
+
+        // Unlock for freestyle X/Y stretching while holding opposite corner still.
+        piece.toggleProportionLock();
+        check(!piece.isProportionLocked(), "Unlocked to freestyle");
+        float[] c = piece.corners();
+        piece.grab(FloatingSelection.SCALE + 2);
+        piece.drag(FloatingSelection.SCALE + 2, c[4], c[5], c[4] + 40, c[5] + 0);
+        piece.release();
+        float[] stretched = piece.corners();
+        check(Math.abs(stretched[0] - c[0]) < 1e-2 && Math.abs(stretched[1] - c[1]) < 1e-2,
+                "Freestyle resize holds opposite corner still");
+        check(Math.abs(piece.scaleX - 3f) < 0.05f && Math.abs(piece.scaleY - 1f) < 0.05f,
+                "Freestyle resize stretches X independently of Y");
+        check(piece.place(doc), "Freestyle stretched piece places cleanly");
+        check(doc.opacity(31, 21) == 255 && doc.opacity(88, 38) == 255 && doc.opacity(88, 42) == 0,
+                "Placed freestyle selection matches stretched bounds");
+
+        // Re-locking snaps back to uniform scale.
+        ToneDocument doc2 = square();
+        FloatingSelection piece2 = FloatingSelection.lift(doc2, box(0, 0, 120, 100), 4);
+        piece2.toggleProportionLock();
+        float[] c2 = piece2.corners();
+        piece2.grab(FloatingSelection.SCALE + 2);
+        piece2.drag(FloatingSelection.SCALE + 2, c2[4], c2[5], c2[4] + 60, c2[5]);
+        piece2.release();
+        piece2.toggleProportionLock();
+        check(piece2.isProportionLocked() && Math.abs(piece2.scaleX - piece2.scaleY) < 1e-4f,
+                "Re-locking snaps selection back to uniform scale");
     }
     private static void handles() {
         ToneDocument doc = square();

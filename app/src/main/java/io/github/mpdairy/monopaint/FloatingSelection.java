@@ -9,8 +9,8 @@ package io.github.mpdairy.monopaint;
  * q in piece pixels.
  */
 final class FloatingSelection {
-    /** What a pen-down at a point grabs: nothing, the piece itself, its turning knob, corner {@code SCALE + i}, delete, copy, or paste. */
-    static final int NONE = -1, MOVE = 0, ROTATE = 1, SCALE = 2, DELETE = 6, COPY = 7, PASTE = 8;
+    /** What a pen-down at a point grabs: nothing, the piece itself, its turning knob, corner {@code SCALE + i}, delete, copy, paste, or lock toggle. */
+    static final int NONE = -1, MOVE = 0, ROTATE = 1, SCALE = 2, DELETE = 6, COPY = 7, PASTE = 8, TOGGLE_LOCK = 9;
     /** Turns within this many degrees of a quarter turn settle on it. */
     private static final double SNAP = 4;
     final int width, height;
@@ -22,11 +22,13 @@ final class FloatingSelection {
     /** Placed as a new layer above the active one rather than onto it. */
     final boolean newLayer;
     private final int pageWidth, pageHeight;
-    float centerX, centerY, scale = 1;
+    float centerX, centerY, scale = 1, scaleX = 1, scaleY = 1;
+    /** Always starts locked to uniform proportion; unlock via the floating padlock badge for freestyle resize. */
+    boolean lockProportion = true;
     /** Radians, clockwise on the page. */
     double angle;
     // The pose when the current drag began, and the corner a scaling drag holds still.
-    private float startX, startY, startScale, anchorX, anchorY;
+    private float startX, startY, startScale, startScaleX, startScaleY, anchorX, anchorY;
     private double startAngle;
     /**
      * The edge the knob stands beside, chosen when first shown and kept as the piece turns, so
@@ -122,7 +124,7 @@ final class FloatingSelection {
         FloatingSelection copy = new FloatingSelection(document.width, document.height, width, height,
                 tones.clone(), alpha.clone(), false, 0, 0, false);
         copy.centerX = centerX; copy.centerY = centerY;
-        copy.scale = clampScale(scale, width, height, document.width, document.height);
+        copy.scale = copy.scaleX = copy.scaleY = clampScale(scale, width, height, document.width, document.height);
         copy.angle = angle;
         copy.align();
         return copy;
@@ -140,15 +142,29 @@ final class FloatingSelection {
     /** At its own size and a quarter turn, keeps the piece on whole pixels so placing it copies them exactly. */
     private void align() {
         double quarters = angle / (Math.PI / 2);
-        if (scale != 1 || quarters != Math.rint(quarters)) return;
+        if (scaleX != 1 || scaleY != 1 || quarters != Math.rint(quarters)) return;
         boolean sideways = Math.abs(Math.rint(quarters)) % 2 == 1;
         float across = sideways ? height : width, down = sideways ? width : height;
         centerX = Math.round(centerX - across / 2) + across / 2; centerY = Math.round(centerY - down / 2) + down / 2;
     }
 
+    boolean isProportionLocked() { return lockProportion; }
+
+    /** Toggles between locked uniform scaling and freestyle X/Y scaling; re-locking snaps to uniform scale. */
+    void toggleProportionLock() {
+        lockProportion = !lockProportion;
+        if (lockProportion && Math.abs(scaleX - scaleY) > 1e-5f) {
+            float uniform = clampScale(Math.sqrt((double)scaleX * scaleY), width, height, pageWidth, pageHeight);
+            scale = scaleX = scaleY = uniform;
+            modified = true;
+            align();
+        }
+    }
+
     /** The page point showing piece point ({@code x}, {@code y}). */
     private float[] toPage(float x, float y) {
-        double c = Math.cos(angle) * scale, s = Math.sin(angle) * scale, dx = x - width / 2.0, dy = y - height / 2.0;
+        double c = Math.cos(angle), s = Math.sin(angle);
+        double dx = (x - width / 2.0) * scaleX, dy = (y - height / 2.0) * scaleY;
         return new float[]{(float)(centerX + c * dx - s * dy), (float)(centerY + s * dx + c * dy)};
     }
     /** The four corners on the page, clockwise from the piece's top left: x, y pairs. */
@@ -162,13 +178,13 @@ final class FloatingSelection {
     float[][] contoursOnPage() {
         if (contours == null) contours = SelectionContour.trace(alpha, width, height);
         float[][] mapped = new float[contours.length][];
-        double c = Math.cos(angle) * scale, s = Math.sin(angle) * scale;
+        double c = Math.cos(angle), s = Math.sin(angle);
         double halfW = width / 2.0, halfH = height / 2.0;
         for (int k = 0; k < contours.length; k++) {
             float[] src = contours[k];
             float[] dst = new float[src.length];
             for (int i = 0; i < src.length; i += 2) {
-                double dx = src[i] - halfW, dy = src[i + 1] - halfH;
+                double dx = (src[i] - halfW) * scaleX, dy = (src[i + 1] - halfH) * scaleY;
                 dst[i] = (float)(centerX + c * dx - s * dy);
                 dst[i + 1] = (float)(centerY + s * dx + c * dy);
             }
@@ -181,9 +197,11 @@ final class FloatingSelection {
      * point (a·x' + b·y' + c, d·x' + e·y' + f), where x' = x + ½ and y' = y + ½.
      */
     float[] inverse() {
-        double cos = Math.cos(angle) / scale, sin = Math.sin(angle) / scale;
-        return new float[]{(float)cos, (float)sin, (float)(width / 2.0 - cos * centerX - sin * centerY),
-                (float)-sin, (float)cos, (float)(height / 2.0 + sin * centerX - cos * centerY)};
+        double cos = Math.cos(angle), sin = Math.sin(angle);
+        double a = cos / scaleX, b = sin / scaleX;
+        double d = -sin / scaleY, e = cos / scaleY;
+        return new float[]{(float)a, (float)b, (float)(width / 2.0 - a * centerX - b * centerY),
+                (float)d, (float)e, (float)(height / 2.0 - d * centerX - e * centerY)};
     }
     /** The page pixels the piece covers now: left, top, right, bottom, clipped to the page; empty when off it. */
     int[] bounds() {
@@ -257,17 +275,24 @@ final class FloatingSelection {
      * other non-overlapping slots along the edge tangent if off-screen.
      */
     float[] copy(float[] knob, float[] trash, float spacing, float[] visible) {
-        return placeBadge(knob, spacing, visible, new float[]{-1, 1, 2, -2}, trash, null);
+        return placeBadge(knob, spacing, visible, new float[]{-1, 1, 2, -2}, trash, null, null);
     }
     /**
      * Paste handle beside the copy handle along the edge tangent, avoiding overlap with the
      * trashcan and copy handles and staying inside {@code visible}.
      */
     float[] paste(float[] knob, float[] trash, float[] copy, float spacing, float[] visible) {
-        return placeBadge(knob, spacing, visible, new float[]{-2, 2, -1, 1, 3, -3}, trash, copy);
+        return placeBadge(knob, spacing, visible, new float[]{-2, 2, -1, 1, 3, -3}, trash, copy, null);
+    }
+    /**
+     * Proportion-lock padlock handle beside the other badges along the edge tangent, avoiding
+     * overlap with trash, copy, and paste and staying inside {@code visible}.
+     */
+    float[] lockBadge(float[] knob, float[] trash, float[] copy, float[] paste, float spacing, float[] visible) {
+        return placeBadge(knob, spacing, visible, new float[]{2, -2, 3, -3, 1, -1}, trash, copy, paste);
     }
     private float[] placeBadge(float[] knob, float spacing, float[] visible, float[] slots,
-                               float[] avoidA, float[] avoidB) {
+                               float[] avoidA, float[] avoidB, float[] avoidC) {
         if (knob == null) return null;
         float[] c = corners();
         int edge = (int)knob[4], next = (edge + 1) % 4;
@@ -278,7 +303,7 @@ final class FloatingSelection {
         for (float slot : slots) {
             float[] pt = {knob[0] + tx * spacing * slot, knob[1] + ty * spacing * slot};
             if (!inside(pt, visible)) continue;
-            if (tooClose(pt, avoidA, minDist) || tooClose(pt, avoidB, minDist)) continue;
+            if (tooClose(pt, avoidA, minDist) || tooClose(pt, avoidB, minDist) || tooClose(pt, avoidC, minDist)) continue;
             return pt;
         }
         float[] fallback = {knob[0] + tx * spacing * slots[0], knob[1] + ty * spacing * slots[0]};
@@ -295,7 +320,7 @@ final class FloatingSelection {
         int next = (edge + 1) % 4;
         float midX = (c[2*edge] + c[2*next]) / 2, midY = (c[2*edge+1] + c[2*next+1]) / 2;
         // Inside, stay within the piece's nearer half.
-        if (inside) distance = -Math.min(distance, (edge % 2 == 0 ? height : width) * scale / 2);
+        if (inside) distance = -Math.min(distance, (edge % 2 == 0 ? height * scaleY : width * scaleX) / 2);
         return new float[]{midX + normal[0] * distance, midY + normal[1] * distance, midX, midY, edge, inside ? 1 : 0};
     }
     /** Unit normal pointing out of the piece from edge {@code i}, corner i to corner i + 1. */
@@ -326,7 +351,7 @@ final class FloatingSelection {
         float[] q = piecePoint(x, y);
         boolean inside = q[0] >= 0 && q[1] >= 0 && q[0] <= width && q[1] <= height;
         // A small piece is all handle, so it moves instead of scaling from inside itself.
-        if (inside && Math.min(width, height) * scale < 3 * reach) return MOVE;
+        if (inside && Math.min(width * scaleX, height * scaleY) < 3 * reach) return MOVE;
         float[] c = corners();
         int nearest = NONE; double best = reach;
         for (int i = 0; i < 4; i++) {
@@ -337,15 +362,17 @@ final class FloatingSelection {
         return inside ? MOVE : NONE;
     }
     private float[] piecePoint(float x, float y) {
-        double c = Math.cos(-angle) / scale, s = Math.sin(-angle) / scale, dx = x - centerX, dy = y - centerY;
-        return new float[]{(float)(width / 2.0 + c * dx - s * dy), (float)(height / 2.0 + s * dx + c * dy)};
+        double c = Math.cos(angle), s = Math.sin(angle), dx = x - centerX, dy = y - centerY;
+        double lx = (c * dx + s * dy) / scaleX;
+        double ly = (-s * dx + c * dy) / scaleY;
+        return new float[]{(float)(width / 2.0 + lx), (float)(height / 2.0 + ly)};
     }
 
     // Dragging
 
     /** Starts dragging {@code handle}. */
     void grab(int handle) {
-        startX = centerX; startY = centerY; startScale = scale; startAngle = angle;
+        startX = centerX; startY = centerY; startScale = scale; startScaleX = scaleX; startScaleY = scaleY; startAngle = angle;
         turning = handle == ROTATE;
         if (handle >= SCALE) {
             float[] c = corners(); int opposite = (handle - SCALE + 2) % 4;
@@ -366,12 +393,33 @@ final class FloatingSelection {
             if (Math.abs(angle) < 1e-9) angle = 0;
             centerX = startX; centerY = startY; align();
         } else if (handle >= SCALE) {
-            // Scale evenly by how far along the diagonal the corner has moved, holding the opposite corner still.
-            float gx = fromX - anchorX, gy = fromY - anchorY;
-            double along = ((x - anchorX) * gx + (y - anchorY) * gy) / Math.max(1e-6, (double)gx * gx + (double)gy * gy);
-            scale = clampScale(startScale * along, width, height, pageWidth, pageHeight);
-            float ratio = scale / startScale;
-            centerX = anchorX + (startX - anchorX) * ratio; centerY = anchorY + (startY - anchorY) * ratio;
+            if (lockProportion) {
+                // Scale evenly by how far along the diagonal the corner has moved, holding the opposite corner still.
+                float gx = fromX - anchorX, gy = fromY - anchorY;
+                double along = ((x - anchorX) * gx + (y - anchorY) * gy) / Math.max(1e-6, (double)gx * gx + (double)gy * gy);
+                float next = clampScale(startScale * along, width, height, pageWidth, pageHeight);
+                scale = scaleX = scaleY = next;
+                float ratio = next / startScale;
+                centerX = anchorX + (startX - anchorX) * ratio; centerY = anchorY + (startY - anchorY) * ratio;
+            } else {
+                int corner = handle - SCALE;
+                float sx = (corner == 1 || corner == 2) ? 1f : -1f;
+                float sy = (corner == 2 || corner == 3) ? 1f : -1f;
+                double c = Math.cos(angle), s = Math.sin(angle);
+                double dx = x - anchorX, dy = y - anchorY;
+                double u = (dx * c + dy * s) * sx;
+                double v = (-dx * s + dy * c) * sy;
+                double maxDim = 2.0 * Math.max(pageWidth, pageHeight);
+                double minDim = 4.0;
+                double newW = Math.max(minDim, Math.min(maxDim, u));
+                double newH = Math.max(minDim, Math.min(maxDim, v));
+                scaleX = (float)(newW / width);
+                scaleY = (float)(newH / height);
+                scale = (scaleX + scaleY) * 0.5f;
+                double ox = sx * newW / 2.0, oy = sy * newH / 2.0;
+                centerX = (float)(anchorX + c * ox - s * oy);
+                centerY = (float)(anchorY + s * ox + c * oy);
+            }
         }
     }
     /** Ends a drag. */
@@ -393,7 +441,7 @@ final class FloatingSelection {
     boolean modified() { return modified; }
     /** Whether the piece would land just as it was lifted, changing nothing. */
     boolean unmoved() {
-        return lifted && !recolored && angle == 0 && scale == 1 && centerX == cutX + width / 2f && centerY == cutY + height / 2f;
+        return lifted && !recolored && angle == 0 && scaleX == 1 && scaleY == 1 && centerX == cutX + width / 2f && centerY == cutY + height / 2f;
     }
 
     // Placing

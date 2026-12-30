@@ -6,6 +6,12 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Freestyle proportion toggle for Lasso selections**: Floating Lasso
+  selections (and imported/pasted images) now include the same padlock badge
+  beside the action icons. They always start locked to uniform proportion;
+  tapping the padlock unlocks freestyle X/Y stretching, and tapping it again
+  re-locks to uniform proportion.
+
 - **Default-proportion lock & live toggle for all Shapes**: Added a **Lock
   default proportion** checkbox in the **Shapes** panel so any box-based shape
   (polygons, stars, rectangles, cones, cylinders, prisms, etc.) can be created

@@ -495,6 +495,62 @@ final class DrawingPad extends View {
             guide.addHandle(target, pt[0], pt[1], radius, h.label, this::queueView);
         }
     }
+    /** Lightweight fast-binary wireframe + handle preview while dragging a guide handle. */
+    private void drawGridDragPreview() {
+        eraseGuide();
+        Bitmap target = presented();
+        if (target == null || document == null) return;
+        DrawingGuide.Config c = document.guide().materialize(document.width, document.height);
+        float w = document.width, h = document.height;
+        switch (c.type) {
+            case ORTHOGONAL:
+            case ISOMETRIC: {
+                double rad = Math.toRadians(c.type == DrawingGuide.Type.ISOMETRIC ? c.isoAngleDeg : c.angleDeg);
+                float cos = (float) Math.cos(rad), sin = (float) Math.sin(rad);
+                float arm = Math.min(w, h) * 0.25f;
+                float[] axisA = presentedPoints(new float[]{c.originX - cos * arm, c.originY - sin * arm,
+                        c.originX + cos * arm, c.originY + sin * arm}, 2);
+                guide.add(target, axisA, 2, false, null, 0f, this::queueView);
+                float bx = c.type == DrawingGuide.Type.ISOMETRIC ? -cos : -sin;
+                float by = c.type == DrawingGuide.Type.ISOMETRIC ? sin : cos;
+                float[] axisB = presentedPoints(new float[]{c.originX - bx * arm, c.originY - by * arm,
+                        c.originX + bx * arm, c.originY + by * arm}, 2);
+                guide.add(target, axisB, 2, false, null, 0f, this::queueView);
+                break;
+            }
+            case CURVILINEAR: {
+                int segs = 24;
+                float[] ring = new float[segs * 2];
+                for (int i = 0; i < segs; i++) {
+                    double a = i * (2.0 * Math.PI / segs);
+                    ring[2 * i] = c.originX + (float) Math.cos(a) * c.radius;
+                    ring[2 * i + 1] = c.originY + (float) Math.sin(a) * c.radius;
+                }
+                guide.add(target, presentedPoints(ring, segs), segs, true, null, 0f, this::queueView);
+                break;
+            }
+            case PERSPECTIVE_1PT:
+            case PERSPECTIVE_2PT:
+            case PERSPECTIVE_3PT: {
+                float[] hAxis = c.horizonAxis();
+                float hx = c.type == DrawingGuide.Type.PERSPECTIVE_1PT ? c.vp1X : (c.vp1X + c.vp2X) * 0.5f;
+                float hy = c.type == DrawingGuide.Type.PERSPECTIVE_1PT ? c.vp1Y : (c.vp1Y + c.vp2Y) * 0.5f;
+                float span = (float) Math.hypot(w, h);
+                float[] horizon = presentedPoints(new float[]{hx - hAxis[0] * span, hy - hAxis[1] * span,
+                        hx + hAxis[0] * span, hy + hAxis[1] * span}, 2);
+                guide.add(target, horizon, 2, false, null, 0f, this::queueView);
+                break;
+            }
+        }
+        java.util.List<DrawingGuide.Handle> handles = c.handles(document.width, document.height);
+        float radius = dp(11);
+        for (DrawingGuide.Handle handle : handles) {
+            float[] pt = presentedPoints(new float[]{handle.x, handle.y}, 1);
+            if (pt[0] < -radius * 3 || pt[1] < -radius * 3
+                    || pt[0] > target.getWidth() + radius * 3 || pt[1] > target.getHeight() + radius * 3) continue;
+            guide.addHandle(target, pt[0], pt[1], radius, handle.label, this::queueView);
+        }
+    }
     /** Updates the page's drawing guide visual immediately and refreshes the display. */
     void refreshGuideDisplay() {
         if (document == null || display == null) return;
@@ -1337,6 +1393,9 @@ final class DrawingPad extends View {
                 guidePointer = event.getPointerId(index);
                 lastGuideDragMs = 0L;
                 getParent().requestDisallowInterceptTouchEvent(true);
+                beginFastPreview();
+                drawGridDragPreview();
+                flush(false);
             }
             return;
         }
@@ -1346,6 +1405,8 @@ final class DrawingPad extends View {
             guideHandle = DrawingGuide.HANDLE_NONE;
             guidePointer = -1;
             getParent().requestDisallowInterceptTouchEvent(false);
+            eraseGuide();
+            endFastPreview();
             refreshGuideDisplay();
             return;
         }
@@ -1355,9 +1416,10 @@ final class DrawingPad extends View {
                     document.width, document.height);
             document.setGuide(next);
             long now = SystemClock.uptimeMillis();
-            if (now - lastGuideDragMs >= 50) {
+            if (now - lastGuideDragMs >= 24) {
                 lastGuideDragMs = now;
-                refreshGuideDisplay();
+                drawGridDragPreview();
+                flush(false);
             }
             return;
         }
@@ -1369,6 +1431,8 @@ final class DrawingPad extends View {
             guideHandle = DrawingGuide.HANDLE_NONE;
             guidePointer = -1;
             getParent().requestDisallowInterceptTouchEvent(false);
+            eraseGuide();
+            endFastPreview();
             refreshGuideDisplay();
             app.recovery();
         }

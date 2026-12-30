@@ -1868,6 +1868,21 @@ final class DrawingPad extends View {
         showSelection(); flush(true);
         startSelectionMarch();
     }
+    /**
+     * Applies masking fluid over the entire floating selection as one undoable step.
+     * If the selection was moved, scaled, rotated, recolored, or imported/pasted, places it first;
+     * otherwise dismisses the floating frame without disturbing the underlying layer.
+     */
+    void maskSelection() {
+        if (selection == null || document == null) return;
+        if (selectionHandle != FloatingSelection.NONE) releaseSelection();
+        FloatingSelection piece = selection;
+        if (!piece.unmoved()) placeSelection();
+        else cancelSelection();
+        boolean changed = piece.mask(document);
+        renderDirty(); flush(true);
+        if (changed) app.recovery();
+    }
     /** Copies the currently floating selection to the clipboard. */
     void copySelection() {
         if (selection == null || document == null) return;

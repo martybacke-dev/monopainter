@@ -507,4 +507,19 @@ final class FloatingSelection {
         }
         return document.finish();
     }
+    /**
+     * Applies masking fluid over every non-transparent pixel of this selection at its current
+     * page position, scale, and rotation as one undo step.
+     * @return whether the masking fluid changed
+     */
+    boolean mask(ToneDocument document) {
+        float[] m = inverse();
+        int[] area = bounds();
+        document.beginMask();
+        for (int y = area[1]; y < area[3]; y++) for (int x = area[0]; x < area[2]; x++) {
+            int a = sample(m, x, y) & 255;
+            if (a != 0) document.overTone(x, y, 0, a);
+        }
+        return document.finish();
+    }
 }

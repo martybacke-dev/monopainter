@@ -1486,6 +1486,10 @@ public final class PaintActivity extends Activity implements ControlHost {
     /** Masking fluid is chosen like a color; the eraser then rubs it off. */
     private void toggleMaskingFluid() {
         if (busy()) return;
+        if (pad.hasSelection()) {
+            pad.maskSelection();
+            return;
+        }
         pad.dryWet();
         // The brush pens lay no color: masking fluid goes on with the brush last in use.
         if (!paint.maskingFluid && library.current().tool.water) toolbar.returnToBrush();

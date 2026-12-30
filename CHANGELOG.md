@@ -6,6 +6,11 @@ with each change; when cutting a release, turn that section into
 
 ## 0.8 (Unreleased)
 
+- **Mask a Lasso selection with one tap**: While a **Lasso** selection is
+  floating, tapping the **Masking Fluid** button on the top color bar now
+  applies masking fluid over the entire selection (preserving soft edges and
+  any move/scale/rotation) as a single undoable step.
+
 - **New Texture Library & 4 new shading/texture brushes (Dash 45, Denimite,
   Tone Shader, Texture)**:
   - **Shared Texture Library (24 e-ink textures)**: Added a curated monochrome

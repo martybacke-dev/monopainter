@@ -322,6 +322,8 @@ final class ToneDocument {
     void begin() { begin(maskTarget); }
     /** Begins a gesture on the active layer, even while gestures lay masking fluid. */
     void beginLayer() { begin(false); }
+    /** Begins a gesture on the masking fluid layer, even while gestures paint the active layer. */
+    void beginMask() { begin(true); }
     private void begin(boolean fluid) {
         if (editing) throw new IllegalStateException("Finish the current gesture first");
         if(fluid) {

@@ -5,7 +5,7 @@ import java.util.Arrays;
 public final class SelectionChecks {
     public static void main(String[] args) {
         liftAndMove(); unmovedPlacesNothing(); loopShape(); quarterTurn(); scaleHoldsCorner(); handles();
-        deleteSelection(); fillSelection(); fillPastedDoesNotMutateClipboard(); copyAndPaste(); multiPasteRepeatsTransform(); pasteAcrossPages();
+        deleteSelection(); fillSelection(); maskSelection(); fillPastedDoesNotMutateClipboard(); copyAndPaste(); multiPasteRepeatsTransform(); pasteAcrossPages();
         importAsLayer(); importOntoLayer(); emptyLoop(); importedGrays();
         contoursRect(); contoursTriangle(); contoursIslands(); contoursTransformed();
         freestyleResizeAndLockToggle();
@@ -148,6 +148,46 @@ public final class SelectionChecks {
         check(turned[5] == 0 && turned[0] < 25, "Knob stays outside during a turn");
         middle.release();
         check(middle.knob(0, -1, 8, screen)[0] > middle.centerX, "Knob flips to opposite edge once the turn ends");
+    }
+    private static void maskSelection() {
+        // 1. Unmoved Lasso selection: masks every selected pixel, leaves artwork untouched, single-step undo/redo.
+        ToneDocument doc = square();
+        byte[] beforeLayer = doc.snapshot();
+        FloatingSelection piece = FloatingSelection.lift(doc, box(10, 10, 70, 60), 4);
+        check(piece != null && piece.unmoved(), "Freshly lifted selection starts unmoved");
+        check(piece.mask(doc), "Masking selection modifies the mask layer");
+        check(doc.hasMask(), "Document now has masking fluid");
+        check(Arrays.equals(beforeLayer, doc.snapshot()), "Masking an unmoved selection leaves artwork layer untouched");
+        // Attempt to paint over the masked region: pixels inside [30..50, 20..40) must be shielded, outside must paint.
+        int beforeInside = doc.compositeTone(40, 30);
+        doc.begin();
+        doc.paintTone(40, 30, 0);
+        doc.paintTone(5, 5, 0);
+        doc.finish();
+        check(doc.compositeTone(40, 30) == beforeInside, "Masking fluid shields the selected region from painting");
+        check(doc.compositeTone(5, 5) == 0, "Pixels outside the selection remain unmasked");
+        check(doc.undo(), "Undo paint stroke");
+        check(doc.undo() && !doc.hasMask(), "One undo removes the masking fluid applied from the selection");
+        check(doc.redo() && doc.hasMask(), "Redo restores the masking fluid");
+
+        // 2. Moved selection masks at its new transformed position while preserving existing mask pixels.
+        ToneDocument doc2 = square();
+        doc2.beginMask();
+        doc2.paintTone(10, 10, 0);
+        doc2.finish();
+        FloatingSelection moved = FloatingSelection.lift(doc2, box(10, 10, 70, 60), 4);
+        moved.grab(FloatingSelection.MOVE);
+        moved.drag(FloatingSelection.MOVE, 40, 30, 70, 50);
+        moved.release();
+        check(moved.place(doc2) && moved.mask(doc2), "Placed and masked transformed selection");
+        doc2.begin();
+        doc2.paintTone(10, 10, 128);
+        doc2.paintTone(70, 50, 128);
+        doc2.paintTone(35, 25, 128);
+        doc2.finish();
+        check(doc2.opacity(10, 10) == 0, "Pre-existing masking fluid outside selection stays intact");
+        check(doc2.compositeTone(70, 50) != 128, "Moved selection is masked at its new position");
+        check(doc2.compositeTone(35, 25) == 128, "Old vacated position is not masked");
     }
     private static void deleteSelection() {
         ToneDocument doc = square();

@@ -58,7 +58,7 @@ final class BrushPreview {
                 + settings.minimum + ":" + settings.maximum + ":" + settings.headThickness + ":"
                 + settings.angle + ":" + settings.tilt + ":" + settings.bristles + ":"
                 + settings.grain + ":" + settings.scatter + ":" + settings.spacing + ":"
-                + settings.pattern.ordinal() + ":"
+                + settings.pattern.ordinal() + ":" + settings.patternStyle + ":"
                 + settings.pressureResponse + ":" + settings.hardness + ":" + settings.softness + ":"
                 + settings.strength + ":" + settings.limitsPaint() + ":" + directionalCalligraphy
                 + ":" + medium.ordinal() + ":" + smoothEdges + ":" + dryMode.ordinal() + ":" + tiltPencil;
@@ -111,22 +111,35 @@ final class BrushPreview {
 
         DrawingStroke stroke = ToolStrokes.create(doc, settings, 0, wet, transparent, false, smoothEdges, ink,
                 directionalCalligraphy, 0f, 1f, dryMode, tiltPencil);
-        int steps = 28;
-        float startX = 18f, endX = WIDTH - 18f;
-        float midY = HEIGHT / 2f;
-        float amp = HEIGHT * 0.22f;
-        for (int i = 0; i <= steps; i++) {
-            float t = i / (float) steps;
-            float x = startX + (endX - startX) * t;
-            float y = midY - (float) Math.sin(t * Math.PI * 2.0) * amp;
-            // Pressure ramps from light (.08) to firm (.44) and back to light (.08).
-            float envelope = (float) Math.sin(t * Math.PI);
-            float pressure = 0.08f + 0.36f * envelope;
-            float tiltX = tiltPencil ? (15f + 45f * t) : (settings.followsTilt() ? 18f : 0f);
-            float tiltY = tiltPencil ? 0f : (settings.followsTilt() ? -12f : 0f);
-            stroke.sample(x, y, pressure, tiltX, tiltY);
+        if (settings.tool == ToolSettings.Tool.AIRBRUSH && settings.pattern == ToolSettings.Pattern.RIBBON) {
+            // Draw a folded Z-ribbon so both dark front and light back sides are visible in the preview.
+            float[][] pts = {
+                {24f, 12f, 0.20f}, {92f, 11f, 0.36f}, {168f, 12f, 0.38f}, {182f, 18f, 0.36f},
+                {150f, 25f, 0.36f}, {72f, 27f, 0.36f}, {44f, 32f, 0.34f},
+                {78f, 37f, 0.36f}, {154f, 37f, 0.34f}, {194f, 36f, 0.16f}
+            };
+            for (int i = 0; i < pts.length; i++) {
+                stroke.sample(pts[i][0], pts[i][1], pts[i][2], 0f, 0f);
+            }
+            stroke.finish();
+        } else {
+            int steps = 28;
+            float startX = 18f, endX = WIDTH - 18f;
+            float midY = HEIGHT / 2f;
+            float amp = HEIGHT * 0.22f;
+            for (int i = 0; i <= steps; i++) {
+                float t = i / (float) steps;
+                float x = startX + (endX - startX) * t;
+                float y = midY - (float) Math.sin(t * Math.PI * 2.0) * amp;
+                // Pressure ramps from light (.08) to firm (.44) and back to light (.08).
+                float envelope = (float) Math.sin(t * Math.PI);
+                float pressure = 0.08f + 0.36f * envelope;
+                float tiltX = tiltPencil ? (15f + 45f * t) : (settings.followsTilt() ? 18f : 0f);
+                float tiltY = tiltPencil ? 0f : (settings.followsTilt() ? -12f : 0f);
+                stroke.sample(x, y, pressure, tiltX, tiltY);
+            }
+            stroke.finish();
         }
-        stroke.finish();
         if (wet != null) {
             for (int step = 0; step < 3; step++) if (!wet.advance(false)) break;
         }

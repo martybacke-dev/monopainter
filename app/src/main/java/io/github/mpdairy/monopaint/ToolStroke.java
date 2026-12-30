@@ -11,6 +11,8 @@ final class ToolStroke implements DrawingStroke {
     private float startX, startY, px, py, previousDiameter;
     private float dirX = 1f, dirY = 0f;
     private float distanceToDab;
+    private float cutOutPhase;
+    private float ribbonNx = 0.5736f, ribbonNy = 0.8192f;
     private int dabIndex;
     private int[] neighborhood = new int[0];
     ToolStroke(ToneDocument document, ToolSettings settings, int gray) {
@@ -52,6 +54,18 @@ final class ToolStroke implements DrawingStroke {
                 angle=(float)Math.atan2(Math.tan(Math.toRadians(ty)),Math.tan(Math.toRadians(tx)));
         }
         if(settings.tool==ToolSettings.Tool.AIRBRUSH && settings.pattern!=ToolSettings.Pattern.NONE) {
+            if (settings.pattern == ToolSettings.Pattern.DOODLE_DOTS) {
+                sampleDoodleDots(x, y, diameter, p);
+                return;
+            }
+            if (settings.pattern == ToolSettings.Pattern.CUT_OUT) {
+                sampleCutOut(x, y, diameter, p);
+                return;
+            }
+            if (settings.pattern == ToolSettings.Pattern.RIBBON) {
+                sampleRibbon(x, y, diameter, tx, ty);
+                return;
+            }
             float spacingFactor = settings.pattern == ToolSettings.Pattern.CROSS_HATCH_1
                     ? (0.22f + 0.44f * (settings.spacing / 100f))
                     : (0.50f + 0.70f * (settings.spacing / 100f));
@@ -163,13 +177,163 @@ final class ToolStroke implements DrawingStroke {
         h ^= h >>> 16; h *= 0x45d9f3b; h ^= h >>> 16;
         return (h & 65535) / 65535f;
     }
+    private void sampleDoodleDots(float x, float y, float diameter, float pressure) {
+        float spacingFactor = 0.95f + 2.20f * (settings.spacing / 100f);
+        if (!started) {
+            started = true;
+            emitted = true;
+            startX = px = x;
+            startY = py = y;
+            previousDiameter = diameter;
+            stampDoodleDot(x, y, diameter, 1f, 0f);
+            distanceToDab = Math.max(1f, diameter * spacingFactor);
+            return;
+        }
+        float distance = (float)Math.hypot(x - px, y - py);
+        if (distance > 0.25f) {
+            float ux = (x - px) / distance, uy = (y - py) / distance;
+            float sx = dirX * 0.35f + ux * 0.65f, sy = dirY * 0.35f + uy * 0.65f;
+            float sl = (float)Math.hypot(sx, sy);
+            if (sl > 1e-4f) { dirX = sx / sl; dirY = sy / sl; }
+            float travel = distanceToDab;
+            while (travel <= distance) {
+                float t = travel / distance;
+                float size = previousDiameter + (diameter - previousDiameter) * t;
+                stampDoodleDot(px + (x - px) * t, py + (y - py) * t, size, dirX, dirY);
+                travel += Math.max(1f, size * spacingFactor);
+            }
+            distanceToDab = travel - distance;
+        }
+        px = x; py = y; previousDiameter = diameter;
+    }
+
+    private void stampDoodleDot(float x, float y, float diameter, float dx, float dy) {
+        int idx = dabIndex++;
+        int tone = erasing ? ToneDocument.ERASE : gray;
+        float flow = settings.strength / 100f;
+        float irr = settings.scatter / 100f;
+        float nx = -dy, ny = dx;
+        float latJitter = (unitHash(idx, 2, 0x51a7) - 0.5f) * diameter * 0.42f * irr;
+        float alongJitter = (unitHash(idx, 3, 0x62b9) - 0.5f) * diameter * 0.24f * irr;
+        float angle = (float)Math.atan2(dy, dx);
+        ToneDabs.doodleDot(document,
+                x + nx * latJitter + dx * alongJitter,
+                y + ny * latJitter + dy * alongJitter,
+                diameter, angle, flow, tone, settings.patternStyle, settings.scatter, idx);
+    }
+
+    private void sampleCutOut(float x, float y, float diameter, float pressure) {
+        int tone = erasing ? ToneDocument.ERASE : gray;
+        float flow = settings.strength / 100f;
+        if (!started) {
+            started = true;
+            emitted = true;
+            startX = px = x;
+            startY = py = y;
+            previousDiameter = diameter;
+            cutOutPhase = 0f;
+            ToneDabs.solidDot(document, x, y, diameter * 0.5f, flow, tone);
+            return;
+        }
+        float distance = (float)Math.hypot(x - px, y - py);
+        if (distance <= 0.1f) {
+            px = x; py = y; previousDiameter = diameter;
+            return;
+        }
+        float step = Math.max(0.5f, Math.min(diameter, previousDiameter) * 0.22f);
+        int steps = Math.max(1, (int)Math.ceil(distance / step));
+        float stepDist = distance / steps;
+        for (int i = 1; i <= steps; i++) {
+            float t = (float)i / steps;
+            float cx = px + (x - px) * t;
+            float cy = py + (y - py) * t;
+            float size = previousDiameter + (diameter - previousDiameter) * t;
+            cutOutPhase += stepDist;
+            if (isCutOutInkOn(cutOutPhase, size, settings.patternStyle, settings.spacing)) {
+                ToneDabs.solidDot(document, cx, cy, size * 0.5f, flow, tone);
+            }
+        }
+        px = x; py = y; previousDiameter = diameter;
+    }
+
+    static boolean isCutOutInkOn(float arcDistance, float diameter, int style, int spacingPct) {
+        float d = Math.max(2f, diameter);
+        float gapScale = 0.45f + 1.55f * (spacingPct / 100f);
+        float[] pattern;
+        switch (style) {
+            case 1: pattern = new float[]{1.6f * d, 1.8f * d * gapScale}; break;
+            case 2: pattern = new float[]{5.6f * d, 2.6f * d * gapScale}; break;
+            case 3: pattern = new float[]{3.4f * d, 1.8f * d * gapScale, 0.2f * d, 1.8f * d * gapScale}; break;
+            case 4: pattern = new float[]{3.4f * d, 1.7f * d * gapScale, 0.2f * d, 1.5f * d * gapScale, 0.2f * d, 1.7f * d * gapScale}; break;
+            case 5: pattern = new float[]{0.2f * d, 2.0f * d * gapScale}; break;
+            default: pattern = new float[]{3.2f * d, 2.2f * d * gapScale}; break;
+        }
+        float cycle = 0f;
+        for (float seg : pattern) cycle += seg;
+        if (cycle <= 0.001f) return true;
+        float pos = arcDistance % cycle;
+        if (pos < 0f) pos += cycle;
+        float acc = 0f;
+        for (int i = 0; i < pattern.length; i++) {
+            acc += pattern[i];
+            if (pos <= acc) return (i & 1) == 0;
+        }
+        return true;
+    }
+
+    private void sampleRibbon(float x, float y, float diameter, float tx, float ty) {
+        float rad = (float)Math.toRadians(settings.angle);
+        float nx = (float)Math.cos(rad), ny = (float)Math.sin(rad);
+        if (settings.tilt && Float.isFinite(tx) && Float.isFinite(ty) && Math.abs(tx) <= 90 && Math.abs(ty) <= 90) {
+            float txr = (float)Math.tan(Math.toRadians(tx));
+            float tyr = (float)Math.tan(Math.toRadians(ty));
+            float len = (float)Math.hypot(txr, tyr);
+            if (len > 0.08f) {
+                nx = txr / len;
+                ny = tyr / len;
+            } else if (started) {
+                nx = ribbonNx;
+                ny = ribbonNy;
+            }
+        }
+        if (!started) {
+            started = true;
+            emitted = false;
+            startX = px = x;
+            startY = py = y;
+            previousDiameter = diameter;
+            ribbonNx = nx;
+            ribbonNy = ny;
+            return;
+        }
+        float dist = (float)Math.hypot(x - px, y - py);
+        if (dist < 0.75f) return;
+        int tone = erasing ? ToneDocument.ERASE : gray;
+        float flow = settings.strength / 100f;
+        ribbonNx = nx;
+        ribbonNy = ny;
+        ToneDabs.ribbonSegment(document, px, py, previousDiameter, x, y, diameter,
+                nx, ny, flow, tone, settings.patternStyle);
+        emitted = true;
+        px = x; py = y; previousDiameter = diameter;
+    }
+
     @Override public boolean finish() {
         if (settings.tool == ToolSettings.Tool.AIRBRUSH && settings.pattern != ToolSettings.Pattern.NONE
                 && started && !emitted) {
-            float dx = px - startX, dy = py - startY;
-            float dist = (float)Math.hypot(dx, dy);
-            dab(startX, startY, previousDiameter, 0.5f, dist > 0.5f ? dx / dist : 1f, dist > 0.5f ? dy / dist : 0f);
-            emitted = true;
+            if (settings.pattern == ToolSettings.Pattern.RIBBON) {
+                int tone = erasing ? ToneDocument.ERASE : gray;
+                float flow = settings.strength / 100f;
+                ToneDabs.ribbonSegment(document, startX - 1f, startY, previousDiameter,
+                        startX + 1f, startY, previousDiameter,
+                        ribbonNx, ribbonNy, flow, tone, settings.patternStyle);
+                emitted = true;
+            } else {
+                float dx = px - startX, dy = py - startY;
+                float dist = (float)Math.hypot(dx, dy);
+                dab(startX, startY, previousDiameter, 0.5f, dist > 0.5f ? dx / dist : 1f, dist > 0.5f ? dy / dist : 0f);
+                emitted = true;
+            }
         }
         return document.finish();
     }

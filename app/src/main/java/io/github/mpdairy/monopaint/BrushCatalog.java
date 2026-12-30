@@ -160,6 +160,9 @@ final class BrushCatalog {
     static final String ID_TEX_SPRAY = "builtin:tex_spray";
     static final String ID_TEX_CROSS_HATCH_1 = "builtin:tex_cross_hatch_1";
     static final String ID_TEX_CROSS_HATCH_2 = "builtin:tex_cross_hatch_2";
+    static final String ID_TEX_DOODLE_DOTS = "builtin:tex_doodle_dots";
+    static final String ID_TEX_CUT_OUT = "builtin:tex_cut_out";
+    static final String ID_TEX_RIBBON = "builtin:tex_ribbon";
 
     static final String ID_ROUND_BRUSH = "builtin:round_brush";
     static final String ID_FLAT_BRUSH = "builtin:flat_brush";
@@ -338,6 +341,21 @@ final class BrushCatalog {
                         .softness(0).strength(100).scatter(0).spacing(50)
                         .pattern(ToolSettings.Pattern.CROSS_HATCH_2),
                 IconKind.DEFAULT, true, MediumMode.NONE, false, false);
+        addBuiltin(ID_TEX_DOODLE_DOTS, "Doodle Dots", CATEGORY_TEXTURE,
+                ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(10).minimum(10)
+                        .softness(0).strength(100).scatter(35).spacing(45)
+                        .pattern(ToolSettings.Pattern.DOODLE_DOTS).patternStyle(0),
+                IconKind.DEFAULT, true, MediumMode.NONE, false, false);
+        addBuiltin(ID_TEX_CUT_OUT, "Cut Out", CATEGORY_TEXTURE,
+                ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(7).minimum(7)
+                        .softness(0).strength(100).scatter(0).spacing(50)
+                        .pattern(ToolSettings.Pattern.CUT_OUT).patternStyle(0),
+                IconKind.DEFAULT, true, MediumMode.NONE, false, false);
+        addBuiltin(ID_TEX_RIBBON, "Ribbon", CATEGORY_TEXTURE,
+                ToolSettings.defaults(ToolSettings.Tool.AIRBRUSH).size(56).minimum(10)
+                        .softness(0).strength(100).angle(55).tilt(false)
+                        .pattern(ToolSettings.Pattern.RIBBON).patternStyle(0),
+                IconKind.DEFAULT, false, MediumMode.NONE, false, false);
 
         // 7. Supernote Note (4) — unchanged.
         addNoteBuiltin(ID_NOTE_NEEDLE_PEN, "Needle-point Pen",

@@ -6,6 +6,22 @@ with each change; when cutting a release, turn that section into
 
 ## 0.8 (Unreleased)
 
+- **New pattern & decorative brushes (Doodle Dots, Cut Out, Ribbon)**: Added
+  three new built-in brushes under **Airbrush, Stipple & Texture**:
+  - **Doodle Dots**: Lays a playful trail of dots along your stroke with
+    selectable dot shapes (**Organic**, **Round**, **Square**, **Diamond**,
+    and **Star**), plus **Size**, **Spacing**, **Irregularity**, and **Flow**
+    controls.
+  - **Cut Out**: Draws smooth curved dashed and dotted lines along your stroke
+    with selectable dash rhythms (**Medium Dash**, **Short Dash**, **Long Dash**,
+    **Dash Dot**, **Dash Dot Dot**, and **Dotted**), plus **Width**,
+    **Spacing**, and **Flow** controls.
+  - **Ribbon**: Draws a folded two-sided 3D ribbon whose front and lighter
+    edged back flip automatically when your stroke changes direction, with
+    **Ribbon style** (**Two-Tone**, **Light Back**, **Outline Back**,
+    **Shaded**), pressure-sensitive **Min/Max width**, **Follow pen tilt**,
+    **Nib angle**, and **Flow** controls.
+
 - **Updated Illustrated User's Guide (Edition 0.8)**: Added a complete
   **How to Install & Update Monopainter** section (with beginner-friendly ADB
   step-by-step instructions for Windows and Mac, graphical sideloader and

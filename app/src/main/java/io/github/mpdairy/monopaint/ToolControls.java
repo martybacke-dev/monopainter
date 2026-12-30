@@ -267,6 +267,83 @@ final class ToolControls {
     }
 
     private static void airbrush(SettingsForm form, ToolSettings current, float textSize, boolean monoline) {
+        if (current.pattern == ToolSettings.Pattern.DOODLE_DOTS) {
+            form.footprint(84, textSize);
+            android.widget.TextView shapeLabel = new android.widget.TextView(form.context);
+            shapeLabel.setText("Dot shape");
+            shapeLabel.setTextColor(android.graphics.Color.BLACK);
+            shapeLabel.setPadding(0, Ui.dp(form.context, 6), 0, 0);
+            form.content.addView(shapeLabel);
+            Integer[] shapes = new Integer[ToolSettings.DOODLE_DOT_SHAPES.length];
+            for (int i = 0; i < shapes.length; i++) shapes[i] = i;
+            LinearLayout shapeGrid = form.radioGrid(3,
+                    i -> ToolSettings.DOODLE_DOT_SHAPES[i],
+                    i -> "Dot shape: " + ToolSettings.DOODLE_DOT_SHAPES[i],
+                    s -> Math.min(s.patternStyle, ToolSettings.DOODLE_DOT_SHAPES.length - 1),
+                    ToolSettings::patternStyle,
+                    shapes);
+            Tooltips.set(shapeGrid, "tool_setting.dot_shape");
+            tagSlider(form.slider("Size",
+                    s -> String.format(java.util.Locale.US, "Size\n%d px (%.1f mm)", s.maximum, s.maximum / 11.811f),
+                    s -> 3, s -> 64, s -> s.maximum,
+                    (s, v) -> s.size(v).minimum(v)), "tool_setting.max_size");
+            tagSlider(form.percent("Spacing", s -> s.spacing, ToolSettings::spacing), "tool_setting.spacing");
+            tagSlider(form.percent("Irregularity", s -> s.scatter, ToolSettings::scatter), "tool_setting.irregularity");
+            tagSlider(form.percent("Flow", s -> s.strength, ToolSettings::strength), "tool_setting.flow");
+            form.hint("Raise irregularity for playful hand-drawn size and position wobble.");
+            return;
+        }
+        if (current.pattern == ToolSettings.Pattern.CUT_OUT) {
+            form.footprint(84, textSize);
+            android.widget.TextView dashLabel = new android.widget.TextView(form.context);
+            dashLabel.setText("Dash style");
+            dashLabel.setTextColor(android.graphics.Color.BLACK);
+            dashLabel.setPadding(0, Ui.dp(form.context, 6), 0, 0);
+            form.content.addView(dashLabel);
+            Integer[] dashes = new Integer[ToolSettings.CUT_OUT_STYLES.length];
+            for (int i = 0; i < dashes.length; i++) dashes[i] = i;
+            LinearLayout dashGrid = form.radioGrid(2,
+                    i -> ToolSettings.CUT_OUT_STYLES[i],
+                    i -> "Dash style: " + ToolSettings.CUT_OUT_STYLES[i],
+                    s -> Math.min(s.patternStyle, ToolSettings.CUT_OUT_STYLES.length - 1),
+                    ToolSettings::patternStyle,
+                    dashes);
+            Tooltips.set(dashGrid, "tool_setting.dash_style");
+            tagSlider(form.slider("Width",
+                    s -> String.format(java.util.Locale.US, "Width\n%d px (%.1f mm)", s.maximum, s.maximum / 11.811f),
+                    s -> 2, s -> 64, s -> s.maximum,
+                    (s, v) -> s.size(v).minimum(v)), "tool_setting.max_size");
+            tagSlider(form.percent("Spacing", s -> s.spacing, ToolSettings::spacing), "tool_setting.spacing");
+            tagSlider(form.percent("Flow", s -> s.strength, ToolSettings::strength), "tool_setting.flow");
+            form.hint("Dashes curve smoothly along your stroke. Spacing adjusts the gap between dashes.");
+            return;
+        }
+        if (current.pattern == ToolSettings.Pattern.RIBBON) {
+            form.footprint(84, textSize);
+            android.widget.TextView ribbonLabel = new android.widget.TextView(form.context);
+            ribbonLabel.setText("Ribbon style");
+            ribbonLabel.setTextColor(android.graphics.Color.BLACK);
+            ribbonLabel.setPadding(0, Ui.dp(form.context, 6), 0, 0);
+            form.content.addView(ribbonLabel);
+            Integer[] styles = new Integer[ToolSettings.RIBBON_STYLES.length];
+            for (int i = 0; i < styles.length; i++) styles[i] = i;
+            LinearLayout styleGrid = form.radioGrid(2,
+                    i -> ToolSettings.RIBBON_STYLES[i],
+                    i -> "Ribbon style: " + ToolSettings.RIBBON_STYLES[i],
+                    s -> Math.min(s.patternStyle, ToolSettings.RIBBON_STYLES.length - 1),
+                    ToolSettings::patternStyle,
+                    styles);
+            Tooltips.set(styleGrid, "tool_setting.ribbon_style");
+            sizes(form, "width", 128);
+            Tooltips.set(form.check("Follow pen tilt", s -> s.tilt, ToolSettings::tilt), "tool_setting.follow_tilt");
+            SeekBar angle = form.slider("Nib angle", s -> "Nib angle\n" + s.angle + "°",
+                    s -> 0, s -> 180, s -> s.angle, ToolSettings::angle);
+            tagSlider(angle, "tool_setting.nib_angle");
+            form.visibleWhen((View) angle.getParent(), s -> !s.tilt);
+            tagSlider(form.percent("Flow", s -> s.strength, ToolSettings::strength), "tool_setting.flow");
+            form.hint("Reversing stroke direction folds the ribbon to reveal its lighter back side.");
+            return;
+        }
         if (current.pattern != ToolSettings.Pattern.NONE) {
             form.footprint(84, textSize);
             if (monoline) {

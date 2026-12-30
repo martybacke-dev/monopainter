@@ -13,6 +13,7 @@ public final class BrushSystemChecks {
         testDeleteFallback();
         testNewEngineExtensionsAndFixedAngle();
         testCrossHatchBrushes();
+        testDoodleDotsCutOutAndRibbonBrushes();
         testOilPaintEligibility();
         testTechnicalFinelinerBehavior();
         testCodecRoundTripAndCorruption();
@@ -21,7 +22,7 @@ public final class BrushSystemChecks {
 
     private static void testCatalogDefaultsAndFavorites() {
         BrushCatalog catalog = new BrushCatalog();
-        check(catalog.entries().size() == 50, "Should seed 50 built-in brushes (38 curated + 4 Note + 8 Legacy), got " + catalog.entries().size());
+        check(catalog.entries().size() == 53, "Should seed 53 built-in brushes (41 curated + 4 Note + 8 Legacy), got " + catalog.entries().size());
         check(catalog.categories().size() == 8
                         && catalog.categories().get(0).equals(BrushCatalog.CATEGORY_INKING)
                         && catalog.categories().get(1).equals(BrushCatalog.CATEGORY_DRY_MEDIA)
@@ -41,7 +42,7 @@ public final class BrushSystemChecks {
         }
         check(catalog.inCategory(BrushCatalog.CATEGORY_PAINT).size() == 5, "Paint & Bristle should have 5 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_WATERCOLOR).size() == 4, "Watercolor & Washes should have 4 brushes");
-        check(catalog.inCategory(BrushCatalog.CATEGORY_TEXTURE).size() == 7, "Airbrush, Stipple & Texture should have 7 brushes");
+        check(catalog.inCategory(BrushCatalog.CATEGORY_TEXTURE).size() == 10, "Airbrush, Stipple & Texture should have 10 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_SUPERNOTE_NOTE).size() == 4, "Supernote Note category should have 4 brushes");
         check(catalog.inCategory(BrushCatalog.CATEGORY_LEGACY).size() == 8, "Legacy category should have 8 brushes");
         check(catalog.favorites().isEmpty(), "No favorites initially");
@@ -416,6 +417,81 @@ public final class BrushSystemChecks {
         check(decoded.slots.slot(0).brushIds().size() == 2, "Sub-brushes preserved");
 
         expectThrows(() -> BrushSystemCodec.decode(new byte[]{1, 2, 3}), "Corrupt data must throw");
+    }
+
+    private static void testDoodleDotsCutOutAndRibbonBrushes() throws Exception {
+        BrushCatalog catalog = new BrushCatalog();
+        BrushCatalog.BrushEntry dots = catalog.require(BrushCatalog.ID_TEX_DOODLE_DOTS);
+        BrushCatalog.BrushEntry cutOut = catalog.require(BrushCatalog.ID_TEX_CUT_OUT);
+        BrushCatalog.BrushEntry ribbon = catalog.require(BrushCatalog.ID_TEX_RIBBON);
+        check(dots.settings.pattern == ToolSettings.Pattern.DOODLE_DOTS && dots.monoline,
+                "Doodle Dots should be a monoline DOODLE_DOTS brush");
+        check(cutOut.settings.pattern == ToolSettings.Pattern.CUT_OUT && cutOut.monoline,
+                "Cut Out should be a monoline CUT_OUT brush");
+        check(ribbon.settings.pattern == ToolSettings.Pattern.RIBBON && !ribbon.monoline,
+                "Ribbon should be a pressure-sensitive RIBBON brush");
+
+        // 1. Doodle Dots: every shape renders distinct inked dots with gaps between them.
+        for (int shape = 0; shape < ToolSettings.DOODLE_DOT_SHAPES.length; shape++) {
+            ToneDocument doc = new ToneDocument(160, 48);
+            ToolStroke stroke = new ToolStroke(doc, dots.settings.patternStyle(shape), 0);
+            for (int x = 16; x <= 144; x += 4) stroke.sample(x, 24f, 0.35f, 0f, 0f);
+            stroke.finish();
+            int inked = 0, gaps = 0;
+            for (int x = 16; x <= 144; x++) {
+                if (doc.compositeTone(x, 24) < 200) inked++;
+                else gaps++;
+            }
+            check(inked > 15 && gaps > 15,
+                    "Doodle Dots shape " + shape + " must produce distinct dots and gaps (inked=" + inked + ", gaps=" + gaps + ")");
+        }
+
+        // 2. Cut Out: every dash style produces alternating dashes and gaps along a curved path.
+        for (int style = 0; style < ToolSettings.CUT_OUT_STYLES.length; style++) {
+            ToneDocument doc = new ToneDocument(200, 80);
+            ToolStroke stroke = new ToolStroke(doc, cutOut.settings.patternStyle(style), 0);
+            for (int i = 0; i <= 40; i++) {
+                float t = i / 40f;
+                float x = 16f + 168f * t;
+                float y = 40f + 14f * (float)Math.sin(t * Math.PI * 2.0);
+                stroke.sample(x, y, 0.35f, 0f, 0f);
+            }
+            stroke.finish();
+            int inked = 0, white = 0;
+            for (int i = 0; i <= 40; i++) {
+                float t = i / 40f;
+                int x = Math.round(16f + 168f * t);
+                int y = Math.round(40f + 14f * (float)Math.sin(t * Math.PI * 2.0));
+                if (doc.compositeTone(x, y) < 200) inked++;
+                else white++;
+            }
+            check(inked > 3 && white > 3,
+                    "Cut Out style " + style + " must leave alternating inked dashes and gaps (inked=" + inked + ", white=" + white + ")");
+        }
+
+        // 3. Ribbon: moving right draws dark front face, moving left draws lighter back face.
+        ToneDocument ribbonDoc = new ToneDocument(200, 120);
+        ToolStroke rStroke = new ToolStroke(ribbonDoc, ribbon.settings.size(36).minimum(36).angle(55), 0);
+        for (int x = 30; x <= 160; x += 5) rStroke.sample(x, 35f, 0.35f, 0f, 0f);
+        for (int x = 160; x >= 30; x -= 5) rStroke.sample(x, 85f, 0.35f, 0f, 0f);
+        rStroke.finish();
+        int frontTone = ribbonDoc.compositeTone(95, 35);
+        int backTone = ribbonDoc.compositeTone(95, 85);
+        check(frontTone < 30, "Ribbon front face (moving right) must be dark (got " + frontTone + ")");
+        check(backTone > 100 && backTone < 245, "Ribbon back face (moving left) must be lighter gray (got " + backTone + ")");
+
+        // 4. Codec round-trip preserves patternStyle across ToolLibrary and BrushSystemCodec.
+        catalog.edit(dots.id, dots.settings.patternStyle(4));
+        catalog.edit(cutOut.id, cutOut.settings.patternStyle(3));
+        catalog.edit(ribbon.id, ribbon.settings.patternStyle(2));
+        BrushSlots slots = new BrushSlots(4);
+        BrushSystemCodec.Decoded decoded = BrushSystemCodec.decode(BrushSystemCodec.encode(catalog, slots));
+        check(decoded.catalog.require(BrushCatalog.ID_TEX_DOODLE_DOTS).settings.patternStyle == 4,
+                "Codec must preserve Doodle Dots patternStyle");
+        check(decoded.catalog.require(BrushCatalog.ID_TEX_CUT_OUT).settings.patternStyle == 3,
+                "Codec must preserve Cut Out patternStyle");
+        check(decoded.catalog.require(BrushCatalog.ID_TEX_RIBBON).settings.patternStyle == 2,
+                "Codec must preserve Ribbon patternStyle");
     }
 
     private static void testTiltPencilBehavior(ToolSettings settings) {

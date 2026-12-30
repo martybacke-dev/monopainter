@@ -248,6 +248,216 @@ final class ToneDabs {
             }
         }
     }
+    /**
+     * Stamps one crisp decorative dot for the Doodle Dots pattern brush.
+     * {@code shape}: 0=Organic, 1=Round, 2=Square, 3=Diamond, 4=Star.
+     */
+    static void doodleDot(ToneDocument doc, float cx, float cy, float diameter, float strokeAngle,
+                          float flow, int gray, int shape, int irregularity, int seed) {
+        if (flow <= 0.001f || diameter <= 0.5f) return;
+        float irr = Math.max(0f, Math.min(1f, irregularity / 100f));
+        float sizeScale = 1f + (hatchHash(seed, 0, 11) - 0.5f) * 0.48f * irr;
+        float r = Math.max(0.8f, diameter * 0.5f * sizeScale);
+
+        float ax = 1f, ay = 1f, rot = strokeAngle;
+        float wobbleAmp = 0f, wobblePhase = 0f, wobbleFreq = 3f;
+        if (shape == 0) {
+            ax = Math.max(0.72f, Math.min(1.35f, 1f + (hatchHash(seed, 1, 13) - 0.5f) * (0.28f + 0.44f * irr)));
+            ay = 1f / ax;
+            rot = strokeAngle + (hatchHash(seed, 2, 17) - 0.5f) * (float)(Math.PI * (0.4f + 0.6f * irr));
+            wobbleAmp = 0.07f + 0.13f * irr;
+            wobblePhase = hatchHash(seed, 3, 19) * (float)(Math.PI * 2.0);
+            wobbleFreq = (seed & 1) == 0 ? 3f : 2f;
+        } else if (shape == 2 || shape == 4) {
+            rot = strokeAngle + (hatchHash(seed, 2, 23) - 0.5f) * 0.55f * irr;
+        } else if (shape == 3) {
+            rot = strokeAngle + (hatchHash(seed, 2, 29) - 0.5f) * 0.35f * irr;
+        }
+
+        float cs = (float)Math.cos(rot), sn = (float)Math.sin(rot);
+        float maxR = r * Math.max(ax, ay) * (shape == 4 ? 1.25f : 1.15f) + 1.5f;
+        int left = Math.max(0, (int)Math.floor(cx - maxR));
+        int right = Math.min(doc.width, (int)Math.ceil(cx + maxR));
+        int top = Math.max(0, (int)Math.floor(cy - maxR));
+        int bottom = Math.min(doc.height, (int)Math.ceil(cy + maxR));
+        if (left >= right || top >= bottom) return;
+
+        PaperTexture.Config texture = doc.isMaskingTarget() ? PaperTexture.Config.NONE : doc.paperTexture();
+        boolean textured = texture.isActive();
+        float rx = r * ax, ry = r * ay;
+        for (int y = top; y < bottom; y++) {
+            float dy = y + 0.5f - cy;
+            for (int x = left; x < right; x++) {
+                float dx = x + 0.5f - cx;
+                float edge;
+                if (shape == 1) {
+                    float d = (float)Math.hypot(dx, dy);
+                    edge = r + 0.5f - d;
+                } else {
+                    float u = dx * cs + dy * sn;
+                    float v = -dx * sn + dy * cs;
+                    if (shape == 0) {
+                        float nx = u / rx, ny = v / ry;
+                        float d = (float)Math.hypot(nx, ny);
+                        if (d > 1.35f) continue;
+                        float ang = (float)Math.atan2(ny, nx);
+                        float eff = d * (1f + wobbleAmp * (float)Math.sin(wobbleFreq * ang + wobblePhase));
+                        edge = (1f - eff) * r + 0.5f;
+                    } else if (shape == 2) {
+                        float half = r * 0.88f;
+                        edge = half + 0.5f - Math.max(Math.abs(u), Math.abs(v));
+                    } else if (shape == 3) {
+                        float half = r * 1.08f;
+                        edge = half + 0.5f - (Math.abs(u) + Math.abs(v));
+                    } else {
+                        float scale = r * 1.2f;
+                        float au = Math.abs(u) / scale, av = Math.abs(v) / scale;
+                        if (au > 1.1f || av > 1.1f) continue;
+                        float d = (float)(Math.pow(au, 0.58) + Math.pow(av, 0.58));
+                        edge = (1f - d) * r * 1.05f + 0.5f;
+                    }
+                }
+                if (edge <= 0.001f) continue;
+                if (edge > 1f) edge = 1f;
+                float contact = textured ? texture.contact(x, y, 0.8f) : 1f;
+                float alpha = Math.min(1f, edge * flow * contact);
+                if (alpha <= 0.001f) continue;
+                if (gray == ToneDocument.ERASE) doc.eraseTone(x, y, alpha);
+                else doc.sprayTone(x, y, gray, alpha);
+            }
+        }
+    }
+
+    /** Crisp anti-aliased solid dot used to build smooth curved dashes for Cut Out. */
+    static void solidDot(ToneDocument doc, float cx, float cy, float radius, float flow, int gray) {
+        if (flow <= 0.001f || radius <= 0.25f) return;
+        float pad = radius + 1f;
+        int left = Math.max(0, (int)Math.floor(cx - pad));
+        int right = Math.min(doc.width, (int)Math.ceil(cx + pad));
+        int top = Math.max(0, (int)Math.floor(cy - pad));
+        int bottom = Math.min(doc.height, (int)Math.ceil(cy + pad));
+        if (left >= right || top >= bottom) return;
+        PaperTexture.Config texture = doc.isMaskingTarget() ? PaperTexture.Config.NONE : doc.paperTexture();
+        boolean textured = texture.isActive();
+        for (int y = top; y < bottom; y++) {
+            float dy = y + 0.5f - cy;
+            for (int x = left; x < right; x++) {
+                float dx = x + 0.5f - cx;
+                float edge = radius + 0.5f - (float)Math.hypot(dx, dy);
+                if (edge <= 0.001f) continue;
+                if (edge > 1f) edge = 1f;
+                float contact = textured ? texture.contact(x, y, 0.85f) : 1f;
+                float alpha = Math.min(1f, edge * flow * contact);
+                if (alpha <= 0.001f) continue;
+                if (gray == ToneDocument.ERASE) doc.eraseTone(x, y, alpha);
+                else doc.sprayTone(x, y, gray, alpha);
+            }
+        }
+    }
+
+    /**
+     * Renders one connected quad segment of the two-sided folded Ribbon brush.
+     * Sweeps a flat nib along unit vector {@code (nx, ny)} from {@code (x0, y0)} (width {@code w0})
+     * to {@code (x1, y1)} (width {@code w1}). The sign of {@code (s x n)} selects front vs. back face.
+     * {@code style}: 0=Two-Tone, 1=Light Back, 2=Outline Back, 3=Shaded.
+     */
+    static void ribbonSegment(ToneDocument doc, float x0, float y0, float w0,
+                              float x1, float y1, float w1, float nx, float ny,
+                              float flow, int gray, int style) {
+        if (flow <= 0.001f) return;
+        float sx = x1 - x0, sy = y1 - y0;
+        float segLen = (float)Math.hypot(sx, sy);
+        if (segLen < 1e-4f) return;
+        float cross = sx * ny - sy * nx;
+        float absCross = Math.abs(cross);
+        if (absCross < 0.25f) {
+            // Stroke is nearly edge-on to the nib (sharp fold crease): draw a thin crease line.
+            float hw = Math.max(1f, 0.25f * (w0 + w1));
+            taperedLine(doc, 0.5f * (x0 + x1), 0.5f * (y0 + y1), nx, ny, hw, 0.75f, flow, gray);
+            return;
+        }
+
+        boolean front = cross >= 0f;
+        float sinPhi = absCross / segLen;
+        float hw0 = Math.max(0.5f, w0 * 0.5f), hw1 = Math.max(0.5f, w1 * 0.5f);
+        float ax0 = x0 - nx * hw0, ay0 = y0 - ny * hw0;
+        float bx0 = x0 + nx * hw0, by0 = y0 + ny * hw0;
+        float ax1 = x1 - nx * hw1, ay1 = y1 - ny * hw1;
+        float bx1 = x1 + nx * hw1, by1 = y1 + ny * hw1;
+
+        float minX = Math.min(Math.min(ax0, bx0), Math.min(ax1, bx1)) - 1.5f;
+        float maxX = Math.max(Math.max(ax0, bx0), Math.max(ax1, bx1)) + 1.5f;
+        float minY = Math.min(Math.min(ay0, by0), Math.min(ay1, by1)) - 1.5f;
+        float maxY = Math.max(Math.max(ay0, by0), Math.max(ay1, by1)) + 1.5f;
+
+        int left = Math.max(0, (int)Math.floor(minX));
+        int right = Math.min(doc.width, (int)Math.ceil(maxX));
+        int top = Math.max(0, (int)Math.floor(minY));
+        int bottom = Math.min(doc.height, (int)Math.ceil(maxY));
+        if (left >= right || top >= bottom) return;
+
+        int edgeTone = gray;
+        int backBaseTone = ribbonBackTone(gray, style);
+        float borderPx = style == 2 ? 1.8f : 1.35f;
+        PaperTexture.Config texture = doc.isMaskingTarget() ? PaperTexture.Config.NONE : doc.paperTexture();
+        boolean textured = texture.isActive();
+
+        float invCross = 1f / cross;
+        for (int y = top; y < bottom; y++) {
+            float dy = y + 0.5f - y0;
+            for (int x = left; x < right; x++) {
+                float dx = x + 0.5f - x0;
+                float t = (dx * ny - dy * nx) * invCross;
+                if (t < -0.002f || t > 1.002f) continue;
+                float ct = t < 0f ? 0f : (t > 1f ? 1f : t);
+                float h = (sx * dy - sy * dx) * invCross;
+                float hw = hw0 + (hw1 - hw0) * ct;
+                float edgeDist = (hw - Math.abs(h)) * sinPhi;
+                if (edgeDist <= -0.5f) continue;
+                float edgeAlpha = Math.min(1f, edgeDist + 0.5f);
+                float contact = textured ? texture.contact(x, y, 0.85f) : 1f;
+                float alpha = Math.min(1f, edgeAlpha * flow * contact);
+                if (alpha <= 0.001f) continue;
+                if (gray == ToneDocument.ERASE) {
+                    doc.eraseTone(x, y, alpha);
+                } else if (front) {
+                    int tone = gray;
+                    if (style == 3 && hw > 3f) {
+                        float u = Math.min(1f, Math.abs(h) / hw);
+                        int lift = Math.round((1f - u * u) * 28f);
+                        tone = gray <= 128 ? Math.min(255, gray + lift) : Math.max(0, gray - lift);
+                    }
+                    doc.sprayTone(x, y, tone, alpha);
+                } else {
+                    int tone;
+                    if (edgeDist < borderPx) {
+                        tone = edgeTone;
+                    } else if (style == 3 && hw > 3f) {
+                        float u = Math.min(1f, Math.abs(h) / hw);
+                        int shift = Math.round((1f - u * u) * 34f);
+                        tone = gray <= 128
+                                ? Math.min(248, backBaseTone + shift)
+                                : Math.max(8, backBaseTone - shift);
+                    } else {
+                        tone = backBaseTone;
+                    }
+                    doc.sprayTone(x, y, tone, alpha);
+                }
+            }
+        }
+    }
+
+    static int ribbonBackTone(int gray, int style) {
+        if (gray == ToneDocument.ERASE) return ToneDocument.ERASE;
+        boolean darkFront = gray <= 128;
+        switch (style) {
+            case 1: return darkFront ? Math.min(242, gray + 185) : Math.max(15, gray - 155);
+            case 2: return darkFront ? 255 : 0;
+            case 3: return darkFront ? Math.min(218, gray + 125) : Math.max(35, gray - 110);
+            default: return darkFront ? Math.min(230, gray + 145) : Math.max(25, gray - 120);
+        }
+    }
+
     private static float hatchHash(int a, int b, int seed) {
         int h = a * 0x1f123bb5 + b * 0x05491333 + seed * 0x27d4eb2d;
         h ^= h >>> 16; h *= 0x45d9f3b; h ^= h >>> 16;

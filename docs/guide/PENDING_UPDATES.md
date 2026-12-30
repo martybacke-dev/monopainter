@@ -15,4 +15,4 @@ When the user approves a User's Guide update:
 
 ## Queued Items
 
-*(No pending updates — all changes through Edition 0.8 have been incorporated into the User's Guide.)*
+- **Guide Grid button caption & Metric/Imperial 2D grid presets**: Update Chapter 5 to note that the left-toolbar **Guide Grid** button shows only its icon, outline, and top-left lock (no bottom text caption), and document the new 300 PPI 2D Grid size presets (**Metric**: `2 mm`, `4 mm`, `5 mm`, `10 mm`; **Imperial**: `1/8"`, `1/4"`, `1/2"`, `1"`, spacing up to `300 px`).

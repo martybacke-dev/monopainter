@@ -34,7 +34,7 @@ MonoPaint is a monochrome painting app for the **Supernote Manta** and **Nomad**
 
 ### Build, Test, and Deployment
 - **Toolchain**: JDK 21, AGP `8.7.3`, `compileSdk 34`, `minSdk 27`, `targetSdk 34`, NDK `27.0.12077973`, CMake `3.22.1`, `arm64-v8a`. Ensure the `fasteink` submodule is initialized (`git submodule update --init`).
-- **Application Identity**: `applicationId` is `io.github.mpdairy.monopainter` (`versionCode 60`, `versionName '0.7'`). Passing `-PisolatedChecks` to Gradle adds `.checks` suffix and switches `BuildConfig.LIBRARY_FOLDER` to `"Monopainter checks"` for isolated device testing.
+- **Application Identity**: `applicationId` is `io.github.mpdairy.monopainter` (`versionCode 61`, `versionName '0.8'`). Passing `-PisolatedChecks` to Gradle adds `.checks` suffix and switches `BuildConfig.LIBRARY_FOLDER` to `"Monopainter checks"` for isolated device testing.
 - **Host Unit Checks** (pure Java, no Android SDK required):
   - `bash scripts/test_document.sh` — compiles and executes 23 pure-Java check suites (document, layers, masks, tools, presets, book/recovery codecs, wet watercolor, fills, shapes, selection, viewport, gestures, and `DeviceChecks`).
   - `fasteink/scripts/test_core.sh` — compiles and runs fasteink's C11 core tests (`core/tests/core_test.c`) against a fake `fe_driver` with ASan + UBSan (`-fsanitize=address,undefined`).

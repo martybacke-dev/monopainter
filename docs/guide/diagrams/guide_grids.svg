@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 540 245" width="540" height="245">
+  <style>
+    text { font-family: Arial, Helvetica, sans-serif; fill: #111; }
+    .title { font-size: 9.5px; font-weight: bold; }
+    .sub { font-size: 7.5px; fill: #555; }
+    .frame { fill: #fff; stroke: #111; stroke-width: 1.2; }
+    .grid { stroke: #888; stroke-width: 0.7; fill: none; }
+    .horiz { stroke: #111; stroke-width: 1.1; stroke-dasharray: 3,2; fill: none; }
+    .vp { fill: #111; stroke: #fff; stroke-width: 1.2; }
+  </style>
+
+  <!-- 1. 2D Grid (Lines & Dots) -->
+  <g transform="translate(8,8)">
+    <rect x="0" y="0" width="164" height="104" rx="4" class="frame"/>
+    <text x="82" y="14" text-anchor="middle" class="title">1. Grid (Lines or Dots)</text>
+    <!-- Left half: lines -->
+    <g transform="translate(12,22)">
+      <rect x="0" y="0" width="64" height="64" fill="#fafafa" stroke="#444" stroke-width="0.8"/>
+      <path d="M16,0 V64 M32,0 V64 M48,0 V64 M0,16 H64 M0,32 H64 M0,48 H64" class="grid"/>
+      <text x="32" y="75" text-anchor="middle" class="sub">Lines</text>
+    </g>
+    <!-- Right half: dots -->
+    <g transform="translate(88,22)">
+      <rect x="0" y="0" width="64" height="64" fill="#fafafa" stroke="#444" stroke-width="0.8"/>
+      <g fill="#444">
+        <circle cx="16" cy="16" r="1.4"/><circle cx="32" cy="16" r="1.4"/><circle cx="48" cy="16" r="1.4"/>
+        <circle cx="16" cy="32" r="1.4"/><circle cx="32" cy="32" r="1.4"/><circle cx="48" cy="32" r="1.4"/>
+        <circle cx="16" cy="48" r="1.4"/><circle cx="32" cy="48" r="1.4"/><circle cx="48" cy="48" r="1.4"/>
+      </g>
+      <text x="32" y="75" text-anchor="middle" class="sub">Dots</text>
+    </g>
+  </g>
+
+  <!-- 2. Isometric -->
+  <g transform="translate(188,8)">
+    <rect x="0" y="0" width="164" height="104" rx="4" class="frame"/>
+    <text x="82" y="14" text-anchor="middle" class="title">2. Isometric (15°–45°)</text>
+    <clipPath id="isoClip"><rect x="14" y="22" width="136" height="64"/></clipPath>
+    <rect x="14" y="22" width="136" height="64" fill="#fafafa" stroke="#444" stroke-width="0.8"/>
+    <g clip-path="url(#isoClip)" class="grid">
+      <path d="M14,54 L150,132 M14,32 L150,110 M14,10 L150,88 M48,8 L150,66 M82,8 L150,44"/>
+      <path d="M14,54 L150,-24 M14,76 L150,-2 M14,98 L150,20 M48,100 L150,42 M82,100 L150,64"/>
+      <path d="M36,22 V86 M58,22 V86 M80,22 V86 M102,22 V86 M124,22 V86"/>
+    </g>
+    <text x="82" y="97" text-anchor="middle" class="sub">30° / 150° + optional verticals</text>
+  </g>
+
+  <!-- 3. Curvilinear (5-Pt & 4-Pt) -->
+  <g transform="translate(368,8)">
+    <rect x="0" y="0" width="164" height="104" rx="4" class="frame"/>
+    <text x="82" y="14" text-anchor="middle" class="title">3. Curvilinear (5-Pt / 4-Pt)</text>
+    <g transform="translate(82,54)">
+      <circle cx="0" cy="0" r="30" fill="#fafafa" stroke="#111" stroke-width="1.1"/>
+      <line x1="-30" y1="0" x2="30" y2="0" class="horiz"/>
+      <line x1="0" y1="-30" x2="0" y2="30" class="horiz"/>
+      <path d="M-30,0 Q0,-19 30,0 M-30,0 Q0,19 30,0 M0,-30 Q-19,0 0,30 M0,-30 Q19,0 0,30" class="grid"/>
+      <line x1="-21" y1="-21" x2="21" y2="21" class="grid"/>
+      <line x1="-21" y1="21" x2="21" y2="-21" class="grid"/>
+      <circle cx="0" cy="0" r="2.6" class="vp"/>
+      <circle cx="-30" cy="0" r="2.2" class="vp"/><circle cx="30" cy="0" r="2.2" class="vp"/>
+      <circle cx="0" cy="-30" r="2.2" class="vp"/><circle cx="0" cy="30" r="2.2" class="vp"/>
+    </g>
+    <text x="82" y="97" text-anchor="middle" class="sub">5-Pt Fisheye, 4-Pt V &amp; 4-Pt H</text>
+  </g>
+
+  <!-- 4. 1-Point Perspective -->
+  <g transform="translate(8,128)">
+    <rect x="0" y="0" width="164" height="108" rx="4" class="frame"/>
+    <text x="82" y="14" text-anchor="middle" class="title">4. 1-Point Perspective</text>
+    <clipPath id="p1Clip"><rect x="14" y="22" width="136" height="66"/></clipPath>
+    <rect x="14" y="22" width="136" height="66" fill="#fafafa" stroke="#444" stroke-width="0.8"/>
+    <g clip-path="url(#p1Clip)">
+      <g class="grid">
+        <line x1="82" y1="52" x2="14" y2="22"/><line x1="82" y1="52" x2="48" y2="22"/>
+        <line x1="82" y1="52" x2="82" y2="22"/><line x1="82" y1="52" x2="116" y2="22"/>
+        <line x1="82" y1="52" x2="150" y2="22"/><line x1="82" y1="52" x2="14" y2="88"/>
+        <line x1="82" y1="52" x2="48" y2="88"/><line x1="82" y1="52" x2="82" y2="88"/>
+        <line x1="82" y1="52" x2="116" y2="88"/><line x1="82" y1="52" x2="150" y2="88"/>
+      </g>
+      <line x1="14" y1="52" x2="150" y2="52" class="horiz"/>
+      <circle cx="82" cy="52" r="3" class="vp"/>
+    </g>
+    <text x="82" y="100" text-anchor="middle" class="sub">VP1 + horizon &amp; verticals</text>
+  </g>
+
+  <!-- 5. 2-Point Perspective -->
+  <g transform="translate(188,128)">
+    <rect x="0" y="0" width="164" height="108" rx="4" class="frame"/>
+    <text x="82" y="14" text-anchor="middle" class="title">5. 2-Point Perspective</text>
+    <clipPath id="p2Clip"><rect x="14" y="22" width="136" height="66"/></clipPath>
+    <rect x="14" y="22" width="136" height="66" fill="#fafafa" stroke="#444" stroke-width="0.8"/>
+    <g clip-path="url(#p2Clip)">
+      <g class="grid">
+        <line x1="26" y1="52" x2="150" y2="22"/><line x1="26" y1="52" x2="150" y2="37"/>
+        <line x1="26" y1="52" x2="150" y2="67"/><line x1="26" y1="52" x2="150" y2="88"/>
+        <line x1="138" y1="52" x2="14" y2="22"/><line x1="138" y1="52" x2="14" y2="37"/>
+        <line x1="138" y1="52" x2="14" y2="67"/><line x1="138" y1="52" x2="14" y2="88"/>
+      </g>
+      <line x1="14" y1="52" x2="150" y2="52" class="horiz"/>
+      <circle cx="26" cy="52" r="3" class="vp"/>
+      <circle cx="138" cy="52" r="3" class="vp"/>
+    </g>
+    <text x="82" y="100" text-anchor="middle" class="sub">VP1, VP2 (spreadable off-page) + verticals</text>
+  </g>
+
+  <!-- 6. 3-Point Perspective -->
+  <g transform="translate(368,128)">
+    <rect x="0" y="0" width="164" height="108" rx="4" class="frame"/>
+    <text x="82" y="14" text-anchor="middle" class="title">6. 3-Point Perspective</text>
+    <clipPath id="p3Clip"><rect x="14" y="22" width="136" height="66"/></clipPath>
+    <rect x="14" y="22" width="136" height="66" fill="#fafafa" stroke="#444" stroke-width="0.8"/>
+    <g clip-path="url(#p3Clip)">
+      <g class="grid">
+        <line x1="26" y1="42" x2="150" y2="22"/><line x1="26" y1="42" x2="150" y2="62"/>
+        <line x1="26" y1="42" x2="150" y2="88"/>
+        <line x1="138" y1="42" x2="14" y2="22"/><line x1="138" y1="42" x2="14" y2="62"/>
+        <line x1="138" y1="42" x2="14" y2="88"/>
+        <line x1="82" y1="84" x2="24" y2="22"/><line x1="82" y1="84" x2="54" y2="22"/>
+        <line x1="82" y1="84" x2="82" y2="22"/><line x1="82" y1="84" x2="110" y2="22"/>
+        <line x1="82" y1="84" x2="140" y2="22"/>
+      </g>
+      <line x1="14" y1="42" x2="150" y2="42" class="horiz"/>
+      <circle cx="26" cy="42" r="3" class="vp"/>
+      <circle cx="138" cy="42" r="3" class="vp"/>
+      <circle cx="82" cy="84" r="3" class="vp"/>
+    </g>
+    <text x="82" y="100" text-anchor="middle" class="sub">VP1, VP2 + zenith or nadir VP3</text>
+  </g>
+</svg>

@@ -209,7 +209,7 @@
 }
 
 // Document setup wrapper
-#let guide_doc(title: "Monopainter User's Guide", version: "0.7", body) = {
+#let guide_doc(title: "Monopainter User's Guide", version: "0.8", body) = {
   set document(
     title: title,
     author: "Monopainter",

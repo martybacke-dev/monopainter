@@ -1,6 +1,6 @@
 #import "template.typ": *
 
-#show: guide_doc.with(title: "Monopainter User's Guide", version: "0.7")
+#show: guide_doc.with(title: "Monopainter User's Guide", version: "0.8")
 
 // ============================================================================
 // COVER PAGE
@@ -21,7 +21,7 @@
     [
       #text(size: 8.5pt, weight: "bold", tracking: 1.5pt, fill: muted)[SUPERNOTE STUDIO MANUAL]
       #v(-3pt)
-      #text(size: 9pt, fill: charcoal)[Edition 0.7 · Manta & Nomad]
+      #text(size: 9pt, fill: charcoal)[Edition 0.8 · Manta & Nomad]
     ],
   )
 
@@ -62,12 +62,12 @@
         #text(size: 7.8pt, fill: charcoal)[Gravity-driven wet pigment flow, instant hair-dryer freeze, oil load depletion, and palette rubbing.]
       ],
       [
-        #text(size: 8.5pt, weight: "bold", fill: ink)[#ic("shapes", size: 11pt) 36 Shapes & 7 Line Styles] \
-        #text(size: 7.8pt, fill: charcoal)[Arrows, axes, polygons, 3D solids with dashed hidden edges, and live rotate/scale handles.]
+        #text(size: 8.5pt, weight: "bold", fill: ink)[#ic("shapes", size: 11pt) 36 Shapes & Guide Grids] \
+        #text(size: 7.8pt, fill: charcoal)[36 vector shapes with 7 line styles, plus 6 perspective/curvilinear guide grids with assisted drawing.]
       ],
       [
-        #text(size: 8.5pt, weight: "bold", fill: ink)[#ic("layers", size: 11pt) 8 Layers, Masks & Paper Grain] \
-        #text(size: 7.8pt, fill: charcoal)[Non-destructive layer stacks, peelable page-wide masking fluid, and 4 tactile paper textures.]
+        #text(size: 8.5pt, weight: "bold", fill: ink)[#ic("layers", size: 11pt) 8 Layers, Masks & Timelapse] \
+        #text(size: 7.8pt, fill: charcoal)[Non-destructive layer stacks, peelable masking fluid, 4 paper grains, and MP4 timelapse export.]
       ],
     )
   ]
@@ -98,7 +98,7 @@
   #grid(
     columns: (1fr, auto),
     text(size: 8pt, fill: muted)[Formatted natively at 3:4 (300 PPI) for crisp grayscale reading on Supernote Nomad (7.8") and Manta (10.7").],
-    text(size: 8.5pt, weight: "bold", fill: ink)[Version 0.7],
+    text(size: 8.5pt, weight: "bold", fill: ink)[Version 0.8],
   )
 ]
 
@@ -174,6 +174,33 @@ Monopainter uses a single-file sketchbook format (`*.mpaint`) that bundles every
 - *Where exports live*: Exported PNG, PDF, and ZIP files save to `EXPORT/Monopainter/` on Supernote (or `Pictures/Monopainter/` on other tablets), or any custom folder you choose.
 - *Automatic saving & Cloud-safe recovery*: There is no manual Save button to forget. Unnamed drafts live safely in private app storage until you name them via *Save painting as…*. Named files automatically save within 60 seconds of drawing, whenever you leave Monopainter, and before opening or starting another painting. Working recovery snapshots stay in private storage so *Supernote Cloud sync* never creates duplicate conflict files while you sketch.
 
+== How to Install Monopainter <sec-install>
+#idx("Installing Monopainter") #idx("Sideloading") #idx("Mac installation") #idx("Windows installation")
+
+Installing Monopainter on your Supernote Manta or Nomad is quick, beginner-friendly, and requires *no technical background*.
+
+#callout("Easy & Virtually Zero Risk")[
+  Sideloading Monopainter simply means copying a standard Android app file (`Monopainter.apk`) onto your Supernote and tapping it to install—just like installing an app from a store. It *does not* root your tablet, *does not* modify Supernote's system software, and *does not* put your notes or warranty at risk. You can uninstall Monopainter in two taps anytime from *Settings → Apps*, and your saved paintings in `Document/Monopainter/` remain safely intact.
+]
+
+=== Step 1: Turn On Sideloading (One-Time Setup)
++ Swipe down from the top of your Supernote, tap *Settings → Security & Privacy*, and toggle *Sideloading* *ON* (only needed once).
+
+=== Step 2A: Windows Owners
++ Download the latest `Monopainter.apk` from GitHub Releases and plug your Supernote into your PC via USB-C.
++ Open *File Explorer*, click *Supernote*, open *Download* (or *Document*), and drag `Monopainter.apk` into it; unplug the cable.
++ On your Supernote, open *Files*, navigate to that folder, tap `Monopainter.apk`, and tap *Install*.
++ Launch *Monopainter* from the App Drawer and tap *Allow* for storage permission so paintings save in `Document/Monopainter/`.
+
+=== Step 2B: Mac Owners
+macOS Finder does not browse Android USB storage natively—choose either effortless option:
+- *Option 1 — Wireless via Browser (No Extra Apps)*: Download `Monopainter.apk` on your Mac. On the same Wi-Fi, swipe down on your Supernote and tap *Browse & Access*, type the shown `http://...` address into Safari or Chrome, open *Document* (or *INBOX*), and *Upload* `Monopainter.apk`. Turn off *Browse & Access*, open *Files* on Supernote, tap `Monopainter.apk`, and tap *Install*.
+- *Option 2 — USB with OpenMTP (Free Mac App)*: Open *OpenMTP* with your Supernote plugged in via USB-C, drag `Monopainter.apk` into *Download* or *Document*, unplug, tap it in *Files*, and tap *Install*.
+
+#callout("Updating Monopainter Later Is Even Faster")[
+  Copy the newer `Monopainter.apk` onto your Supernote and tap *Install*—*do not* uninstall first. Supernote updates in place and keeps all paintings, custom brushes, palettes, and settings untouched.
+]
+
 // ============================================================================
 // PART II — BEGINNER'S GUIDE
 // ============================================================================
@@ -220,7 +247,7 @@ Every control in Monopainter is organized into two clean strips along the edges 
 #spec_table(
   (auto, 1.1fr, 2.5fr),
   ("#", "Control", "What It Does"),
-  [#pin(1, size: 11pt)], [*File Menu* #ic("menu", size: 10pt)], [New, Open, Save as, Import image, Export, About, Fullscreen, and Settings.],
+  [#pin(1, size: 11pt)], [*File Menu* #ic("menu", size: 10pt)], [New, Open, Save as, Import image, Export, Record Timelapse, About, Fullscreen, Settings, and Open User's Guide (PDF).],
   [#pin(2, size: 11pt)], [*Undo / Redo* #ic("undo", size: 10pt)#ic("redo", size: 10pt)], [Step backward or forward (also 2-finger tap / 3-finger tap on canvas).],
   [#pin(3, size: 11pt)], [*Mask & Water* #ic("masking_fluid", size: 10pt)#ic("watercolor", size: 10pt)], [Masking fluid stencil, Watercolor mode droplet, and Canvas Wetness slider.],
   [#pin(4, size: 11pt)], [*Eyedropper* #ic("eyedropper", size: 10pt)], [Sample any visible shade directly from your painting.],
@@ -229,7 +256,7 @@ Every control in Monopainter is organized into two clean strips along the edges 
   [#pin(7, size: 11pt)], [*Page Controls*], [Previous/Next page, page thumbnail browser (`1/1`), and Page Actions menu.],
   [#pin(8, size: 11pt)], [*Brush Slots*], [Configurable quick-access brushes. Tap active slot for settings; tap `▸` for sub-brushes.],
   [#pin(9, size: 11pt)], [*Utility Tools*], [#ic("fill", size: 10pt) Fill, #ic("shapes", size: 10pt) Shapes, #ic("eraser", size: 10pt) Eraser, #ic("soften", size: 10pt) Blending stump, and #ic("lasso", size: 10pt) Lasso.],
-  [#pin(10, size: 11pt)], [*Layers & Zoom*], [#ic("layers", size: 10pt) Up to 8 layers + paper texture; #ic("zoom", size: 10pt) lock/unlock zoom & double-tap for 100%.],
+  [#pin(10, size: 11pt)], [*Layers, Grid & Zoom*], [#ic("layers", size: 10pt) Up to 8 layers (shows `2 of 4` when multi-layer) + paper texture; #ic("grid", size: 10pt) Guide grids & guided drawing lock; #ic("zoom", size: 10pt) lock/unlock zoom & double-tap for 100%.],
   [#pin(11, size: 11pt)], [*Sidebar Palette*], [#ic("palette", size: 10pt) Edit custom saved shade swatches; tap a swatch to pick or rub to load oil.],
   [#pin(12, size: 11pt)], [*Page Indicator*], [Always-visible page badge (`Pg 1`) anchored cleanly at the bottom of the toolbar.],
 )
@@ -452,16 +479,16 @@ The *Shapes* tool features a complete *6×6 vector icon grid* covering 36 geomet
 *Drawing & Adjusting a Shape:*
 - *Endpoint lines* (Line, Wavy Line, Arrow, Double Arrow): Drag from start to end, then drag either endpoint handle (`A`/`B`) or drag the shaft to reposition.
 - *Center-radius shapes* (Circle, Sphere): Touch the center and drag outward to set the radius.
-- *Uniform aspect shapes* (Square, Equilateral Triangle, Cube, Circle, Sphere): Automatically stay proportional as you drag corner scale dots.
+- *Proportion Lock & Freestyle Toggle* #idx("Proportion lock"): Check *Lock default proportion* in the Shapes panel to create any box-based shape (rectangles, polygons, stars, cones, cylinders, prisms, etc.) at its natural aspect ratio. While *any* shape is floating before commit, a *padlock badge* beside the rotate knob lets you tap to toggle between *Locked (default proportion)* and *Freestyle* X/Y resizing at any time.
 - *Rotate & Commit*: Drag the round rotation knob (snaps cleanly to 90° quarter turns within ±4°). Tap outside the frame to commit the shape permanently as a single undoable step.
 
 === Eraser #ic("eraser", size: 11pt) & Blending Stump #ic("soften", size: 11pt)
-- *Eraser*: At *0% Softness*, erases cleanly to reveal lower layers; above 0%, fades paint gradually as you rub. If your stylus has an *eraser tail* or *primary side button*, using it always engages the Eraser automatically without switching tools.
+- *Eraser*: At *0% Softness*, erases cleanly to reveal lower layers; above 0%, fades paint gradually as you rub. If your stylus has an *eraser tail* or *primary side button*, using it always engages the Eraser automatically without switching tools. When *Guided Drawing* is locked on, the Eraser also follows your active guide grid!
 - *Blending Stump*: Pulls and smudges existing tones smoothly in the direction you rub. Lower *Strength* blends subtly across repeated passes; higher *Strength* pulls bolder tonal transitions.
 
 === Lasso Selection #ic("lasso", size: 11pt)
 Draw a freehand loop around any artwork on the active layer to lift it cleanly:
-- *Transform*: Drag inside the frame to move, drag any corner dot to resize proportionally, or drag the round knob to rotate (with ±4° quarter-turn snapping).
+- *Transform & Proportion Padlock*: Drag inside the frame to move, drag any corner dot to resize, or drag the round knob to rotate (with ±4° quarter-turn snapping). Floating Lasso selections (and imported or pasted images) always start *locked to uniform proportion*—tap the *padlock badge* beside the action icons to unlock *Freestyle* X/Y stretching, or tap it again to re-lock.
 - *Copy, Paste, Duplicate & Delete*: Tap the floating action buttons (or tap the *Lasso* tool again when a selection is on the clipboard to *Paste*).
 - *Recolor with Fill*: Tap *Fill* #ic("fill", size: 10pt) while a selection is floating to tint its pixels to your current shade.
 - *Commit*: Tap outside the selection frame (or select another tool) to place it down as one undo step.
@@ -485,6 +512,7 @@ Monopainter gives you a full non-destructive studio stack on every page—up to 
   "screenshots/07_layers_panel.png",
   "Layers panel with 2 layers, eye toggles, opacity slider, and Paper Texture button.",
   [
+    - *Active Layer Indicator*: Whenever a page has more than one layer, the bottom of the *Layers* toolbar icon displays `<active> of <total>` (for example, `2 of 4`) so you can verify your active layer at a glance. On single-layer pages, no indicator is shown.
     - *Add layer*: Creates a blank transparent layer directly above the active layer (up to 8 per page).
     - *Select*: Tap any layer row to make it the active drawing target (indicated by `✓`). Upper layers cover lower layers.
     - *Visibility* #ic("layer_visible", size: 10pt)/#ic("layer_hidden", size: 10pt): Tap the eye icon to show or hide a layer on screen and in exports.
@@ -518,9 +546,48 @@ Tap *Paper: …* at the bottom of the *Layers* panel to give your page realistic
 - *Peel All Off* #ic("peel", size: 11pt): Press and hold the Masking Fluid icon until the *Peel* button pops out below it; tap *Peel* (or slide onto it and release) to lift all masking fluid off the page at once, revealing crisp protected highlights!
 
 // ----------------------------------------------------------------------------
-// CHAPTER 5: NAVIGATION, ROTATION, FULLSCREEN & PAGES
+// CHAPTER 5: GUIDE GRIDS & GUIDED DRAWING
 // ----------------------------------------------------------------------------
-== Chapter 5: Zoom, Rotation, Fullscreen & Pages <sec-navigation>
+== Chapter 5: Guide Grids & Guided Drawing <sec-grids>
+#idx("Guide grid") #idx("Guided drawing") #idx("Isometric grid") #idx("Curvilinear perspective") #idx("1-point perspective") #idx("2-point perspective") #idx("3-point perspective") #idx("Vanishing points")
+
+Monopainter includes a full studio perspective and grid system inspired by *Infinite Painter*. Each page stores its own non-destructive guide configuration—never consuming any of your 8 artwork layers, never interfering with fills or the eyedropper, and automatically carrying over whenever you *Duplicate* a page.
+
+#ui_figure(
+  "diagrams/guide_grids.svg",
+  "The 6 non-destructive guide grid modes: 2D Grid (Lines or Dots), Isometric, Curvilinear (5-Pt & 4-Pt), and 1-, 2-, and 3-Point Perspective.",
+  width: 100%,
+)
+
+=== Fast Left-Toolbar Grid Button #ic("grid", size: 11pt)
+The dedicated *Guide Grid* button on the side toolbar gives you three instant tap zones so you never lose drawing rhythm:
+- *Main icon tap*: Shows or hides the guide grid on the current page. When visible, the button outlines and shows the active grid badge (`Grid`, `Iso`, `5-Pt`, `4-Pt V`, `4-Pt H`, `1-Pt`, `2-Pt`, or `3-Pt`).
+- *Top-left padlock corner*: Toggles *Guided Drawing Lock* ON or OFF independently of visibility! When locked while the grid is hidden, the padlock closes and the bottom caption displays `Lock`—letting you sketch with clean guided lines on a completely uncluttered sheet.
+- *Edge chevron (`▸` portrait / `▾` landscape)*: Opens the full *Guide Grid* panel.
+
+=== The 6 Grid Modes & Curvilinear Variations
+Open the *Guide Grid* panel from the button's chevron to choose your grid type and fine-tune its geometry:
+- *1. Grid (Lines or Dots)*: Classic 2D square grid rendered as intersecting *Lines* or *Dots*, with adjustable *Spacing* (`16–256 px`) and *Angle* (`-90°` to `90°`).
+- *2. Isometric*: Triangular axonometric grid with adjustable *Spacing*, diagonal *Angle* (`15°–45°`; `30°` is classic isometric), and a *Show & guide vertical lines* toggle.
+- *3. Curvilinear (3 Variations)*:
+  - *5-Point Fisheye (`5-Pt`)*: Circular globe with a center vanishing point plus four cardinal perimeter vanishing points; horizontal and vertical lines curve smoothly as circular arcs while depth lines radiate from center.
+  - *4-Point Vertical Cylindrical (`4-Pt V`)*: Curved verticals converging toward top/bottom vanishing points paired with straight horizontals—ideal for tall architecture looking up or down.
+  - *4-Point Horizontal Panoramic (`4-Pt H`)*: Curved horizontals converging toward left/right vanishing points paired with straight verticals—ideal for wide streetscapes and vistas.
+  - Tune *Divisions* (`4–24`), *Size / Radius*, *Rotation*, and *Highlight horizon / frame*.
+- *4. 1-Point Perspective*: One vanishing point (`VP1`) with horizontal, vertical, and converging depth rays (`6–48` lines per VP), optional *Show horizon line*, and *Keep horizon level* toggle.
+- *5. 2-Point Perspective*: Two horizon vanishing points (`VP1`, `VP2`) with verticals, *Lines per VP*, and a *VP1–VP2 spread* slider that effortlessly pushes vanishing points far off-canvas for natural architectural proportion.
+- *6. 3-Point Perspective*: Adds a third *VP3* vanishing point above (zenith) or below (nadir) the horizon, adjustable via the *VP3 vertical* slider or direct dragging.
+
+=== On-Canvas Handle Editing, Placement & Guided Drawing
+- *Edit Handles*: Tap *Edit Handles* in the Grid panel to display high-contrast draggable targets (`VP1`, `VP2`, `VP3`, `Center`, `Size`, `Origin`, `Tilt`) directly on your canvas alongside a floating `Edit Grid: drag handles [Reset] [Done]` banner. Two-finger pinch-zoom and pan remain active while editing so you can zoom out and drag vanishing points beyond the page edges; accidental painting is blocked until you tap *Done*.
+- *Above vs. Below Artwork*: Choose *Above artwork* (default—automatically adapts contrast over dark ink so guides stay readable over shaded washes) or *Below artwork* (sits beneath Layer 1 like a paper template so opaque paint covers it). Adjust *Grid darkness* from `20%` to `100%`.
+- *Guided Drawing (Works Anywhere Between Grid Lines)*: Whenever the padlock is locked ON, starting a stroke with *any* brush, pencil, technical pen, airbrush, watercolor brush, or the *Eraser* locks onto the imaginary horizontal, vertical, isometric, perspective ray, or curvilinear arc passing through your exact pen-down point—based on the initial direction you move. Quick taps still place dots normally.
+- *Exporting with or without the Grid*: Hidden grids are *never* exported. When a page's grid is visible, *Menu → Export Drawing…* offers an optional *Include visible guide grid* checkbox (unchecked by default).
+
+// ----------------------------------------------------------------------------
+// CHAPTER 6: NAVIGATION, ROTATION, FULLSCREEN & PAGES
+// ----------------------------------------------------------------------------
+== Chapter 6: Zoom, Rotation, Fullscreen & Pages <sec-navigation>
 #idx("Zoom") #idx("Free rotation") #idx("App rotation") #idx("Fullscreen") #idx("Expand canvas") #idx("Multi-page sketchbook") #idx("Page thumbnails")
 
 === Zoom, Pan & Free Canvas Rotation #ic("zoom", size: 11pt)
@@ -550,10 +617,10 @@ Every `.mpaint` file is a complete multi-page sketchbook:
 - *Page Actions* #ic("page", size: 11pt): Add a new blank page after the current one, *Duplicate* the current page, *Delete* a page (asks for confirmation), *Clear page* (all layers, undoable), or *Clear layer* (active layer only, undoable).
 
 // ----------------------------------------------------------------------------
-// CHAPTER 6: FILES, IMPORT, EXPORT & APP SETTINGS
+// CHAPTER 7: FILES, TIMELAPSE, EXPORT & APP SETTINGS
 // ----------------------------------------------------------------------------
-== Chapter 6: Files, Import, Export & Settings <sec-files-settings>
-#idx("File menu") #idx("Import image") #idx("Export PNG") #idx("Export PDF") #idx("Export ZIP") #idx("Dithered export") #idx("App Settings")
+== Chapter 7: Files, Timelapse, Export & Settings <sec-files-settings>
+#idx("File menu") #idx("Import image") #idx("Timelapse video") #idx("Export PNG") #idx("Export PDF") #idx("Export ZIP") #idx("Dithered export") #idx("Include guide grid") #idx("App Settings")
 
 === File Menu & Importing Images #ic("menu", size: 11pt)
 #side_by_side(
@@ -563,11 +630,27 @@ Every `.mpaint` file is a complete multi-page sketchbook:
     - *New painting*: Starts a fresh blank sketchbook (prompts to name any unsaved draft first).
     - *Open painting*: Visual folder browser showing first-page thumbnails of all saved `.mpaint` books; supports subfolders.
     - *Save painting as…*: Names a draft—or saves a branch copy of an existing painting so the original stays preserved as it was.
-    - *Import image…* #ic("import", size: 11pt): Brings any PNG or JPEG onto your *Current layer* or a *New layer*, fitted to page or at *Actual size*, with 90° quarter-turn preview. It arrives floating with full move/scale/rotate handles.
-    - *About painting*: Displays exact pixel dimensions, page count, layer count, zoom/rotation state, and memory footprint.
+    - *Import image…* #ic("import", size: 11pt): Brings any PNG or JPEG onto your *Current layer* or a *New layer*, fitted to page or at *Actual size*, with 90° quarter-turn preview. Arrives floating with move/scale/rotate handles and proportion padlock.
   ],
   img_width: 40%,
 )
+
+- *Record / Stop Timelapse…* #ic("timelapse", size: 11pt): Records your painting session and exports a crisp MP4 video (see below).
+- *About painting*: Displays exact pixel dimensions, page count, layer count, zoom/rotation state, and memory footprint.
+- *Fullscreen…* & *Settings*: Layout visibility and app preferences.
+- *Open User's Guide (PDF)* #ic("guide", size: 11pt): Located at the very bottom of the menu (below *Settings*). Opens this illustrated manual with clickable TOC/Index links and keeps a copy updated in `Document/Monopainter/` for Supernote's Document Reader.
+
+=== Recording & Exporting Timelapse Videos #ic("timelapse", size: 11pt)
+Share your complete creative process as a clean MP4 video right from your Supernote:
+- *Starting a Recording*: Tap *Menu → Record Timelapse…* and pick one of four capture modes:
+  - *Canvas only (default)*: Clean, distraction-free frames of your artwork after each stroke.
+  - *Canvas + wet watercolor*: Also captures animated wet watercolor blooms and gravity drips as they spread.
+  - *Viewport (zoom & pan)*: Follows your live zooming, panning, and canvas rotation.
+  - *Full UI*: Captures the entire Monopainter workspace including toolbars and menus.
+- *Appearance*: Choose *Smooth grayscale* (best for phones, monitors, and social media) or *1-bit e-ink dot pattern* (authentic Supernote paper aesthetic).
+- *Stopping & Exporting*: While recording, a compact *`● REC`* badge floats unobtrusively in the corner of the canvas. Tap *`● REC`* or choose *Menu → Stop Timelapse…* (asks for confirmation so an accidental palm tap never interrupts your recording) to open *Export Timelapse*:
+  - Configure *File name*, *Pacing* (*Full speed* or fit to *15 s*, *30 s*, or *60 s*), *Frame rate* (*15*, *24*, or *30 fps*), *Final-frame hold* (*Off*, *2*, *3*, or *5 s*), *Resolution* (*720p*, *1080p*, or *Native*), *Orientation matching*, and destination folder.
+  - Internal temporary capture frames are automatically deleted as soon as the MP4 finishes exporting—or immediately if you discard/cancel the recording—so storage never fills up.
 
 === Exporting Your Artwork (PNG, PDF & ZIP) #ic("export", size: 11pt)
 #side_by_side(
@@ -580,21 +663,22 @@ Every `.mpaint` file is a complete multi-page sketchbook:
       - *PDF (`.pdf`)*: Compact single- or multi-page PDF ready for Supernote's Document Reader, printing, or sharing.
       - *ZIP of PNGs (`.zip`)*: All pages exported as numbered PNGs in one archive.
     - *Appearance*:
-      - *Smooth grayscale (unchecked)*: Best for sharing on phones/computers, editing, or printing.
-      - *1-bit e-ink dot pattern (checked)*: Exports exact calibrated black-and-white dots—choose page size, Manta/Nomad screen resolution, or custom pixel dimensions for crisp 1:1 Supernote viewing.
-    - *Destination*: Defaults to `EXPORT/Monopainter/` on Supernote; tap *Change…* to choose any folder.
+      - *Smooth grayscale (unchecked)*: Best for sharing, editing, or printing.
+      - *1-bit e-ink dot pattern (checked)*: Exact calibrated dots—choose page size, Manta/Nomad screen, or custom pixels.
   ],
-  img_width: 45%,
+  img_width: 44%,
 )
+
+- *Include visible guide grid*: Appears automatically only when a page's guide grid is visible (unchecked by default). Hidden grids are never exported.
+- *Destination*: Defaults to `EXPORT/Monopainter/` on Supernote; tap *Change…* to choose any folder.
 
 === App Settings #ic("settings", size: 11pt)
 Open *Menu → Settings* to tailor Monopainter to your hand, eyes, and workflow.
 
 #side_by_side(
   "screenshots/13_settings_dialog.png",
-  "App Settings dialog featuring direct access to this User's Guide.",
+  "App Settings dialog for hand layout, typography, real-media physics, and toolbar order.",
   [
-    - *Open User's Guide (PDF)*: Opens this illustrated manual right inside Monopainter with clickable TOC/Index links and keeps a copy updated in `Document/Monopainter/` for Supernote's Document Reader.
     - *Drawing hand*: Switches toolbar placement between *Right-handed* (left rail) and *Left-handed* (right rail).
     - *Turn to landscape / portrait*: Manual orientation toggle.
     - *Settings text size & Tooltip display*: Switch between *Medium* and *Large* bold typography and adjust tooltip timeout (`1–15 s`).
@@ -608,7 +692,7 @@ Open *Menu → Settings* to tailor Monopainter to your hand, eyes, and workflow.
 - *Brush cursor & outline*: Set system default (*Off*, *Hover only*, *While drawing*) and customize outline thickness (`1–6 px`) with live dark/light contrast preview.
 - *Screen drawing*: Choose *Fast e-ink* (native low-latency graphics) or *Standard Android* fallback.
 - *Nomad Simulation Mode* (Manta): Previews the 7.8" Nomad workspace centered on the Manta panel.
-- *Toolbar*: Set visible *Brush slots* (`2–8`), toggle individual toolbar items on/off, and reorder entries up/down.
+- *Toolbar*: Set visible *Brush slots* (`2–8`), toggle individual toolbar items (including *Layers*, *Guide grid*, *Zoom*, and *Palette*) on/off, and reorder entries up/down.
 
 // ============================================================================
 // PART IV — FAQ & TROUBLESHOOTING
@@ -687,8 +771,13 @@ Open *Menu → Settings* to tailor Monopainter to your hand, eyes, and workflow.
 )
 
 #qa(
+  "Can I use guided perspective drawing without seeing the grid lines on screen?",
+  [#idx("Hidden guided drawing") Yes! Tap the *top-left padlock corner* of the *Guide Grid* #ic("grid", size: 10pt) button on the toolbar to lock Guided Drawing ON, then tap the main grid icon to hide the visible grid lines. The padlock stays closed (with a `Lock` label) and all brushes and the eraser continue following your perspective or grid trajectories invisibly.],
+)
+
+#qa(
   "Can I view or annotate this User's Guide in Supernote's built-in Document Reader?",
-  [#idx("Supernote Document Reader") Yes! Whenever you open this guide from *Menu → Settings* (or tap *Save PDF* in the viewer bar), Monopainter saves an up-to-date copy to `Document/Monopainter/Monopainter_Users_Guide.pdf`. Open Supernote's *Files → Document → Monopainter* anytime to read, bookmark, or scribble handwritten notes on it.],
+  [#idx("Supernote Document Reader") Yes! Whenever you open this guide from *Menu → Open User's Guide (PDF)* (at the bottom of the main menu, below *Settings*) or tap *Save PDF* in the viewer bar, Monopainter saves an up-to-date copy to `Document/Monopainter/Monopainter_Users_Guide.pdf`. Open Supernote's *Files → Document → Monopainter* anytime to read, bookmark, or scribble handwritten notes on it.],
 )
 
 #qa(

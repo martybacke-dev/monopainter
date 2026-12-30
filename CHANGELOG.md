@@ -4,7 +4,13 @@ User-facing changes since the last release. Add an entry under **Unreleased**
 with each change; when cutting a release, turn that section into
 `dist/RELEASE_NOTES.md` and retitle it with the new version.
 
-## 0.7 (Unreleased)
+## 0.8 (Unreleased)
+
+- **Updated Illustrated User's Guide (Edition 0.8)**: Added a non-technical
+  **How to Install Monopainter** section (with Mac and Windows steps), a full
+  **Guide Grids & Guided Drawing** chapter with diagram, **Timelapse Video**
+  recording/export documentation, Shapes & Lasso proportion-lock badges, the
+  Layers active-layer badge, and updated File Menu references.
 
 - **Guide Grids & Guided Drawing**: Added a dedicated **Guide Grid** control
   to the side toolbar (with quick-tap visibility toggle, top-left padlock

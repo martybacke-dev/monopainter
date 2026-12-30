@@ -2,11 +2,12 @@ package io.github.mpdairy.monopaint;
 
 /** Pure-Java unit checks for {@link TimelapsePlan}. */
 public final class TimelapseChecks {
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         checkFrameSampling();
         checkDimensions();
         checkHoldAndSummary();
         checkEnums();
+        checkMp4Muxer();
         System.out.println("PASS: TimelapseChecks");
     }
 
@@ -59,6 +60,32 @@ public final class TimelapseChecks {
         check(TimelapsePlan.Mode.fromName("invalid") == TimelapsePlan.Mode.CANVAS_ONLY, "Unknown mode falls back to CANVAS_ONLY");
         check(TimelapsePlan.DurationPreset.fromName("SEC_30") == TimelapsePlan.DurationPreset.SEC_30, "DurationPreset lookup");
         check(TimelapsePlan.ResolutionPreset.fromName("P720") == TimelapsePlan.ResolutionPreset.P720, "ResolutionPreset lookup");
+    }
+
+    private static void checkMp4Muxer() throws Exception {
+        java.io.File temp = java.io.File.createTempFile("mp4muxer_check_", ".mp4");
+        try {
+            byte[] sps = new byte[]{0x00, 0x00, 0x00, 0x01, 0x67, 0x42, 0x00, 0x1F, (byte) 0x95};
+            byte[] pps = new byte[]{0x00, 0x00, 0x00, 0x01, 0x68, (byte) 0xCE, 0x3C, (byte) 0x80};
+            byte[] idr = new byte[]{0x00, 0x00, 0x00, 0x01, 0x65, (byte) 0x88, 0x01, 0x02, 0x03};
+            byte[] pFrame = new byte[]{0x00, 0x00, 0x01, 0x41, (byte) 0x9A, 0x04, 0x05};
+            try (Mp4Muxer muxer = new Mp4Muxer(temp, 1440, 1088, 24, 90)) {
+                muxer.setConfig(sps, pps);
+                muxer.writeAnnexBSample(idr, 0, idr.length, true);
+                muxer.writeAnnexBSample(pFrame, 0, pFrame.length, false);
+                muxer.finish();
+            }
+            byte[] bytes = java.nio.file.Files.readAllBytes(temp.toPath());
+            String ascii = new String(bytes, java.nio.charset.StandardCharsets.ISO_8859_1);
+            check(ascii.contains("ftypisom"), "MP4 must contain ftyp box");
+            check(ascii.contains("mdat"), "MP4 must contain mdat box");
+            check(ascii.contains("moov"), "MP4 must contain moov box");
+            check(ascii.contains("avc1") && ascii.contains("avcC"), "MP4 must contain avc1/avcC config");
+            check(ascii.contains("stts") && ascii.contains("stss") && ascii.contains("stsz") && ascii.contains("stco"),
+                    "MP4 must contain sample table boxes");
+        } finally {
+            temp.delete();
+        }
     }
 
     private static void check(boolean condition, String message) {

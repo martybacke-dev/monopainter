@@ -7,12 +7,12 @@ import java.util.function.Predicate;
 final class ExportNaming {
     private ExportNaming() { }
 
-    /** Strips a trailing .png, .pdf, or .zip extension (case-insensitive) and trims whitespace. */
+    /** Strips a trailing .png, .pdf, .zip, or .mp4 extension (case-insensitive) and trims whitespace. */
     static String stripExtension(String raw) {
         if (raw == null) return "";
         String value = raw.trim();
         String lower = value.toLowerCase(Locale.ROOT);
-        if (lower.endsWith(".png") || lower.endsWith(".pdf") || lower.endsWith(".zip")) {
+        if (lower.endsWith(".png") || lower.endsWith(".pdf") || lower.endsWith(".zip") || lower.endsWith(".mp4")) {
             return value.substring(0, value.length() - 4).trim();
         }
         return value;

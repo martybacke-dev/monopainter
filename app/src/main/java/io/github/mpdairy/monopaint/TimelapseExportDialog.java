@@ -7,6 +7,7 @@ import android.content.UriPermission;
 import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -617,7 +618,10 @@ final class TimelapseExportDialog {
         if (tree != null) {
             writeTree(file, writer);
         } else if (directory != null || Build.VERSION.SDK_INT < 29) {
-            writePlainAtomic(plainFile(file), writer);
+            File target = plainFile(file);
+            writePlainAtomic(target, writer);
+            // Notify Android MediaScanner so the new MP4 appears immediately over USB MTP.
+            MediaScannerConnection.scanFile(app, new String[]{target.getAbsolutePath()}, new String[]{MIME_MP4}, null);
         } else {
             writeShared(file, writer);
         }

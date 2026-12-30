@@ -31,7 +31,7 @@ public final class WidthInstrumentation extends Instrumentation {
     boolean rotationPromptOnly;
     private boolean brushPerfOnly;
     private boolean storageOnly;
-    private boolean orientationOnly, layersOnly, toolbarOnly, gradientOnly, airbrushOnly, eraseOnly, zoomOnly;
+    private boolean orientationOnly, layersOnly, toolbarOnly, gradientOnly, airbrushOnly, eraseOnly, zoomOnly, timelapseOnly;
     private NativePen pen;
     private volatile CountDownLatch complete;
     private volatile double measured;
@@ -78,6 +78,7 @@ public final class WidthInstrumentation extends Instrumentation {
         orientationOnly = args != null && "true".equals(args.getString("orientationOnly"));
         paletteOnly = args != null && "true".equals(args.getString("paletteOnly"));
         palettePerfOnly = args != null && "true".equals(args.getString("palettePerfOnly"));
+        timelapseOnly = args != null && "true".equals(args.getString("timelapseOnly"));
         start();
     }
     /**
@@ -96,9 +97,10 @@ public final class WidthInstrumentation extends Instrumentation {
         Bundle result = new Bundle();
         StringBuilder report = new StringBuilder();
         allowSharedStorage();
-        if (edgeBarsOnly || fullscreenOnly || colorBarOnly || settingsOnly || pagesOnly || nomadOnly || pickerOnly || shapesPerfOnly || shapesOnly || palettePerfOnly || paletteOnly || paintOnly || brushOnly || brushPerfOnly || storageOnly || orientationOnly || layersOnly || toolbarOnly || gradientOnly || airbrushOnly || eraseOnly || zoomOnly) {
+        if (edgeBarsOnly || fullscreenOnly || colorBarOnly || settingsOnly || pagesOnly || nomadOnly || pickerOnly || shapesPerfOnly || shapesOnly || palettePerfOnly || paletteOnly || paintOnly || brushOnly || brushPerfOnly || storageOnly || orientationOnly || layersOnly || toolbarOnly || gradientOnly || airbrushOnly || eraseOnly || zoomOnly || timelapseOnly) {
             try {
-                if (edgeBarsOnly) EdgeBarChecks.run(this,report);
+                if (timelapseOnly) TimelapseEncodeChecks.run(this, report);
+                else if (edgeBarsOnly) EdgeBarChecks.run(this,report);
                 else if (fullscreenOnly) FullscreenChecks.run(this,report);
                 else if (colorBarOnly) ColorBarChecks.run(this,report,pageFeedbackOnly);
                 else if (settingsOnly) ShapeUiChecks.run(this,report,false,false,false,false,true);

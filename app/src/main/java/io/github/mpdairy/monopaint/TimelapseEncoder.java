@@ -11,18 +11,23 @@ import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
 import android.media.MediaCodecList;
 import android.media.MediaFormat;
-import android.media.MediaMuxer;
+import android.util.Range;
 import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Encodes a sequence of internal scratch frame files into a standard H.264/AVC MP4 video using
  * Android's built-in {@link MediaCodec} and {@link MediaMuxer} (API 27+, zero third-party deps).
- * Because MonoPaint artwork is monochrome, YUV420 encoding writes calibrated luma directly and
- * fills U/V chroma planes with neutral 128.
+ *
+ * <p>Handles encoder resolution limits cleanly: when a portrait frame exceeds an encoder's
+ * landscape-oriented maximum dimensions (e.g. Supernote's 1280×720 software AVC or 1920×1088
+ * hardware AVC), frames are encoded rotated 90° CCW in landscape and tagged with
+ * {@link MediaMuxer#setOrientationHint(int)} = 90 so every player displays them upright.
  */
 final class TimelapseEncoder {
     private static final String MIME_AVC = MediaFormat.MIMETYPE_VIDEO_AVC;
@@ -34,6 +39,23 @@ final class TimelapseEncoder {
 
     interface ProgressCallback {
         void onProgress(int completedFrames, int totalFrames, String phaseText);
+    }
+
+    private static final class ConfiguredEncoder {
+        final MediaCodec codec;
+        final int encWidth;
+        final int encHeight;
+        /** Extra CCW quarter-turns applied before encoding; matched by {@link #orientationHint}. */
+        final int encodeQuarterTurns;
+        final int orientationHint;
+
+        ConfiguredEncoder(MediaCodec codec, int encWidth, int encHeight, int encodeQuarterTurns, int orientationHint) {
+            this.codec = codec;
+            this.encWidth = encWidth;
+            this.encHeight = encHeight;
+            this.encodeQuarterTurns = encodeQuarterTurns;
+            this.orientationHint = orientationHint;
+        }
     }
 
     private TimelapseEncoder() { }
@@ -57,21 +79,23 @@ final class TimelapseEncoder {
             throw new IOException("No frames recorded");
         }
         int totalFrames = selectedIndices.length + Math.max(0, holdFrames);
-        int bitRate = Math.max(1_500_000, Math.min(8_000_000, (int) ((long) outWidth * outHeight * fps / 8L)));
 
-        MediaCodec codec = null;
-        MediaMuxer muxer = null;
-        boolean muxerStarted = false;
-        int trackIndex = -1;
-        Bitmap work = Bitmap.createBitmap(outWidth, outHeight, Bitmap.Config.ARGB_8888);
-        Canvas workCanvas = new Canvas(work);
-        Paint drawPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
-        int[] pixels = new int[outWidth * outHeight];
-        int quarterTurns = ((extraQuarterTurns % 4) + 4) % 4;
+        ConfiguredEncoder enc = null;
+        Mp4Muxer muxer = null;
+        Bitmap work = null;
 
         try {
-            codec = createAndStartEncoder(outWidth, outHeight, fps, bitRate);
-            muxer = new MediaMuxer(outputMp4.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            enc = createAndStartEncoder(outWidth, outHeight, fps);
+            int encW = enc.encWidth;
+            int encH = enc.encHeight;
+            int quarterTurns = (((extraQuarterTurns + enc.encodeQuarterTurns) % 4) + 4) % 4;
+
+            work = Bitmap.createBitmap(encW, encH, Bitmap.Config.ARGB_8888);
+            Canvas workCanvas = new Canvas(work);
+            Paint drawPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
+            int[] pixels = new int[encW * encH];
+
+            muxer = new Mp4Muxer(outputMp4, encW, encH, fps, enc.orientationHint);
             MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
 
             int encodedIndex = 0;
@@ -84,7 +108,6 @@ final class TimelapseEncoder {
                         ? selectedIndices[i]
                         : selectedIndices[selectedIndices.length - 1];
 
-                // Avoid re-decoding the same frame for repeated hold frames or duplicate indices.
                 if (srcIdx != lastDecodedIdx) {
                     File frameFile = scratchFrames.get(srcIdx);
                     Bitmap decoded = BitmapFactory.decodeFile(frameFile.getAbsolutePath());
@@ -92,11 +115,11 @@ final class TimelapseEncoder {
                         throw new IOException("Could not read recorded frame " + (srcIdx + 1));
                     }
                     try {
-                        renderFitted(decoded, workCanvas, outWidth, outHeight, quarterTurns, drawPaint);
+                        renderFitted(decoded, workCanvas, encW, encH, quarterTurns, drawPaint);
                     } finally {
                         decoded.recycle();
                     }
-                    work.getPixels(pixels, 0, outWidth, 0, 0, outWidth, outHeight);
+                    work.getPixels(pixels, 0, encW, 0, 0, encW, encH);
                     lastDecodedIdx = srcIdx;
                 }
 
@@ -104,15 +127,13 @@ final class TimelapseEncoder {
                 boolean fed = false;
                 while (!fed) {
                     if (cancelled != null && cancelled.get()) throw new CancelledException();
-                    int inputIndex = codec.dequeueInputBuffer(TIMEOUT_US);
+                    int inputIndex = enc.codec.dequeueInputBuffer(TIMEOUT_US);
                     if (inputIndex >= 0) {
-                        int size = fillYuv420Input(codec, inputIndex, pixels, outWidth, outHeight);
-                        codec.queueInputBuffer(inputIndex, 0, size, ptsUs, 0);
+                        int size = fillYuv420Input(enc.codec, inputIndex, pixels, encW, encH);
+                        enc.codec.queueInputBuffer(inputIndex, 0, size, ptsUs, 0);
                         fed = true;
                     }
-                    int[] state = drainOutput(codec, muxer, bufferInfo, trackIndex, muxerStarted, false);
-                    trackIndex = state[0];
-                    muxerStarted = state[1] != 0;
+                    drainOutput(enc.codec, muxer, bufferInfo, false);
                 }
 
                 encodedIndex++;
@@ -124,77 +145,85 @@ final class TimelapseEncoder {
             if (cancelled != null && cancelled.get()) throw new CancelledException();
             if (progress != null) progress.onProgress(totalFrames, totalFrames, "Finalizing MP4…");
 
-            // Signal end of stream.
             boolean eosSent = false;
             while (!eosSent) {
                 if (cancelled != null && cancelled.get()) throw new CancelledException();
-                int inputIndex = codec.dequeueInputBuffer(TIMEOUT_US);
+                int inputIndex = enc.codec.dequeueInputBuffer(TIMEOUT_US);
                 if (inputIndex >= 0) {
                     long ptsUs = encodedIndex * 1_000_000L / fps;
-                    codec.queueInputBuffer(inputIndex, 0, 0, ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                    enc.codec.queueInputBuffer(inputIndex, 0, 0, ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                     eosSent = true;
                 } else {
-                    int[] state = drainOutput(codec, muxer, bufferInfo, trackIndex, muxerStarted, false);
-                    trackIndex = state[0];
-                    muxerStarted = state[1] != 0;
+                    drainOutput(enc.codec, muxer, bufferInfo, false);
                 }
             }
 
-            int[] finalState = drainOutput(codec, muxer, bufferInfo, trackIndex, muxerStarted, true);
-            muxerStarted = finalState[1] != 0;
-            if (!muxerStarted) {
-                throw new IOException("Video encoder produced no output");
-            }
+            drainOutput(enc.codec, muxer, bufferInfo, true);
+            muxer.finish();
         } catch (IOException | RuntimeException error) {
             outputMp4.delete();
             if (error instanceof IOException) throw (IOException) error;
             throw new IOException("Video encoding failed: " + error.getMessage(), error);
         } finally {
-            work.recycle();
-            if (codec != null) {
-                try { codec.stop(); } catch (RuntimeException ignored) { }
-                try { codec.release(); } catch (RuntimeException ignored) { }
+            if (work != null) work.recycle();
+            if (enc != null) {
+                try { enc.codec.stop(); } catch (RuntimeException ignored) { }
+                try { enc.codec.release(); } catch (RuntimeException ignored) { }
             }
             if (muxer != null) {
-                if (muxerStarted) {
-                    try { muxer.stop(); } catch (RuntimeException ignored) { }
-                }
-                try { muxer.release(); } catch (RuntimeException ignored) { }
+                try { muxer.close(); } catch (IOException | RuntimeException ignored) { }
             }
+        }
+
+        if (!outputMp4.isFile() || outputMp4.length() < 512) {
+            outputMp4.delete();
+            throw new IOException("Encoded MP4 file was empty");
         }
     }
 
-    private static MediaCodec createAndStartEncoder(int width, int height, int fps, int bitRate) throws IOException {
-        MediaFormat format = MediaFormat.createVideoFormat(MIME_AVC, width, height);
-        format.setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
-        format.setInteger(MediaFormat.KEY_BIT_RATE, bitRate);
-        format.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
-        format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
-
-        // First try default system AVC encoder (hardware where available).
-        try {
-            MediaCodec codec = MediaCodec.createEncoderByType(MIME_AVC);
-            try {
-                codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
-                codec.start();
-                return codec;
-            } catch (RuntimeException firstFailure) {
-                try { codec.release(); } catch (RuntimeException ignored) { }
-            }
-        } catch (IOException | RuntimeException ignored) { }
-
-        // Fall back to any available AVC encoder (preferring Android software codecs).
+    /**
+     * Selects an AVC encoder, preferring hardware encoders (e.g. Supernote's 1080p RK3566 AVC
+     * encoder) and falling back to Google's software AVC encoder, fitting dimensions to the
+     * encoder's declared {@link MediaCodecInfo.VideoCapabilities}.
+     */
+    private static ConfiguredEncoder createAndStartEncoder(int reqWidth, int reqHeight, int fps) throws IOException {
         MediaCodecList list = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
-        IOException lastError = null;
+        ArrayList<MediaCodecInfo> software = new ArrayList<>();
+        ArrayList<MediaCodecInfo> hardware = new ArrayList<>();
         for (MediaCodecInfo info : list.getCodecInfos()) {
-            if (!info.isEncoder()) continue;
-            if (!supportsAvc(info)) continue;
+            if (!info.isEncoder() || !supportsAvc(info)) continue;
+            String lower = info.getName().toLowerCase(Locale.ROOT);
+            if (lower.startsWith("c2.android.") || lower.startsWith("omx.google.")) {
+                software.add(info);
+            } else {
+                hardware.add(info);
+            }
+        }
+        ArrayList<MediaCodecInfo> candidates = new ArrayList<>(software.size() + hardware.size());
+        candidates.addAll(hardware);
+        candidates.addAll(software);
+
+        IOException lastError = null;
+        for (MediaCodecInfo info : candidates) {
+            int[] fit = fitForEncoder(info, reqWidth, reqHeight);
+            int encW = fit[0];
+            int encH = fit[1];
+            int encQuarterTurns = fit[2];
+            int orientationHint = fit[3];
+            int bitRate = Math.max(1_500_000, Math.min(8_000_000, (int) ((long) encW * encH * fps / 8L)));
+
             MediaCodec codec = null;
             try {
                 codec = MediaCodec.createByCodecName(info.getName());
+                MediaFormat format = MediaFormat.createVideoFormat(MIME_AVC, encW, encH);
+                format.setInteger(MediaFormat.KEY_COLOR_FORMAT,
+                        MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible);
+                format.setInteger(MediaFormat.KEY_BIT_RATE, bitRate);
+                format.setInteger(MediaFormat.KEY_FRAME_RATE, fps);
+                format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2);
                 codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
                 codec.start();
-                return codec;
+                return new ConfiguredEncoder(codec, encW, encH, encQuarterTurns, orientationHint);
             } catch (IOException | RuntimeException error) {
                 lastError = error instanceof IOException ? (IOException) error : new IOException(error);
                 if (codec != null) {
@@ -203,6 +232,71 @@ final class TimelapseEncoder {
             }
         }
         throw lastError != null ? lastError : new IOException("No H.264 video encoder available on this device");
+    }
+
+    /**
+     * Returns {@code {encWidth, encHeight, encodeQuarterTurns, muxerOrientationHint}} guaranteed
+     * to fit within the encoder's {@link MediaCodecInfo.VideoCapabilities}.
+     */
+    private static int[] fitForEncoder(MediaCodecInfo info, int reqW, int reqH) {
+        MediaCodecInfo.VideoCapabilities caps = null;
+        try {
+            MediaCodecInfo.CodecCapabilities cc = info.getCapabilitiesForType(MIME_AVC);
+            if (cc != null) caps = cc.getVideoCapabilities();
+        } catch (RuntimeException ignored) { }
+
+        if (caps == null) {
+            return new int[]{align16(reqW), align16(reqH), 0, 0};
+        }
+
+        // 1. Direct fit without rotation.
+        int w = align16(reqW);
+        int h = align16(reqH);
+        if (caps.isSizeSupported(w, h)) {
+            return new int[]{w, h, 0, 0};
+        }
+
+        // 2. If portrait and swapped landscape fits directly, encode rotated 90° CCW + hint 90°.
+        if (reqH > reqW && caps.isSizeSupported(h, w)) {
+            return new int[]{h, w, 3, 90};
+        }
+
+        // 3. Scale down to fit within supported width/height bounds.
+        Range<Integer> widths = caps.getSupportedWidths();
+        Range<Integer> heights = caps.getSupportedHeights();
+        int maxW = widths.getUpper();
+        int maxH = heights.getUpper();
+        int minW = Math.max(16, widths.getLower());
+        int minH = Math.max(16, heights.getLower());
+
+        boolean rotateToLandscape = reqH > reqW && maxW > maxH;
+        int srcW = rotateToLandscape ? reqH : reqW;
+        int srcH = rotateToLandscape ? reqW : reqH;
+        double scale = Math.min(1.0, Math.min(maxW / (double) srcW, maxH / (double) srcH));
+        int fitW = clamp(align16Floor(srcW * scale), minW, maxW);
+        int fitH = clamp(align16Floor(srcH * scale), minH, maxH);
+
+        // Step down if aspect/block-count limit still rejects it.
+        while (!caps.isSizeSupported(fitW, fitH) && fitW > minW && fitH > minH) {
+            fitW = Math.max(minW, align16Floor(fitW * 0.9));
+            fitH = Math.max(minH, align16Floor(fitH * 0.9));
+        }
+
+        return rotateToLandscape
+                ? new int[]{fitW, fitH, 3, 90}
+                : new int[]{fitW, fitH, 0, 0};
+    }
+
+    private static int align16(double value) {
+        return Math.max(16, ((int) Math.round(value / 16.0)) * 16);
+    }
+
+    private static int align16Floor(double value) {
+        return Math.max(16, ((int) Math.floor(value / 16.0)) * 16);
+    }
+
+    private static int clamp(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
     }
 
     private static boolean supportsAvc(MediaCodecInfo info) {
@@ -235,7 +329,6 @@ final class TimelapseEncoder {
         if (image != null) {
             try {
                 Image.Plane[] planes = image.getPlanes();
-                // Y plane (luminance)
                 ByteBuffer yBuf = planes[0].getBuffer();
                 int yRowStride = planes[0].getRowStride();
                 int yPixelStride = planes[0].getPixelStride();
@@ -252,7 +345,6 @@ final class TimelapseEncoder {
                         yBuf.put(rowBase + col * yPixelStride, (byte) yVal);
                     }
                 }
-                // U and V planes: neutral 128 for crisp grayscale.
                 int chromaW = width / 2;
                 int chromaH = height / 2;
                 for (int p = 1; p <= 2 && p < planes.length; p++) {
@@ -272,7 +364,6 @@ final class TimelapseEncoder {
             }
         }
 
-        // Fallback if getInputImage() is unavailable: write tightly packed NV12/I420 neutral chroma.
         ByteBuffer input = codec.getInputBuffer(inputIndex);
         if (input == null) return 0;
         input.clear();
@@ -290,29 +381,45 @@ final class TimelapseEncoder {
         return ySize + uvSize;
     }
 
-    private static int[] drainOutput(
+    private static void drainOutput(
             MediaCodec codec,
-            MediaMuxer muxer,
+            Mp4Muxer muxer,
             MediaCodec.BufferInfo info,
-            int trackIndex,
-            boolean muxerStarted,
             boolean waitForEos) throws IOException {
+        int emptyTries = 0;
         while (true) {
             int status = codec.dequeueOutputBuffer(info, waitForEos ? TIMEOUT_US : 0L);
             if (status == MediaCodec.INFO_TRY_AGAIN_LATER) {
                 if (!waitForEos) break;
+                if (++emptyTries > 500) {
+                    throw new IOException("Timed out waiting for video encoder to finish");
+                }
             } else if (status == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
-                if (muxerStarted) throw new IOException("Encoder output format changed mid-stream");
-                trackIndex = muxer.addTrack(codec.getOutputFormat());
-                muxer.start();
-                muxerStarted = true;
+                MediaFormat outFmt = codec.getOutputFormat();
+                byte[] sps = copyByteBuffer(outFmt.getByteBuffer("csd-0"));
+                byte[] pps = copyByteBuffer(outFmt.getByteBuffer("csd-1"));
+                muxer.setConfig(sps, pps);
             } else if (status >= 0) {
+                emptyTries = 0;
                 ByteBuffer encoded = codec.getOutputBuffer(status);
-                if (encoded != null && (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && info.size > 0) {
-                    if (!muxerStarted) throw new IOException("Muxer has not started");
+                if (encoded != null && info.size > 0) {
+                    byte[] bytes = new byte[info.size];
                     encoded.position(info.offset);
-                    encoded.limit(info.offset + info.size);
-                    muxer.writeSampleData(trackIndex, encoded, info);
+                    encoded.get(bytes);
+                    if ((info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+                        ArrayList<byte[]> nals = Mp4Muxer.splitAnnexB(bytes, 0, bytes.length);
+                        byte[] sps = null, pps = null;
+                        for (byte[] nal : nals) {
+                            if (nal.length == 0) continue;
+                            int type = nal[0] & 0x1F;
+                            if (type == 7) sps = nal;
+                            else if (type == 8) pps = nal;
+                        }
+                        muxer.setConfig(sps, pps);
+                    } else {
+                        boolean key = (info.flags & MediaCodec.BUFFER_FLAG_KEY_FRAME) != 0;
+                        muxer.writeAnnexBSample(bytes, 0, bytes.length, key);
+                    }
                 }
                 codec.releaseOutputBuffer(status, false);
                 if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
@@ -320,6 +427,13 @@ final class TimelapseEncoder {
                 }
             }
         }
-        return new int[]{trackIndex, muxerStarted ? 1 : 0};
+    }
+
+    private static byte[] copyByteBuffer(ByteBuffer buf) {
+        if (buf == null) return null;
+        ByteBuffer dup = buf.duplicate();
+        byte[] out = new byte[dup.remaining()];
+        dup.get(out);
+        return out;
     }
 }

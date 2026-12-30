@@ -179,9 +179,19 @@ public final class BrushSizeGestureChecks {
         check(g.onFingerEvent(BrushSizeGesture.ACTION_UP, 8400, new int[]{0}, new float[]{100}, new float[]{100}, 24),
                 "consumed initial lift keeps box open");
         check(g.state() == BrushSizeGesture.State.ARMED, "stays ARMED after initial hold lifts");
-        // A fresh finger tap after lifting dismisses the box cleanly.
+        // A palm landing right before the pen arrives (ACTION_DOWN -> ACTION_CANCEL) must NOT dismiss the box.
+        check(g.onFingerEvent(BrushSizeGesture.ACTION_DOWN, 8500, new int[]{0}, new float[]{300}, new float[]{300}, 24),
+                "palm down consumed without dismissing");
+        check(g.state() == BrushSizeGesture.State.ARMED, "stays ARMED when palm touches before pen");
+        check(g.onFingerEvent(BrushSizeGesture.ACTION_CANCEL, 8520, new int[]{0}, new float[]{300}, new float[]{300}, 24),
+                "palm canceled by pen arrival");
+        check(g.state() == BrushSizeGesture.State.ARMED, "stays ARMED after palm canceled by pen");
+        // A clean finger tap (ACTION_DOWN -> ACTION_UP without pen) dismisses the box cleanly.
         check(g.onFingerEvent(BrushSizeGesture.ACTION_DOWN, 8600, new int[]{0}, new float[]{300}, new float[]{300}, 24),
-                "fresh finger tap dismisses");
+                "fresh finger down consumed");
+        check(g.state() == BrushSizeGesture.State.ARMED, "waits for ACTION_UP before dismissing");
+        check(g.onFingerEvent(BrushSizeGesture.ACTION_UP, 8660, new int[]{0}, new float[]{300}, new float[]{300}, 24),
+                "fresh finger tap up dismisses");
         check(g.state() == BrushSizeGesture.State.IDLE, "reset to IDLE after fresh finger tap");
 
         // Armed -> fingers canceled by pen hover -> stays open briefly, expires after IDLE_DISMISS_MS

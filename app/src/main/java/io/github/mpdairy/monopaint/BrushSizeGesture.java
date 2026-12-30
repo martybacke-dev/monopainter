@@ -71,6 +71,8 @@ final class BrushSizeGesture {
     private boolean rejected;
     private boolean fingersDown;
     private boolean initialHoldLifted;
+    /** True when a fresh finger landed while ARMED; only a clean ACTION_UP (not ACTION_CANCEL from pen arrival) dismisses. */
+    private boolean pendingDismissTap;
     private long holdStartMs;
     private long canceledAtMs;
     private long lastActivityMs;
@@ -187,6 +189,7 @@ final class BrushSizeGesture {
         rejected = false;
         fingersDown = false;
         initialHoldLifted = false;
+        pendingDismissTap = false;
         holdStartMs = 0;
         canceledAtMs = 0;
         lastActivityMs = 0;
@@ -206,9 +209,11 @@ final class BrushSizeGesture {
         if (state == State.DRAGGING) return true;
 
         if (action == ACTION_DOWN) {
-            // A fresh finger touch after the initial hold fingers lifted dismisses the open box.
+            // Defer dismissal until ACTION_UP so a palm landing right before the pen tip
+            // (which Android cancels via ACTION_CANCEL on pen arrival) cannot dismiss the box.
             if (state == State.ARMED && initialHoldLifted) {
-                reset();
+                pendingDismissTap = true;
+                lastActivityMs = time;
                 return true;
             }
             reset();
@@ -225,6 +230,7 @@ final class BrushSizeGesture {
 
         if (action == ACTION_CANCEL) {
             fingersDown = false;
+            pendingDismissTap = false;
             if (state == State.ARMED) {
                 initialHoldLifted = true;
                 canceledAtMs = time;
@@ -243,6 +249,10 @@ final class BrushSizeGesture {
         if (action == ACTION_UP) {
             fingersDown = false;
             if (state == State.ARMED) {
+                if (pendingDismissTap) {
+                    reset();
+                    return true;
+                }
                 // Keep the box open after the initial 2/3-finger hold lifts so the user
                 // can comfortably bring the pen down without the box vanishing.
                 initialHoldLifted = true;
@@ -430,6 +440,7 @@ final class BrushSizeGesture {
             }
         }
         if (state != State.ARMED) return false;
+        pendingDismissTap = false;
         state = State.DRAGGING;
         lastActivityMs = now;
         dragStartX = viewX;

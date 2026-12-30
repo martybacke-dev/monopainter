@@ -6,6 +6,10 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Reliable 2/3-finger brush size overlay when lowering the pen**: Deferred
+  finger-tap dismissal of the brush-size overlay to finger-up so a palm touching
+  the glass right before the pen tip arrives no longer dismisses the overlay.
+
 - **Cleaner hover cursor cleanup over gray strokes**: Forced a clean gray-mode
   e-ink refresh pass when fast-binary previews (such as the hovering brush
   cursor) end, clearing residual ghosting trails over non-black strokes.

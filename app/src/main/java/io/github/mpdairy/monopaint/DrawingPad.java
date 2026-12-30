@@ -499,7 +499,12 @@ final class DrawingPad extends View {
     void refreshGuideDisplay() {
         if (document == null || display == null) return;
         renderAll();
-        present();
+        if (app.gridPopup != null || direct == null) {
+            invalidate();
+        } else {
+            queue(new Rect(0, 0, document.width, document.height));
+            flush(true);
+        }
     }
     /** Enters or exits on-canvas Edit Grid handle mode. */
     void setEditingGuide(boolean editing) {
@@ -1352,8 +1357,7 @@ final class DrawingPad extends View {
             long now = SystemClock.uptimeMillis();
             if (now - lastGuideDragMs >= 50) {
                 lastGuideDragMs = now;
-                renderAll();
-                present();
+                refreshGuideDisplay();
             }
             return;
         }

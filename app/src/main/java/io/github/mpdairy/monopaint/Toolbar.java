@@ -329,15 +329,26 @@ final class Toolbar {
     }
 
     void refreshGrid() {
-        if (gridButton == null) return;
-        ToneDocument doc = app.pad == null ? null : app.pad.document;
-        DrawingGuide.Config g = doc == null ? DrawingGuide.Config.NONE : doc.guide();
-        boolean visible = g.visible;
-        boolean locked = g.locked;
-        String caption = visible ? g.shortBadge() : (locked ? "Lock" : null);
+        refreshGrid(null);
+    }
+
+    /**
+     * Updates the Grid button's outline, padlock, and caption. When {@code mutation} is non-null,
+     * runs it inside {@link SelectionFeedback#update} so fast e-ink sees the exact before/after diff.
+     */
+    void refreshGrid(Runnable mutation) {
+        if (gridButton == null) {
+            if (mutation != null) mutation.run();
+            return;
+        }
         Runnable change = () -> {
+            if (mutation != null) mutation.run();
+            ToneDocument doc = app.pad == null ? null : app.pad.document;
+            DrawingGuide.Config g = doc == null ? DrawingGuide.Config.NONE : doc.guide();
+            boolean visible = g.visible;
+            boolean locked = g.locked;
             gridButton.marked = visible;
-            gridButton.caption = caption;
+            gridButton.caption = visible ? g.shortBadge() : (locked ? "Lock" : null);
             String desc = "Guide grid, " + g.type.label
                     + (visible ? ", shown" : ", hidden")
                     + (locked ? ", guided drawing locked on" : ", guided drawing off")

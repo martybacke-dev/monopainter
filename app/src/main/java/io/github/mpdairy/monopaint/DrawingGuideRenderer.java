@@ -369,19 +369,21 @@ final class DrawingGuideRenderer {
                     canvas.drawLine(bounds[0] - step, y, bounds[2] + step, y, linePaint);
                 }
                 // Curved vertical arcs between Top (0, -R) and Bottom (0, +R)
-                int maxArcs = Math.min(48, (int) Math.ceil(maxExtent / step) + 1);
+                int maxArcs = Math.min(32, (int) Math.ceil(maxExtent / step) + 1);
                 canvas.save();
                 canvas.clipRect(0f, -R, maxExtent, R);
                 for (int i = 1; i <= maxArcs; i++) {
                     float[] vPos = DrawingGuide.verticalCurvilinearCircle(R, i * step, 0f);
-                    if (vPos != null) canvas.drawCircle(vPos[0], vPos[1], vPos[2], linePaint);
+                    if (vPos != null && vPos[2] <= 20000f) canvas.drawCircle(vPos[0], vPos[1], vPos[2], linePaint);
+                    else canvas.drawLine(i * step, -R, i * step, R, linePaint);
                 }
                 canvas.restore();
                 canvas.save();
                 canvas.clipRect(-maxExtent, -R, 0f, R);
                 for (int i = 1; i <= maxArcs; i++) {
                     float[] vNeg = DrawingGuide.verticalCurvilinearCircle(R, -i * step, 0f);
-                    if (vNeg != null) canvas.drawCircle(vNeg[0], vNeg[1], vNeg[2], linePaint);
+                    if (vNeg != null && vNeg[2] <= 20000f) canvas.drawCircle(vNeg[0], vNeg[1], vNeg[2], linePaint);
+                    else canvas.drawLine(-i * step, -R, -i * step, R, linePaint);
                 }
                 canvas.restore();
                 canvas.drawLine(0f, -R, 0f, R, linePaint);
@@ -400,19 +402,21 @@ final class DrawingGuideRenderer {
                     canvas.drawLine(x, bounds[1] - step, x, bounds[3] + step, linePaint);
                 }
                 // Curved horizontal arcs between Left (-R, 0) and Right (+R, 0)
-                int maxArcs = Math.min(48, (int) Math.ceil(maxExtent / step) + 1);
+                int maxArcs = Math.min(32, (int) Math.ceil(maxExtent / step) + 1);
                 canvas.save();
                 canvas.clipRect(-R, 0f, R, maxExtent);
                 for (int i = 1; i <= maxArcs; i++) {
                     float[] hPos = DrawingGuide.horizontalCurvilinearCircle(R, 0f, i * step);
-                    if (hPos != null) canvas.drawCircle(hPos[0], hPos[1], hPos[2], linePaint);
+                    if (hPos != null && hPos[2] <= 20000f) canvas.drawCircle(hPos[0], hPos[1], hPos[2], linePaint);
+                    else canvas.drawLine(-R, i * step, R, i * step, linePaint);
                 }
                 canvas.restore();
                 canvas.save();
                 canvas.clipRect(-R, -maxExtent, R, 0f);
                 for (int i = 1; i <= maxArcs; i++) {
                     float[] hNeg = DrawingGuide.horizontalCurvilinearCircle(R, 0f, -i * step);
-                    if (hNeg != null) canvas.drawCircle(hNeg[0], hNeg[1], hNeg[2], linePaint);
+                    if (hNeg != null && hNeg[2] <= 20000f) canvas.drawCircle(hNeg[0], hNeg[1], hNeg[2], linePaint);
+                    else canvas.drawLine(-R, -i * step, R, -i * step, linePaint);
                 }
                 canvas.restore();
                 canvas.drawLine(0f, bounds[1] - step, 0f, bounds[3] + step, linePaint);

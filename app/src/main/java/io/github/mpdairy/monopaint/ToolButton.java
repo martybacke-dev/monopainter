@@ -77,7 +77,7 @@ final class ToolButton extends Button {
                 if (action == MotionEvent.ACTION_UP) {
                     touchInCorner = false;
                     press.releaseLater();
-                    if (isEnabled() && !host.busy() && inCornerZone(event.getX(), event.getY())) {
+                    if (isEnabled() && !host.busy() && inCornerReleaseZone(event.getX(), event.getY())) {
                         playSoundEffect(android.view.SoundEffectConstants.CLICK);
                         cornerAction.run();
                     }
@@ -116,7 +116,10 @@ final class ToolButton extends Button {
         return handled;
     }
     private boolean inCornerZone(float x, float y) {
-        return x < dp(26) && y < dp(26);
+        return x < dp(30) && y < dp(30);
+    }
+    private boolean inCornerReleaseZone(float x, float y) {
+        return x >= -dp(8) && y >= -dp(8) && x < dp(38) && y < dp(38);
     }
     private boolean inArrowZone(float x, float y) {
         if (arrowBottom) return y >= getHeight() - dp(20);

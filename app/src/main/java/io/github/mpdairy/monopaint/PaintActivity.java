@@ -1001,7 +1001,7 @@ public final class PaintActivity extends Activity implements ControlHost {
     /** Whether a panel or prompt covers the canvas, so direct presentation must pause. */
     boolean canvasCovered() {
         return rotateButton.getVisibility() == View.VISIBLE || pagePanel != null || pageOverview != null || paletteEditor != null
-                || (tooltips != null && tooltips.isShowing());
+                || gridPopup != null || (tooltips != null && tooltips.isShowing());
     }
     /** Shows a popup beside a toolbar control, fitted inside the canvas area. */
     void showBesideTool(PopupWindow popup, View content, View anchor, int preferredWidthDp) {
@@ -1270,9 +1270,9 @@ public final class PaintActivity extends Activity implements ControlHost {
         pad.finishStroke(); pad.dryWet();
         DrawingGuide.Config next = pad.document.guide().withVisible(!pad.document.guide().visible,
                 pad.document.width, pad.document.height);
-        pad.document.setGuide(next);
+        if (toolbar != null) toolbar.refreshGrid(() -> pad.document.setGuide(next));
+        else pad.document.setGuide(next);
         if (!next.visible && pad.editingGuide) setGuideEditing(false);
-        refreshGridUi();
         pad.refreshGuideDisplay();
         recovery();
     }
@@ -1281,8 +1281,8 @@ public final class PaintActivity extends Activity implements ControlHost {
         pad.finishStroke();
         DrawingGuide.Config next = pad.document.guide().withLocked(!pad.document.guide().locked,
                 pad.document.width, pad.document.height);
-        pad.document.setGuide(next);
-        refreshGridUi();
+        if (toolbar != null) toolbar.refreshGrid(() -> pad.document.setGuide(next));
+        else pad.document.setGuide(next);
         recovery();
     }
     boolean isGuideLocked() {

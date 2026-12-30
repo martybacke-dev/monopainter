@@ -25,6 +25,8 @@ final class GridPanel {
     private final ToneDocument document;
     final PopupWindow popup;
 
+    private boolean reopening;
+
     GridPanel(PaintActivity app, ToolButton trigger) {
         this.app = app;
         this.trigger = trigger;
@@ -58,17 +60,17 @@ final class GridPanel {
         // Quick-toggle row: Show Grid | Lock Guide | Edit Handles
         LinearLayout quick = new LinearLayout(app);
         quick.setPadding(0, dp(4), 0, dp(6));
-        ToolButton showBtn = actionButton(cfg.visible ? "Grid: On" : "Grid: Off", () -> {
-            update(document.guide().withVisible(!document.guide().visible, document.width, document.height));
+        ToolButton showBtn = actionButton(cfg.visible ? "✓ Grid: On" : "Grid: Off", () -> {
+            update(document.guide().withVisible(!document.guide().visible, document.width, document.height), true);
             reopen();
         }, cfg.visible);
         Tooltips.set(showBtn, "grid.visible");
-        ToolButton lockBtn = actionButton(cfg.locked ? "Guide: Locked" : "Guide: Off", () -> {
-            update(document.guide().withLocked(!document.guide().locked, document.width, document.height));
+        ToolButton lockBtn = actionButton(cfg.locked ? "✓ Guide: Locked" : "Guide: Off", () -> {
+            update(document.guide().withLocked(!document.guide().locked, document.width, document.height), true);
             reopen();
         }, cfg.locked);
         Tooltips.set(lockBtn, "grid.lock");
-        ToolButton editBtn = actionButton(app.pad.editingGuide ? "Done Edit" : "Edit Handles", () -> {
+        ToolButton editBtn = actionButton(app.pad.editingGuide ? "✓ Done Edit" : "Edit Handles", () -> {
             boolean nextEdit = !app.pad.editingGuide;
             dismiss();
             app.setGuideEditing(nextEdit);
@@ -91,10 +93,10 @@ final class GridPanel {
             for (int col = 0; col < 3; col++) {
                 DrawingGuide.Type t = allTypes[rowIdx * 3 + col];
                 boolean selected = cfg.type == t;
-                ToolButton b = actionButton(t.label, () -> {
+                ToolButton b = actionButton((selected ? "✓ " : "") + t.label, () -> {
                     DrawingGuide.Config next = document.guide().withType(t, document.width, document.height);
                     if (!next.visible) next = next.withVisible(true, document.width, document.height);
-                    update(next);
+                    update(next, true);
                     reopen();
                 }, selected);
                 Tooltips.set(b, typeTooltipKey(t));
@@ -115,7 +117,7 @@ final class GridPanel {
         // Placement (Above / Below artwork)
         sectionLabel(rows, "Placement");
         RadioGroup placement = SettingsForm.pair(app, "Above artwork", "Below artwork", !cfg.aboveArtwork,
-                below -> update(document.guide().withAboveArtwork(!below)));
+                below -> update(document.guide().withAboveArtwork(!below), true));
         Tooltips.set(placement.getChildAt(0), "grid.above");
         Tooltips.set(placement.getChildAt(1), "grid.below");
         rows.addView(placement);
@@ -127,13 +129,13 @@ final class GridPanel {
                 "grid.opacity",
                 progress -> {
                     int val = DrawingGuide.MIN_OPACITY + progress;
-                    update(document.guide().withOpacity(val));
+                    update(document.guide().withOpacity(val), false);
                     return val + "%";
                 });
 
         // Reset positions button
         ToolButton resetBtn = actionButton("Reset grid positions", () -> {
-            update(document.guide().resetGeometry(document.width, document.height));
+            update(document.guide().resetGeometry(document.width, document.height), true);
             reopen();
         }, false);
         Tooltips.set(resetBtn, "grid.reset");
@@ -158,11 +160,15 @@ final class GridPanel {
         PanelCoordinates.fromView(app.root).mapRect(panelArea);
         popup.setOnDismissListener(() -> {
             if (app.gridPopup == popup) app.gridPopup = null;
-            if (!app.layerFeedback.takeFastInk().isEmpty()) app.pad.eraseFastInk(panelArea);
-            app.layerFeedback.close();
-            app.refreshGridUi();
+            if (!reopening) {
+                if (!app.layerFeedback.takeFastInk().isEmpty()) app.pad.eraseFastInk(panelArea);
+                app.layerFeedback.close();
+                app.refreshGridUi();
+                app.pad.post(app.pad::connectDisplay);
+            }
         });
         app.gridPopup = popup;
+        app.pad.disconnectDisplay();
         Popups.show(popup, app.root, bounds);
     }
 
@@ -171,7 +177,7 @@ final class GridPanel {
             case ORTHOGONAL: {
                 sectionLabel(rows, "Grid style");
                 RadioGroup style = SettingsForm.pair(app, "Lines", "Dots", cfg.dots,
-                        dots -> update(document.guide().withDots(dots)));
+                        dots -> update(document.guide().withDots(dots), true));
                 Tooltips.set(style.getChildAt(0), "grid.style_lines");
                 Tooltips.set(style.getChildAt(1), "grid.style_dots");
                 rows.addView(style);
@@ -182,7 +188,7 @@ final class GridPanel {
                         "grid.spacing",
                         progress -> {
                             int v = DrawingGuide.MIN_SPACING + progress;
-                            update(document.guide().withSpacing(v));
+                            update(document.guide().withSpacing(v), false);
                             return v + " px";
                         });
 
@@ -192,7 +198,7 @@ final class GridPanel {
                         "grid.angle",
                         progress -> {
                             int deg = progress - 90;
-                            update(document.guide().withAngleDeg(deg));
+                            update(document.guide().withAngleDeg(deg), false);
                             return deg + "°";
                         });
                 break;
@@ -204,7 +210,7 @@ final class GridPanel {
                         "grid.spacing",
                         progress -> {
                             int v = DrawingGuide.MIN_SPACING + progress;
-                            update(document.guide().withSpacing(v));
+                            update(document.guide().withSpacing(v), false);
                             return v + " px";
                         });
 
@@ -215,14 +221,14 @@ final class GridPanel {
                         "grid.iso_angle",
                         progress -> {
                             int deg = (int) DrawingGuide.MIN_ISO_ANGLE + progress;
-                            update(document.guide().withIsoAngleDeg(deg));
+                            update(document.guide().withIsoAngleDeg(deg), false);
                             return deg + "°";
                         });
 
                 CheckBox verts = new CheckBox(app);
                 verts.setText("Show & guide vertical lines");
                 verts.setChecked(cfg.isoVerticals);
-                verts.setOnCheckedChangeListener((b, checked) -> update(document.guide().withIsoVerticals(checked)));
+                verts.setOnCheckedChangeListener((b, checked) -> update(document.guide().withIsoVerticals(checked), true));
                 Tooltips.set(verts, "grid.iso_verticals");
                 rows.addView(verts);
                 break;
@@ -234,10 +240,11 @@ final class GridPanel {
                 DrawingGuide.CurvilinearVariant[] variants = DrawingGuide.CurvilinearVariant.values();
                 for (int i = 0; i < variants.length; i++) {
                     DrawingGuide.CurvilinearVariant v = variants[i];
-                    ToolButton b = actionButton(v.shortLabel, () -> {
-                        update(document.guide().withCurvilinearVariant(v));
+                    boolean varSel = cfg.curvilinearVariant == v;
+                    ToolButton b = actionButton((varSel ? "✓ " : "") + v.shortLabel, () -> {
+                        update(document.guide().withCurvilinearVariant(v), true);
                         reopen();
-                    }, cfg.curvilinearVariant == v);
+                    }, varSel);
                     Tooltips.set(b, variantTooltipKey(v));
                     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1);
                     if (i > 0) lp.leftMargin = dp(4);
@@ -251,7 +258,7 @@ final class GridPanel {
                         "grid.density",
                         progress -> {
                             int val = DrawingGuide.MIN_DENSITY + progress;
-                            update(document.guide().withCurvilinearBands(val));
+                            update(document.guide().withCurvilinearBands(val), false);
                             return String.valueOf(val);
                         });
 
@@ -263,7 +270,7 @@ final class GridPanel {
                         "grid.radius",
                         progress -> {
                             int r = minRad + progress;
-                            update(document.guide().withRadius(r));
+                            update(document.guide().withRadius(r), false);
                             return r + " px";
                         });
 
@@ -273,14 +280,14 @@ final class GridPanel {
                         "grid.angle",
                         progress -> {
                             int deg = progress - 90;
-                            update(document.guide().withAngleDeg(deg));
+                            update(document.guide().withAngleDeg(deg), false);
                             return deg + "°";
                         });
 
                 CheckBox horizon = new CheckBox(app);
                 horizon.setText("Highlight horizon / frame");
                 horizon.setChecked(cfg.showHorizon);
-                horizon.setOnCheckedChangeListener((b, checked) -> update(document.guide().withShowHorizon(checked)));
+                horizon.setOnCheckedChangeListener((b, checked) -> update(document.guide().withShowHorizon(checked), true));
                 Tooltips.set(horizon, "grid.horizon");
                 rows.addView(horizon);
                 break;
@@ -294,7 +301,7 @@ final class GridPanel {
                         "grid.density",
                         progress -> {
                             int val = 6 + progress;
-                            update(document.guide().withPerspectiveRays(val));
+                            update(document.guide().withPerspectiveRays(val), false);
                             return String.valueOf(val);
                         });
 
@@ -309,7 +316,7 @@ final class GridPanel {
                             "grid.vp_spread",
                             progress -> {
                                 float half = minSpread + progress;
-                                update(document.guide().withVpSpread(half));
+                                update(document.guide().withVpSpread(half), false);
                                 return Math.round(half * 200f / Math.max(1, document.width)) + "%";
                             });
                 }
@@ -326,7 +333,7 @@ final class GridPanel {
                             progress -> {
                                 int off = progress - maxOff;
                                 if (Math.abs(off) < 60) off = off < 0 ? -60 : 60;
-                                update(document.guide().withVp3Offset(off));
+                                update(document.guide().withVp3Offset(off), false);
                                 return off < 0 ? "Up " + (-off) : "Down " + off;
                             });
                 }
@@ -334,14 +341,14 @@ final class GridPanel {
                 CheckBox horizon = new CheckBox(app);
                 horizon.setText("Show horizon line");
                 horizon.setChecked(cfg.showHorizon);
-                horizon.setOnCheckedChangeListener((b, checked) -> update(document.guide().withShowHorizon(checked)));
+                horizon.setOnCheckedChangeListener((b, checked) -> update(document.guide().withShowHorizon(checked), true));
                 Tooltips.set(horizon, "grid.horizon");
                 rows.addView(horizon);
 
                 CheckBox lockHoriz = new CheckBox(app);
                 lockHoriz.setText("Keep horizon level");
                 lockHoriz.setChecked(cfg.lockHorizon);
-                lockHoriz.setOnCheckedChangeListener((b, checked) -> update(document.guide().withLockHorizon(checked)));
+                lockHoriz.setOnCheckedChangeListener((b, checked) -> update(document.guide().withLockHorizon(checked), true));
                 Tooltips.set(lockHoriz, "grid.lock_horizon");
                 rows.addView(lockHoriz);
 
@@ -374,16 +381,19 @@ final class GridPanel {
             }
             @Override public void onStartTrackingTouch(SeekBar seekBar) {}
             @Override public void onStopTrackingTouch(SeekBar seekBar) {
+                app.pad.refreshGuideDisplay();
                 app.recovery();
             }
         });
     }
 
-    private void update(DrawingGuide.Config next) {
+    private void update(DrawingGuide.Config next, boolean saveNow) {
         document.setGuide(next);
         app.refreshGridUi();
-        app.pad.refreshGuideDisplay();
-        app.recovery();
+        if (saveNow) {
+            app.pad.refreshGuideDisplay();
+            app.recovery();
+        }
     }
 
     private void sectionLabel(LinearLayout rows, String text) {
@@ -418,9 +428,9 @@ final class GridPanel {
         button.setText(label);
         button.setAllCaps(false);
         button.setTextSize(13);
-        button.setTextColor(active ? Color.WHITE : Color.BLACK);
+        button.setTextColor(Color.BLACK);
         button.setTypeface(null, active ? Typeface.BOLD : Typeface.NORMAL);
-        button.setBackground(Ui.outline(active ? Color.BLACK : Color.WHITE, dp(active ? 2 : 1), Color.BLACK, dp(4)));
+        button.setBackground(Ui.outline(active ? 0xffdddddd : Color.WHITE, dp(active ? 2 : 1), active ? Color.BLACK : 0xff888888, dp(4)));
         button.setPadding(dp(4), 0, dp(4), 0);
         button.setContentDescription(label);
         button.setOnClickListener(v -> action.run());
@@ -450,5 +460,5 @@ final class GridPanel {
 
     private int dp(float value) { return app.dp(value); }
     private void dismiss() { if (app.gridPopup != null) app.gridPopup.dismiss(); }
-    private void reopen() { dismiss(); new GridPanel(app, trigger); }
+    private void reopen() { reopening = true; dismiss(); new GridPanel(app, trigger); }
 }

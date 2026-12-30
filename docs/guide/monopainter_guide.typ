@@ -174,31 +174,78 @@ Monopainter uses a single-file sketchbook format (`*.mpaint`) that bundles every
 - *Where exports live*: Exported PNG, PDF, and ZIP files save to `EXPORT/Monopainter/` on Supernote (or `Pictures/Monopainter/` on other tablets), or any custom folder you choose.
 - *Automatic saving & Cloud-safe recovery*: There is no manual Save button to forget. Unnamed drafts live safely in private app storage until you name them via *Save painting as…*. Named files automatically save within 60 seconds of drawing, whenever you leave Monopainter, and before opening or starting another painting. Working recovery snapshots stay in private storage so *Supernote Cloud sync* never creates duplicate conflict files while you sketch.
 
-== How to Install Monopainter <sec-install>
-#idx("Installing Monopainter") #idx("Sideloading") #idx("Mac installation") #idx("Windows installation")
+== How to Install & Update Monopainter <sec-install>
+#idx("Installing Monopainter") #idx("Updating Monopainter") #idx("Sideloading") #idx("ADB (Android Debug Bridge)") #idx("Mac installation") #idx("Windows installation")
 
-Installing Monopainter on your Supernote Manta or Nomad is quick, beginner-friendly, and requires *no technical background*.
+Because Supernote's built-in *Files* app only opens documents and images, you cannot tap an `.apk` file inside *Files* to install it. Instead, you install Monopainter from a Windows PC or Mac over USB (called *sideloading*).
 
-#callout("Easy & Virtually Zero Risk")[
-  Sideloading Monopainter simply means copying a standard Android app file (`Monopainter.apk`) onto your Supernote and tapping it to install—just like installing an app from a store. It *does not* root your tablet, *does not* modify Supernote's system software, and *does not* put your notes or warranty at risk. You can uninstall Monopainter in two taps anytime from *Settings → Apps*, and your saved paintings in `Document/Monopainter/` remain safely intact.
+#callout("Safe & Reversible — No Rooting Required")[
+  Sideloading uses Supernote's built-in *Sideloading* switch to install a standard Android app package (`Monopainter.apk`). It *does not* root your tablet, *does not* modify Supernote's system software, and *does not* risk your notes. You can uninstall Monopainter anytime from *Settings → Apps*, and named paintings in `Document/Monopainter/` remain untouched.
 ]
 
-=== Step 1: Turn On Sideloading (One-Time Setup)
-+ Swipe down from the top of your Supernote, tap *Settings → Security & Privacy*, and toggle *Sideloading* *ON* (only needed once).
+=== Before You Begin (Required for Every Method)
++ *Enable Sideloading on your Supernote (one-time)*: Swipe down from the top bar, tap *Settings → Security & Privacy*, and toggle *Sideloading* *ON*.
++ *Download the APK on your computer*: Download the latest `Monopainter.apk` from GitHub Releases (not the source code ZIP).
++ *Connect via USB-C*: Plug your Supernote into your computer using a USB-C *data* cable (the cable included with your Supernote works best; charge-only cables will not connect). Unlock the tablet screen.
 
-=== Step 2A: Windows Owners
-+ Download the latest `Monopainter.apk` from GitHub Releases and plug your Supernote into your PC via USB-C.
-+ Open *File Explorer*, click *Supernote*, open *Download* (or *Document*), and drag `Monopainter.apk` into it; unplug the cable.
-+ On your Supernote, open *Files*, navigate to that folder, tap `Monopainter.apk`, and tap *Install*.
-+ Launch *Monopainter* from the App Drawer and tap *Allow* for storage permission so paintings save in `Document/Monopainter/`.
+=== Method 1: Less Technical Options (No Command Line)
+If you prefer not to type terminal commands, choose either beginner-friendly approach:
+- *Option A — Graphical Sideloader App (Easiest for Windows & Mac)*: Download a free, open-source desktop tool such as *Android Sideloader* (by `ryan-andrew` on GitHub, available for Windows, macOS, and Linux). With your Supernote plugged in and *Sideloading* enabled, open *Android Sideloader*, click *Choose APK file*, select `Monopainter.apk`, and click *Install APK*. Once it reports success, unplug and launch *Monopainter* from the App Drawer.
+- *Option B — One-Time File Manager Bootstrap (Future Installs On-Device)*: If you want to drag-and-drop future `.apk` files over USB (or *Browse & Access*) and install them directly on the tablet, first sideload a third-party Android file manager (such as *Cx File Explorer*, *Total Commander*, or *MiXplorer*) once using Option A or Method 2 below. Thereafter, copy any `.apk` into `Download/` or `Document/`, open your *third-party file manager* (not Supernote's built-in *Files* app), tap the `.apk`, and tap *Install*.
 
-=== Step 2B: Mac Owners
-macOS Finder does not browse Android USB storage natively—choose either effortless option:
-- *Option 1 — Wireless via Browser (No Extra Apps)*: Download `Monopainter.apk` on your Mac. On the same Wi-Fi, swipe down on your Supernote and tap *Browse & Access*, type the shown `http://...` address into Safari or Chrome, open *Document* (or *INBOX*), and *Upload* `Monopainter.apk`. Turn off *Browse & Access*, open *Files* on Supernote, tap `Monopainter.apk`, and tap *Install*.
-- *Option 2 — USB with OpenMTP (Free Mac App)*: Open *OpenMTP* with your Supernote plugged in via USB-C, drag `Monopainter.apk` into *Download* or *Document*, unplug, tap it in *Files*, and tap *Install*.
+=== Method 2: Installing with ADB (Complete Beginner's Guide)
+*What is ADB?* *Android Debug Bridge* (`adb`) is Google's free, official utility that lets a computer talk to an Android device (including Supernote) over USB and install apps cleanly in one command. No programming experience is needed—just follow these four steps.
 
-#callout("Updating Monopainter Later Is Even Faster")[
-  Copy the newer `Monopainter.apk` onto your Supernote and tap *Install*—*do not* uninstall first. Supernote updates in place and keeps all paintings, custom brushes, palettes, and settings untouched.
+*Step 1 — Download Google's Platform Tools (Windows & Mac)*
++ On your computer, open a web browser and visit `developer.android.com/tools/releases/platform-tools`.
++ Click *Download SDK Platform-Tools for Windows* or *Download SDK Platform-Tools for Mac*, accept the terms, and save the ZIP file.
++ *Unzip* the downloaded file (on Windows: right-click → *Extract All…*; on Mac: double-click the ZIP). This creates a folder named `platform-tools`.
++ Copy your downloaded `Monopainter.apk` *into that `platform-tools` folder*. Keeping the APK in the same folder avoids typing long file paths.
+
+*Step 2 — Open a Terminal in the `platform-tools` Folder*
+- *Windows*: Open the `platform-tools` folder in *File Explorer* (you should see `adb.exe` and `Monopainter.apk` inside). Click the address bar at the top of the window, type `powershell`, and press *Enter*. A terminal window opens already inside that folder.
+- *Mac*: Press *Cmd + Space*, type `Terminal`, and press *Enter*. In Terminal, type `cd ` (including a space after `cd`), drag the `platform-tools` folder from *Finder* into the Terminal window, and press *Enter*.
+
+*Step 3 — Verify Your Supernote Connection* \
+With your Supernote plugged in, unlocked, and *Sideloading* ON, type the command for your computer and press *Enter*:
+
+#block(fill: tint, stroke: 0.6pt + rule_gray, radius: 3pt, inset: 6pt, width: 100%, above: 4pt, below: 5pt)[
+  #set text(size: 8.2pt)
+  *Windows (PowerShell):* `.\adb.exe devices` \
+  *Mac (Terminal):* `./adb devices`
+]
+
+- Watch your Supernote screen: if an *"Allow USB debugging?"* prompt appears, check *Always allow from this computer* and tap *Allow*.
+- Terminal should display a device ID followed by `device` (for example, `SN100B...   device`).
+- *Troubleshooting*: If it says `unauthorized`, unlock your Supernote, accept the prompt, and run the command again. If nothing is listed below *List of devices attached*, double-check that *Sideloading* is ON and try another USB-C data cable or USB port.
+
+*Step 4 — Install Monopainter* \
+Now type the install command and press *Enter*:
+
+#block(fill: tint, stroke: 0.6pt + rule_gray, radius: 3pt, inset: 6pt, width: 100%, above: 4pt, below: 5pt)[
+  #set text(size: 8.2pt)
+  *Windows (PowerShell):* `.\adb.exe install -r Monopainter.apk` \
+  *Mac (Terminal):* `./adb install -r Monopainter.apk`
+]
+
+Wait a few seconds until Terminal prints `Success`. Unplug your Supernote, open *Monopainter* from the App Drawer, and tap *Allow* when asked for storage permission so your paintings save in `Document/Monopainter/`.
+
+#pagebreak()
+=== How to Install Updates to Monopainter
+When a newer version of Monopainter is released, finish your current stroke (or close Monopainter), download the new `Monopainter.apk`, and install it *directly over* your existing installation:
+- *Using ADB*: Copy the new `Monopainter.apk` into your `platform-tools` folder (replacing the old file), connect your Supernote via USB, and run the same command with `-r` (*replace while keeping data*):
+
+#block(fill: tint, stroke: 0.6pt + rule_gray, radius: 3pt, inset: 6pt, width: 100%, above: 3pt, below: 5pt)[
+  #set text(size: 8.2pt)
+  *Windows (PowerShell):* `.\adb.exe install -r Monopainter.apk` \
+  *Mac (Terminal):* `./adb install -r Monopainter.apk`
+]
+
+- *Using Android Sideloader*: Connect via USB, choose the new `Monopainter.apk`, and click *Install APK*—it updates in place automatically.
+- *Using a Third-Party File Manager*: Copy the new `Monopainter.apk` onto your Supernote, tap it inside your third-party file manager, and tap *Update* / *Install*.
+
+#note_box("Do Not Uninstall Before Updating")[
+  Always update *in place*—never uninstall Monopainter first. Updating in place keeps all named paintings, unnamed drafts, custom brushes, saved palettes, and settings intact. Uninstalling deletes any unnamed drafts still in app-private storage as well as your custom brushes and preferences.
 ]
 
 // ============================================================================
@@ -560,14 +607,14 @@ Monopainter includes a full studio perspective and grid system inspired by *Infi
 )
 
 === Fast Left-Toolbar Grid Button #ic("grid", size: 11pt)
-The dedicated *Guide Grid* button on the side toolbar gives you three instant tap zones so you never lose drawing rhythm:
-- *Main icon tap*: Shows or hides the guide grid on the current page. When visible, the button outlines and shows the active grid badge (`Grid`, `Iso`, `5-Pt`, `4-Pt V`, `4-Pt H`, `1-Pt`, `2-Pt`, or `3-Pt`).
-- *Top-left padlock corner*: Toggles *Guided Drawing Lock* ON or OFF independently of visibility! When locked while the grid is hidden, the padlock closes and the bottom caption displays `Lock`—letting you sketch with clean guided lines on a completely uncluttered sheet.
+The dedicated *Guide Grid* button on the side toolbar stays clean and compact—showing only its icon, active outline, and top-left padlock (no bottom text caption)—and gives you three instant tap zones so you never lose drawing rhythm:
+- *Main icon tap*: Shows or hides the guide grid on the current page. When visible, the button outlines cleanly.
+- *Top-left padlock corner*: Toggles *Guided Drawing Lock* ON or OFF independently of visibility! When locked while the grid is hidden, the padlock closes—letting you sketch with clean guided lines on a completely uncluttered sheet.
 - *Edge chevron (`▸` portrait / `▾` landscape)*: Opens the full *Guide Grid* panel.
 
 === The 6 Grid Modes & Curvilinear Variations
 Open the *Guide Grid* panel from the button's chevron to choose your grid type and fine-tune its geometry:
-- *1. Grid (Lines or Dots)*: Classic 2D square grid rendered as intersecting *Lines* or *Dots*, with adjustable *Spacing* (`16–256 px`) and *Angle* (`-90°` to `90°`).
+- *1. Grid (Lines or Dots)*: Classic 2D square grid rendered as intersecting *Lines* or *Dots*, with adjustable *Spacing* (`16–300 px`), *Angle* (`-90°` to `90°`), and calibrated 300 PPI real-world size presets—*Metric* (`2 mm`, `4 mm`, `5 mm`, `10 mm`) and *Imperial* (`1/8"`, `1/4"`, `1/2"`, `1"`).
 - *2. Isometric*: Triangular axonometric grid with adjustable *Spacing*, diagonal *Angle* (`15°–45°`; `30°` is classic isometric), and a *Show & guide vertical lines* toggle.
 - *3. Curvilinear (3 Variations)*:
   - *5-Point Fisheye (`5-Pt`)*: Circular globe with a center vanishing point plus four cardinal perimeter vanishing points; horizontal and vertical lines curve smoothly as circular arcs while depth lines radiate from center.

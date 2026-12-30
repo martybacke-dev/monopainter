@@ -39,6 +39,7 @@ final class TimelapseRecorder {
     });
 
     private volatile boolean recording;
+    private volatile boolean cancelled;
     private TimelapsePlan.Mode mode = TimelapsePlan.Mode.CANVAS_ONLY;
     private boolean dithered;
     private int startRotation;
@@ -90,6 +91,7 @@ final class TimelapseRecorder {
             return;
         }
         recording = true;
+        cancelled = false;
         captureNow(true);
     }
 
@@ -140,7 +142,7 @@ final class TimelapseRecorder {
             if (uiCapture == null) return;
             worker.execute(() -> {
                 try {
-                    if (!recording || sessionDir != targetDir) return;
+                    if (cancelled || sessionDir != targetDir) return;
                     // app.root is already upright inside orientationFrame.
                     writeScratchFrame(targetDir, seq, uiCapture);
                 } finally {
@@ -160,7 +162,7 @@ final class TimelapseRecorder {
             if (vw <= 0 || vh <= 0) return;
             final Matrix pageToView = new Matrix(app.pad.pageToView);
             worker.execute(() -> {
-                if (!recording || sessionDir != targetDir) return;
+                if (cancelled || sessionDir != targetDir) return;
                 Bitmap pageBmp = renderSnapshot(snapshot, useDots);
                 Bitmap viewBmp = Bitmap.createBitmap(vw, vh, Bitmap.Config.ARGB_8888);
                 try {
@@ -180,7 +182,7 @@ final class TimelapseRecorder {
 
         // CANVAS_ONLY or CANVAS_WET
         worker.execute(() -> {
-            if (!recording || sessionDir != targetDir) return;
+            if (cancelled || sessionDir != targetDir) return;
             Bitmap pageBmp = renderSnapshot(snapshot, useDots);
             Bitmap upright = PageOverview.turned(pageBmp, rot);
             try {
@@ -318,8 +320,8 @@ final class TimelapseRecorder {
      */
     void stop(StoppedCallback callback) {
         if (!recording) return;
-        // Capture a final frame of the current state if needed before stopping.
-        captureNow(false);
+        // Force-capture the finished artwork before stopping, and let all queued frames drain.
+        captureNow(true);
         recording = false;
         final File dir = sessionDir;
         final int rot = startRotation;
@@ -350,6 +352,7 @@ final class TimelapseRecorder {
     /** Immediately stops recording and deletes all internal scratch files. */
     void cancelAndCleanup() {
         recording = false;
+        cancelled = true;
         final File dir;
         synchronized (this) {
             dir = sessionDir;

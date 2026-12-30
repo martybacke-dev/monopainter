@@ -215,7 +215,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         timelapseBadge.setVisibility(View.GONE);
         timelapseBadge.setContentDescription("Timelapse recording active. Tap to stop and export.");
         Tooltips.set(timelapseBadge, "timelapse.badge");
-        timelapseBadge.setOnClickListener(v -> { if (!busy()) stopTimelapse(); });
+        timelapseBadge.setOnClickListener(v -> { if (!busy()) confirmStopTimelapse(); });
         android.widget.FrameLayout.LayoutParams recParams = new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.END);
         recParams.setMargins(dp(12), dp(12), dp(12), dp(12));
         canvasFrame.addView(timelapseBadge, recParams);
@@ -294,6 +294,19 @@ public final class PaintActivity extends Activity implements ControlHost {
             timelapseBadge.setVisibility(View.VISIBLE);
             message("Recording timelapse (" + mode.label + ")");
         }
+    }
+
+    /** Confirms before ending a timelapse recording so an accidental palm tap cannot cut it short. */
+    void confirmStopTimelapse() {
+        if (timelapse == null || !timelapse.isRecording()) return;
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("End Recording?")
+                .setMessage("Stop recording the timelapse and open the export dialog?")
+                .setPositiveButton("End Recording", (d, w) -> stopTimelapse())
+                .setNegativeButton("Keep Recording", null)
+                .create();
+        dialog.show();
+        compactDialog(dialog, 440);
     }
 
     /** Stops timelapse recording and opens the export dialog (or cleans up if empty). */
@@ -1209,7 +1222,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         Runnable[] actions = {() -> settleChanges("starting a new painting", this::promptNewDrawing),
                 () -> settleChanges("opening another painting", this::openDrawing), this::saveDrawingAs, this::importImage,
                 this::exportPng,
-                recording ? this::stopTimelapse : () -> TimelapseExportDialog.showStart(this),
+                recording ? this::confirmStopTimelapse : () -> TimelapseExportDialog.showStart(this),
                 () -> AboutPaintingDialog.show(this), () -> fullscreen.showModes(), this::appSettings};
         menu(anchor, names, icons, actions, tooltipKeys);
     }

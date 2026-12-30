@@ -109,16 +109,17 @@ final class BrushPreview {
             doc.finish();
         }
 
-        DrawingStroke stroke = ToolStrokes.create(doc, settings, 0, wet, transparent, false, smoothEdges, ink,
-                directionalCalligraphy, 0f, 1f, dryMode, tiltPencil);
+        ToolSettings strokeSettings = settings;
         if (settings.tool == ToolSettings.Tool.AIRBRUSH && settings.pattern == ToolSettings.Pattern.GRID) {
-            // Paint two overlapping soft passes with a slightly smaller cell size so the grid reads clearly in the 48px thumbnail.
-            ToolSettings previewGrid = settings.size(Math.min(44, Math.max(28, raw.maximum)))
+            // Use a tighter cell size and stronger flow so the grid reads clearly in the 48px thumbnail.
+            strokeSettings = settings.size(Math.min(44, Math.max(28, raw.maximum)))
                     .minimum(Math.min(28, Math.max(16, raw.minimum)))
                     .spacing(Math.min(settings.spacing, 14))
                     .strength(Math.max(settings.strength, 65));
-            stroke = ToolStrokes.create(doc, previewGrid, 0, wet, transparent, false, smoothEdges, ink,
-                    directionalCalligraphy, 0f, 1f, dryMode, tiltPencil);
+        }
+        DrawingStroke stroke = ToolStrokes.create(doc, strokeSettings, 0, wet, transparent, false, smoothEdges, ink,
+                directionalCalligraphy, 0f, 1f, dryMode, tiltPencil);
+        if (settings.tool == ToolSettings.Tool.AIRBRUSH && settings.pattern == ToolSettings.Pattern.GRID) {
             for (int i = 0; i <= 24; i++) {
                 float t = i / 24f;
                 float x = 22f + (WIDTH - 44f) * t;

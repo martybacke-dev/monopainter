@@ -6,6 +6,11 @@ with each change; when cutting a release, turn that section into
 
 ## 0.7 (Unreleased)
 
+- **Faster wide dry brushes (Chisel Marker, Highlighter, Flat & Round brushes)**:
+  Coalesced historical touch samples within each touch event and targeted
+  offscreen mask clearing so wide brushes (e.g., 135 px Chisel Marker) track
+  much more responsively without changing stroke appearance.
+
 - **Timelapse Video Recorder & MP4 Export**: Record timelapses of your drawing
   from **Menu → Record Timelapse…** with four capture modes (**Canvas only**
   default, **Canvas + wet watercolor**, **Viewport (zoom & pan)**, and **Full

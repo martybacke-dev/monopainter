@@ -650,8 +650,10 @@ final class DrawingPad extends View {
             int p = event.findPointerIndex(pointer);
             if (p >= 0 && stroke != null && (action == MotionEvent.ACTION_MOVE || event.getPointerId(index) == pointer)) {
                 drawingInput = true;
+                stroke.beginBatch();
                 for (int h = 0; h < event.getHistorySize(); h++) sampleEvent(event, p, h);
                 if (action == MotionEvent.ACTION_MOVE) sampleEvent(event, p, -1);
+                stroke.endBatch();
             }
         }
         renderDirty();

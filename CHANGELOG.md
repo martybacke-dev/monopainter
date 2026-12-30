@@ -27,11 +27,13 @@ with each change; when cutting a release, turn that section into
     **Brick**, **Dot Grid**, and **Cross Grid**) plus **Brush size**,
     **Cell size**, **Line thickness**, **Grid angle**, **Softness**, and
     **Flow**.
-  - **Tube**: Draws a 3D shaded extruded tube that coils over itself as you
-    stroke, with 6 cross-section shapes (**Circle**, **Ellipse**, **Square**,
-    **Diamond**, **Hexagon**, and **Star**), 4 shading finishes (**Smooth**,
-    **Glossy**, **Metallic**, and **Outline**), pressure-sensitive **Min/Max
-    diameter**, **Light angle** (`0–360°`), and **Flow**.
+  - **Tube**: Draws a 3D shaded or wireframe extruded tube that coils over
+    itself as you stroke, with 6 cross-section shapes (**Circle**, **Ellipse**,
+    **Square**, **Diamond**, **Hexagon**, and **Star**), 5 rendering styles
+    (**Smooth**, **Glossy**, **Metallic**, **Outline**, and **Wireframe** with
+    hidden-line removal, longitudinal ribs, and cross-section rings),
+    pressure-sensitive **Min/Max diameter**, **Light angle** (`0–360°`), and
+    **Flow**.
 
 - **Updated Illustrated User's Guide (Edition 0.8)**: Added a complete
   **How to Install & Update Monopainter** section (with beginner-friendly ADB

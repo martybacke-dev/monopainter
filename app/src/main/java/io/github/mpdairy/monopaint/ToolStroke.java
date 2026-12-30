@@ -12,6 +12,7 @@ final class ToolStroke implements DrawingStroke {
     private float dirX = 1f, dirY = 0f;
     private float distanceToDab;
     private float cutOutPhase;
+    private float tubeRingPhase;
     private float ribbonNx = 0.5736f, ribbonNy = 0.8192f;
     private int dabIndex;
     private int[] neighborhood = new int[0];
@@ -368,8 +369,9 @@ final class ToolStroke implements DrawingStroke {
             startX = px = x;
             startY = py = y;
             previousDiameter = diameter;
+            tubeRingPhase = 0f;
             ToneDabs.tubeDab(document, x, y, diameter, 0f, flow, tone,
-                    settings.patternStyle, style, settings.angle);
+                    settings.patternStyle, style, settings.angle, true);
             distanceToDab = Math.max(0.8f, diameter * spacingFactor);
             return;
         }
@@ -384,9 +386,17 @@ final class ToolStroke implements DrawingStroke {
             while (travel <= distance) {
                 float t = travel / distance;
                 float size = previousDiameter + (diameter - previousDiameter) * t;
+                float step = Math.max(0.8f, size * spacingFactor);
+                tubeRingPhase += step;
+                float ringInterval = Math.max(8f, size * 0.55f);
+                boolean ring = false;
+                if (tubeRingPhase >= ringInterval) {
+                    tubeRingPhase -= ringInterval;
+                    ring = true;
+                }
                 ToneDabs.tubeDab(document, px + (x - px) * t, py + (y - py) * t,
-                        size, strokeAngle, flow, tone, settings.patternStyle, style, settings.angle);
-                travel += Math.max(0.8f, size * spacingFactor);
+                        size, strokeAngle, flow, tone, settings.patternStyle, style, settings.angle, ring);
+                travel += step;
             }
             distanceToDab = travel - distance;
         }

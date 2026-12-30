@@ -178,7 +178,7 @@ final class ToolSettings {
     static final String[] RIBBON_STYLES = {"Two-Tone", "Light Back", "Outline Back", "Shaded"};
     static final String[] GRID_GEOMETRIES = {"Square", "Isometric", "Hex", "Brick", "Dot Grid", "Cross Grid"};
     static final String[] TUBE_SHAPES = {"Circle", "Ellipse", "Square", "Diamond", "Hexagon", "Star"};
-    static final String[] TUBE_STYLES = {"Smooth", "Glossy", "Metallic", "Outline"};
+    static final String[] TUBE_STYLES = {"Smooth", "Glossy", "Metallic", "Outline", "Wireframe"};
     static final int MAX_PATTERN_STYLE = 7;
     enum CursorMode {
         OFF("Off"), HOVER("Hover only"), DRAWING("While drawing");

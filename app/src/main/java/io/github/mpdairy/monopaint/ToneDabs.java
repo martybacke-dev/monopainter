@@ -592,10 +592,15 @@ final class ToneDabs {
     /**
      * Stamps one 3D-lit cross-section for the Tube brush.
      * {@code shape}: 0=Circle, 1=Ellipse, 2=Square, 3=Diamond, 4=Hexagon, 5=Star.
-     * {@code style}: 0=Smooth, 1=Glossy, 2=Metallic, 3=Outline.
+     * {@code style}: 0=Smooth, 1=Glossy, 2=Metallic, 3=Outline, 4=Wireframe.
      */
     static void tubeDab(ToneDocument doc, float cx, float cy, float diameter, float strokeAngle,
                         float flow, int gray, int shape, int style, int lightAngleHalfDeg) {
+        tubeDab(doc, cx, cy, diameter, strokeAngle, flow, gray, shape, style, lightAngleHalfDeg, false);
+    }
+
+    static void tubeDab(ToneDocument doc, float cx, float cy, float diameter, float strokeAngle,
+                        float flow, int gray, int shape, int style, int lightAngleHalfDeg, boolean wireRing) {
         if (flow <= 0.001f || diameter <= 1f) return;
         float r = Math.max(1.5f, diameter * 0.5f);
         float maxR = (shape == 1 ? r * 1.18f : r * 1.08f) + 1.5f;
@@ -702,6 +707,36 @@ final class ToneDabs {
 
                 if (gray == ToneDocument.ERASE) {
                     doc.eraseTone(x, y, alpha);
+                    continue;
+                }
+
+                if (style == 4) { // Wireframe: opaque hidden-surface fill + crisp silhouette, longitudinal ribs, and latitude rings
+                    int lineTone = gray;
+                    int fillTone = gray <= 128 ? 255 : 0;
+                    float edgeDistPx = (1f - sd) * r;
+                    float uAlong = dx * cs + dy * sn;
+                    float vPerp = -dx * sn + dy * cs;
+                    float ringThick = wireRing ? 1.75f : 1.35f;
+                    // Draw full cross-section contour on ring stamps; only leading hemisphere + side walls on regular stamps
+                    // so spaced 3D latitude rings remain crisp without filling the interior.
+                    float wireCov = (wireRing || uAlong >= -0.5f)
+                            ? Math.max(0f, Math.min(1f, ringThick - edgeDistPx))
+                            : 0f;
+                    // Longitudinal wireframe ribs running along the stroke direction
+                    float halfPerp = shape == 1 ? r * 0.66f : shape == 2 ? r * 0.88f : r;
+                    if (halfPerp >= 5f) {
+                        float ribHalf = 0.65f;
+                        float d0 = Math.abs(vPerp);
+                        float d1 = Math.abs(Math.abs(vPerp) - halfPerp * 0.50f);
+                        float d2 = Math.abs(Math.abs(vPerp) - halfPerp * 0.866f);
+                        float ribDist = (shape == 0 || shape == 1 || shape == 5)
+                                ? Math.min(d0, Math.min(d1, d2))
+                                : Math.min(d0, d1);
+                        float ribCov = Math.max(0f, Math.min(1f, ribHalf + 0.5f - ribDist));
+                        if (edgeDistPx > 0.25f) wireCov = Math.max(wireCov, ribCov);
+                    }
+                    int tone = Math.round(fillTone + (lineTone - fillTone) * wireCov);
+                    doc.sprayTone(x, y, Math.max(0, Math.min(255, tone)), alpha);
                     continue;
                 }
 

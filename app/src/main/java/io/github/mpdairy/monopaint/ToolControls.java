@@ -394,7 +394,7 @@ final class ToolControls {
             form.content.addView(styleLabel);
             Integer[] styles = new Integer[ToolSettings.TUBE_STYLES.length];
             for (int i = 0; i < styles.length; i++) styles[i] = i;
-            LinearLayout styleGrid = form.radioGrid(2,
+            LinearLayout styleGrid = form.radioGrid(3,
                     i -> ToolSettings.TUBE_STYLES[i],
                     i -> "Tube style: " + ToolSettings.TUBE_STYLES[i],
                     s -> Math.min(s.grain, ToolSettings.TUBE_STYLES.length - 1),
@@ -403,10 +403,12 @@ final class ToolControls {
             Tooltips.set(styleGrid, "tool_setting.tube_style");
 
             sizes(form, "diameter", 128);
-            tagSlider(form.slider("Light angle", s -> "Light angle\n" + ((s.angle * 2) % 360) + "°",
-                    s -> 0, s -> 180, s -> s.angle, ToolSettings::angle), "tool_setting.tube_light_angle");
+            SeekBar lightAngle = form.slider("Light angle", s -> "Light angle\n" + ((s.angle * 2) % 360) + "°",
+                    s -> 0, s -> 180, s -> s.angle, ToolSettings::angle);
+            tagSlider(lightAngle, "tool_setting.tube_light_angle");
+            form.visibleWhen((View) lightAngle.getParent(), s -> s.grain != 4);
             tagSlider(form.percent("Flow", s -> s.strength, ToolSettings::strength), "tool_setting.flow");
-            form.hint("Draws a 3D shaded tube that coils over itself as you stroke.");
+            form.hint("Draws a 3D shaded or wireframe tube that coils over itself as you stroke.");
             return;
         }
         if (current.pattern != ToolSettings.Pattern.NONE) {

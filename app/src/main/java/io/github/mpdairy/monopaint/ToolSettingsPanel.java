@@ -24,6 +24,8 @@ final class ToolSettingsPanel extends SidePanel {
     private final int slotIndex;
     private final ToolSettings.Tool tool;
     private boolean customShapesTab;
+    private final java.util.List<TextView> invertedTexts = new java.util.ArrayList<>();
+    private final java.util.List<TextView> compactLabels = new java.util.ArrayList<>();
     private ImageView previewView;
     private Button resetButton;
 
@@ -50,6 +52,8 @@ final class ToolSettingsPanel extends SidePanel {
 
     void render() {
         panel.removeAllViews();
+        invertedTexts.clear();
+        compactLabels.clear();
         previewView = null;
         resetButton = null;
         ToolSettings current = library().current();
@@ -361,11 +365,17 @@ final class ToolSettingsPanel extends SidePanel {
         panel.addView(hint);
     }
 
+    @Override protected void onStyled() {
+        for (TextView tv : invertedTexts) tv.setTextColor(Color.WHITE);
+        for (TextView tv : compactLabels) tv.setTextSize(11f);
+    }
+
     private Button shapeTabButton(String label, boolean active, Runnable action) {
         Button btn = new Button(app);
         btn.setText(label);
         btn.setAllCaps(false);
         btn.setTextColor(active ? Color.WHITE : Color.BLACK);
+        if (active) invertedTexts.add(btn);
         btn.setPadding(app.dp(6), 0, app.dp(6), 0);
         btn.setBackground(Ui.outline(
                 active ? Color.BLACK : Color.WHITE,
@@ -442,9 +452,11 @@ final class ToolSettingsPanel extends SidePanel {
                     label.setText(cs.name);
                     label.setSingleLine(true);
                     label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                    label.setTextSize(10f);
+                    label.setTextSize(11f);
                     label.setGravity(Gravity.CENTER);
                     label.setTextColor(active ? Color.WHITE : Color.BLACK);
+                    compactLabels.add(label);
+                    if (active) invertedTexts.add(label);
                     cell.addView(label, new LinearLayout.LayoutParams(-1, -2));
 
                     cell.setContentDescription(cs.name + " custom shape");

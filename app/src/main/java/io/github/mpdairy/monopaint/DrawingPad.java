@@ -177,6 +177,7 @@ final class DrawingPad extends View {
     private TextureLibrary.Texture fillTexture = TextureLibrary.Texture.NONE;
     private int fillTextureScale = TextureLibrary.DEFAULT_SCALE;
     private int fillTextureStrength = TextureLibrary.DEFAULT_STRENGTH;
+    private int fillTextureAngle;
     private boolean fillTextureInvert;
     /** The gradient's direction, the lasso's loop or a selection's frame, whichever is shown. */
     private final CanvasGuide guide;
@@ -1970,6 +1971,7 @@ final class DrawingPad extends View {
         fillTexture = app.paint.maskingFluid ? TextureLibrary.Texture.NONE : settings.texture;
         fillTextureScale = settings.textureScale;
         fillTextureStrength = settings.textureStrength;
+        fillTextureAngle = settings.angle;
         fillTextureInvert = settings.textureInvert;
         if (!showsGradientGuide()) return;
         beginFastPreview(); drawPreviewFrame();
@@ -1990,7 +1992,7 @@ final class DrawingPad extends View {
             if (fillGradient != ToolSettings.Gradient.FLAT) clearGradientGuide();
             fill = washing ? FloodFill.region(document, (int)fillStartX, (int)fillStartY, fillTolerance)
                     : new FloodFill(document, (int)fillStartX, (int)fillStartY, fillShade, fillTolerance,
-                            fillTexture, fillTextureScale, fillTextureStrength, fillTextureInvert);
+                            fillTexture, fillTextureScale, fillTextureStrength, fillTextureInvert, fillTextureAngle);
             app.toolbar.operationStatus.setText("Filling…"); post(fillStep);
         } else {
             // Keep only the direction guide until the second color gesture begins.
@@ -2040,7 +2042,7 @@ final class DrawingPad extends View {
             gradientShade = gradientPassShade = shade;
             gradientFill = new FloodFill(document, (int)fillStartX, (int)fillStartY, fillShade, fillTolerance,
                     fillStartX, fillStartY, fillEndX, fillEndY, shade, fillGradient,
-                    fillTexture, fillTextureScale, fillTextureStrength, fillTextureInvert);
+                    fillTexture, fillTextureScale, fillTextureStrength, fillTextureInvert, fillTextureAngle);
             gradientWaiting = false; gradientReady = false;
             clearGradientGuide(); post(gradientStep); return;
         }

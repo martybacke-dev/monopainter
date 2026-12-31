@@ -182,6 +182,93 @@ final class ToneDocument {
         if(layers.get(active).name.equals(name)) return;
         StackState old=new StackState(this); layers.get(active).name=name; stackEdit(old);
     }
+    /** Merges the active layer down into the layer immediately below it as one undoable edit. */
+    void mergeLayerDown() {
+        idle();
+        if (active <= 0) throw new IllegalStateException("No layer below to merge into.");
+        boolean[] selected = new boolean[layers.size()];
+        selected[active - 1] = true;
+        selected[active] = true;
+        mergeLayers(selected);
+    }
+    /** Merges all currently visible layers into the lowest visible layer as one undoable edit. */
+    void mergeVisibleLayers() {
+        idle();
+        boolean[] selected = new boolean[layers.size()];
+        int count = 0;
+        for (int i = 0; i < layers.size(); i++) {
+            if (layers.get(i).visible) { selected[i] = true; count++; }
+        }
+        if (count < 2) throw new IllegalStateException("Need at least two visible layers to merge.");
+        mergeLayers(selected);
+    }
+    /** Merges every layer on the page into one layer as one undoable edit. */
+    void mergeAllLayers() {
+        idle();
+        if (layers.size() < 2) throw new IllegalStateException("Need at least two layers to merge.");
+        boolean[] selected = new boolean[layers.size()];
+        Arrays.fill(selected, true);
+        mergeLayers(selected);
+    }
+    /**
+     * Merges the selected layers bottom-to-top using exact source-over compositing.
+     * The merged layer keeps the lowest selected layer's name and position, at 100% opacity and visible.
+     */
+    void mergeLayers(boolean[] selected) {
+        idle();
+        if (selected == null || selected.length != layers.size())
+            throw new IllegalArgumentException("Invalid layer selection.");
+        int count = 0, base = -1;
+        for (int i = 0; i < selected.length; i++) {
+            if (selected[i]) {
+                if (base < 0) base = i;
+                count++;
+            }
+        }
+        if (count < 2) throw new IllegalArgumentException("Select at least two layers to merge.");
+        StackState old = new StackState(this);
+        int size = width * height;
+        byte[] dstTones = new byte[size];
+        byte[] dstAlpha = new byte[size];
+        Arrays.fill(dstTones, (byte) 255);
+        for (int i = base; i < layers.size(); i++) {
+            if (selected[i]) compositeLayerOver(dstTones, dstAlpha, layers.get(i));
+        }
+        Layer merged = new Layer(layers.get(base).name, true, dstTones, dstAlpha);
+        merged.opacity = 100;
+        ArrayList<Layer> next = new ArrayList<>();
+        for (int i = 0; i < layers.size(); i++) {
+            if (i == base) next.add(merged);
+            else if (!selected[i]) next.add(layers.get(i));
+        }
+        layers.clear();
+        layers.addAll(next);
+        selectLayer(base);
+        stackEdit(old);
+    }
+    private static void compositeLayerOver(byte[] dstTones, byte[] dstAlpha, Layer src) {
+        int opacity = src.opacity;
+        byte[] sTones = src.tones, sAlpha = src.alpha;
+        for (int i = 0; i < dstTones.length; i++) {
+            int at = ((sAlpha[i] & 255) * opacity + 50) / 100;
+            if (at == 0) continue;
+            int ab = dstAlpha[i] & 255;
+            if (ab == 0 || at == 255) {
+                dstTones[i] = sTones[i];
+                dstAlpha[i] = (byte) at;
+                continue;
+            }
+            float ft = at / 255f;
+            float fb = ab / 255f;
+            float fa = ft + fb * (1f - ft);
+            int tt = sTones[i] & 255;
+            int tb = dstTones[i] & 255;
+            int tOut = Math.round((tt * ft + tb * fb * (1f - ft)) / fa);
+            int aOut = Math.round(fa * 255f);
+            dstTones[i] = (byte) Math.max(0, Math.min(255, tOut));
+            dstAlpha[i] = (byte) Math.max(0, Math.min(255, aOut));
+        }
+    }
     private void stackEdit(StackState old) {
         revision++;
         addEdit(new Edit(old,new StackState(this))); markAllDirty();

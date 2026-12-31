@@ -119,12 +119,21 @@ public final class FeatureGuardChecks {
             check(deviceSrc.contains(model), "Device.java is missing hardware profile: " + model);
         }
         String paintSrc = new String(Files.readAllBytes(root.resolve("PaintActivity.java")), StandardCharsets.UTF_8);
-        check(paintSrc.contains("GuideViewerDialog.show") && paintSrc.contains("Open User's Guide (PDF)"),
-                "PaintActivity.java must provide access to User's Guide in the main menu");
+        check(paintSrc.contains("GuideViewerDialog.show") && paintSrc.contains("Open User's Guide")
+                        && !paintSrc.contains("Open User's Guide (PDF)"),
+                "PaintActivity.java must provide access to Open User's Guide in the main menu without (PDF)");
         check(Files.exists(Paths.get("app/src/main/assets/Monopainter_Users_Guide.pdf")), "Bundled User's Guide PDF asset must exist");
         check(Files.exists(Paths.get("app/src/main/res/drawable/ic_guide.xml")), "Drawable ic_guide.xml must exist");
-        check(paintSrc.contains("Record Timelapse…") && paintSrc.contains("Stop Timelapse…"),
-                "PaintActivity.java must expose Record/Stop Timelapse in the file menu");
+        check(paintSrc.contains("Record timelapse…") && paintSrc.contains("Stop timelapse…"),
+                "PaintActivity.java must expose Record/Stop timelapse in the file menu");
+        check(paintSrc.contains("Export painting…") && paintSrc.contains("About this painting"),
+                "PaintActivity.java must expose Export painting and About this painting in the file menu");
+        String docSrc = new String(Files.readAllBytes(root.resolve("ToneDocument.java")), StandardCharsets.UTF_8);
+        check(docSrc.contains("mergeLayerDown()") && docSrc.contains("mergeLayers("),
+                "ToneDocument.java must support merging layers");
+        String guideSrc = new String(Files.readAllBytes(root.resolve("DrawingGuide.java")), StandardCharsets.UTF_8);
+        check(guideSrc.contains("lineThickness") && DrawingGuide.MIN_OPACITY <= 5,
+                "DrawingGuide must support lineThickness and fainter opacity down to 5%");
         check(Files.exists(root.resolve("TimelapseRecorder.java")) && Files.exists(root.resolve("TimelapseEncoder.java")),
                 "TimelapseRecorder and TimelapseEncoder must exist");
         check(Files.exists(root.resolve("TextureLibrary.java")) && Files.exists(root.resolve("TexturePickerDialog.java")),

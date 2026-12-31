@@ -57,7 +57,12 @@ final class ShapeRenderer {
 
     /** Returns a crisp vector Drawable for any of the 36 shapes. */
     static Drawable shapeIconDrawable(ToolSettings.Shape shape, int color) {
-        return new ShapeIconDrawable(shape, color);
+        return new ShapeIconDrawable(shape, color, false);
+    }
+
+    /** Returns a crisp vector Drawable for any of the 36 shapes, optionally filled. */
+    static Drawable shapeIconDrawable(ToolSettings.Shape shape, int color, boolean filled) {
+        return new ShapeIconDrawable(shape, color, filled);
     }
 
     /** Returns a crisp vector Drawable for any of the 7 line styles. */
@@ -569,10 +574,12 @@ final class ShapeRenderer {
     private static final class ShapeIconDrawable extends Drawable {
         private final ToolSettings.Shape shape;
         private final int color;
+        private final boolean filled;
 
-        ShapeIconDrawable(ToolSettings.Shape shape, int color) {
+        ShapeIconDrawable(ToolSettings.Shape shape, int color, boolean filled) {
             this.shape = shape;
             this.color = color;
+            this.filled = filled;
         }
 
         @Override
@@ -606,7 +613,7 @@ final class ShapeRenderer {
                 } else if (shape == ToolSettings.Shape.CYLINDER || shape == ToolSettings.Shape.CONE) {
                     hw = half * 0.82f;
                 }
-                drawBoxShape(canvas, shape, ToolSettings.LineStyle.SOLID, false, color, strokeW,
+                drawBoxShape(canvas, shape, ToolSettings.LineStyle.SOLID, filled && shape.fillable, color, strokeW,
                         cx, cy, hw, hh, 0.0, true);
             }
         }

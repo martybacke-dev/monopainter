@@ -32,7 +32,12 @@ final class GridPanel {
         this.trigger = trigger;
         this.document = app.pad.document;
 
-        DrawingGuide.Config cfg = document.guide().materialize(document.width, document.height);
+        DrawingGuide.Config rawGuide = document.guide();
+        DrawingGuide.Config cfg = rawGuide.materialize(document.width, document.height);
+        if (!rawGuide.configured) {
+            cfg = cfg.withOpacity(app.prefs.defaultGridOpacity())
+                    .withLineThickness(app.prefs.defaultGridLineThickness());
+        }
         if (!document.guide().equals(cfg)) {
             document.setGuide(cfg);
         }
@@ -46,7 +51,7 @@ final class GridPanel {
         LinearLayout header = new LinearLayout(app);
         header.setGravity(Gravity.CENTER_VERTICAL);
         TextView title = new TextView(app);
-        title.setText("Guide Grid");
+        title.setText("Guide grid");
         title.setTextColor(Color.BLACK);
         title.setTextSize(18);
         title.setTypeface(null, Typeface.BOLD);
@@ -62,7 +67,7 @@ final class GridPanel {
         quick.setBaselineAligned(false);
         quick.setGravity(Gravity.CENTER_VERTICAL);
         quick.setPadding(0, dp(4), 0, dp(6));
-        ToolButton showBtn = actionButton(cfg.visible ? "Grid: On" : "Grid: Off", () -> {
+        ToolButton showBtn = actionButton(cfg.visible ? "Grid: on" : "Grid: off", () -> {
             update(document.guide().withVisible(!document.guide().visible, document.width, document.height), true);
             reopen();
         }, cfg.visible);
@@ -72,7 +77,7 @@ final class GridPanel {
             reopen();
         }, cfg.locked);
         Tooltips.set(lockBtn, "grid.lock");
-        ToolButton editBtn = actionButton(app.pad.editingGuide ? "Done Edit" : "Edit Handles", () -> {
+        ToolButton editBtn = actionButton(app.pad.editingGuide ? "Done edit" : "Edit handles", () -> {
             boolean nextEdit = !app.pad.editingGuide;
             dismiss();
             app.setGuideEditing(nextEdit);
@@ -126,16 +131,49 @@ final class GridPanel {
         Tooltips.set(placement.getChildAt(1), "grid.below");
         rows.addView(placement);
 
-        // Opacity slider
-        addSlider(rows, "Grid darkness", cfg.opacity + "%",
+        // Opacity slider + default/reset controls
+        addSliderWithDefaults(rows, "Grid darkness", cfg.opacity + "%",
                 DrawingGuide.MAX_OPACITY - DrawingGuide.MIN_OPACITY,
                 cfg.opacity - DrawingGuide.MIN_OPACITY,
-                "grid.opacity",
+                "grid.opacity", "grid.opacity_set_default", "grid.opacity_reset_default",
                 progress -> {
                     int val = DrawingGuide.MIN_OPACITY + progress;
                     update(document.guide().withOpacity(val), false);
                     return val + "%";
-                });
+                },
+                () -> document.guide().opacity != app.prefs.defaultGridOpacity(),
+                () -> {
+                    app.prefs.setDefaultGridOpacity(document.guide().opacity);
+                    app.recovery();
+                },
+                () -> {
+                    int def = app.prefs.defaultGridOpacity();
+                    update(document.guide().withOpacity(def), true);
+                    return def - DrawingGuide.MIN_OPACITY;
+                },
+                () -> app.prefs.defaultGridOpacity() + "%");
+
+        // Line thickness slider + default/reset controls
+        addSliderWithDefaults(rows, "Line thickness", cfg.lineThickness + " px",
+                DrawingGuide.MAX_LINE_THICKNESS - DrawingGuide.MIN_LINE_THICKNESS,
+                cfg.lineThickness - DrawingGuide.MIN_LINE_THICKNESS,
+                "grid.thickness", "grid.thickness_set_default", "grid.thickness_reset_default",
+                progress -> {
+                    int val = DrawingGuide.MIN_LINE_THICKNESS + progress;
+                    update(document.guide().withLineThickness(val), false);
+                    return val + " px";
+                },
+                () -> document.guide().lineThickness != app.prefs.defaultGridLineThickness(),
+                () -> {
+                    app.prefs.setDefaultGridLineThickness(document.guide().lineThickness);
+                    app.recovery();
+                },
+                () -> {
+                    int def = app.prefs.defaultGridLineThickness();
+                    update(document.guide().withLineThickness(def), true);
+                    return def - DrawingGuide.MIN_LINE_THICKNESS;
+                },
+                () -> app.prefs.defaultGridLineThickness() + " px");
 
         // Reset positions button
         ToolButton resetBtn = actionButton("Reset grid positions", () -> {
@@ -375,6 +413,77 @@ final class GridPanel {
 
     private interface SliderUpdate {
         String onValue(int progress);
+    }
+
+    private void addSliderWithDefaults(LinearLayout rows, String name, String initialValue, int max, int progress,
+                                       String tooltipKey, String setDefaultTip, String resetDefaultTip,
+                                       SliderUpdate onChange,
+                                       java.util.function.BooleanSupplier isModified,
+                                       Runnable onSetDefault,
+                                       java.util.function.IntSupplier onResetProgress,
+                                       java.util.function.Supplier<String> resetLabelValue) {
+        TextView label = new TextView(app);
+        label.setText(name + "\n" + initialValue);
+        SeekBar bar = new SeekBar(app);
+        bar.setContentDescription(name);
+        bar.setMax(Math.max(1, max));
+        bar.setProgress(Math.max(0, Math.min(max, progress)));
+        SettingsForm.sliderRow(rows, label, bar, app.prefs.largeSettingsText());
+        View row = rows.getChildAt(rows.getChildCount() - 1);
+        Tooltips.set(row, tooltipKey);
+        Tooltips.set(bar, tooltipKey);
+
+        LinearLayout btnRow = new LinearLayout(app);
+        btnRow.setOrientation(LinearLayout.HORIZONTAL);
+        btnRow.setPadding(0, dp(2), 0, dp(6));
+
+        ToolButton[] holders = new ToolButton[2];
+        Runnable syncButtons = () -> {
+            boolean mod = isModified.getAsBoolean();
+            for (ToolButton b : holders) {
+                if (b == null) continue;
+                b.setEnabled(mod);
+                b.setAlpha(mod ? 1f : 0.4f);
+            }
+        };
+
+        ToolButton setDefBtn = actionButton("Use as default", () -> {
+            onSetDefault.run();
+            syncButtons.run();
+        }, false);
+        Tooltips.set(setDefBtn, setDefaultTip);
+        ToolButton resetDefBtn = actionButton("Reset to default", () -> {
+            int nextProgress = onResetProgress.getAsInt();
+            bar.setProgress(Math.max(0, Math.min(max, nextProgress)));
+            label.setText(name + "\n" + resetLabelValue.get());
+            syncButtons.run();
+        }, false);
+        Tooltips.set(resetDefBtn, resetDefaultTip);
+        holders[0] = setDefBtn;
+        holders[1] = resetDefBtn;
+
+        LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(0, dp(38), 1);
+        LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, dp(38), 1);
+        rightLp.leftMargin = dp(4);
+        btnRow.addView(setDefBtn, leftLp);
+        btnRow.addView(resetDefBtn, rightLp);
+        rows.addView(btnRow);
+        syncButtons.run();
+
+        bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int value, boolean fromUser) {
+                if (fromUser) {
+                    label.setText(name + "\n" + onChange.onValue(value));
+                    syncButtons.run();
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {
+                app.pad.refreshGuideDisplay();
+                app.recovery();
+                syncButtons.run();
+            }
+        });
     }
 
     private void addSlider(LinearLayout rows, String name, String initialValue, int max, int progress,

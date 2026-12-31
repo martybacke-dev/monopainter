@@ -352,7 +352,7 @@ final class PngExport {
         SettingsForm.style(content, app.prefs.largeSettingsText());
         SettingsScroller scroll = new SettingsScroller(app, content);
         AlertDialog dialog = new AlertDialog.Builder(app)
-                .setTitle("Export Drawing")
+                .setTitle("Export painting")
                 .setView(scroll)
                 .setPositiveButton("Export", null)
                 .setNegativeButton("Cancel", null)

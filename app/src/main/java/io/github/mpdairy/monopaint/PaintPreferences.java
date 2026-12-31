@@ -280,4 +280,22 @@ final class PaintPreferences {
     /** Whether newly drawn box-based shapes start locked to their default aspect ratio. */
     boolean shapeLockProportion() { return flag("shape_lock_proportion", false); }
     void setShapeLockProportion(boolean value) { setFlag("shape_lock_proportion", value); }
+    /** Default guide grid darkness percentage (5–100%). */
+    int defaultGridOpacity() {
+        return Math.max(DrawingGuide.MIN_OPACITY, Math.min(DrawingGuide.MAX_OPACITY,
+                store.getInt("default_grid_opacity", DrawingGuide.DEFAULT_OPACITY)));
+    }
+    void setDefaultGridOpacity(int value) {
+        int clamped = Math.max(DrawingGuide.MIN_OPACITY, Math.min(DrawingGuide.MAX_OPACITY, value));
+        store.edit().putInt("default_grid_opacity", clamped).apply();
+    }
+    /** Default guide grid line thickness in pixels (1–8 px). */
+    int defaultGridLineThickness() {
+        return Math.max(DrawingGuide.MIN_LINE_THICKNESS, Math.min(DrawingGuide.MAX_LINE_THICKNESS,
+                store.getInt("default_grid_line_thickness", DrawingGuide.DEFAULT_LINE_THICKNESS)));
+    }
+    void setDefaultGridLineThickness(int value) {
+        int clamped = Math.max(DrawingGuide.MIN_LINE_THICKNESS, Math.min(DrawingGuide.MAX_LINE_THICKNESS, value));
+        store.edit().putInt("default_grid_line_thickness", clamped).apply();
+    }
 }

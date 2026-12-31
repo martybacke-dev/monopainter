@@ -13,6 +13,7 @@ final class FloodFill {
     private final TextureLibrary.Texture fillTexture;
     private final int fillTextureScale, fillTextureStrength;
     private final boolean fillTextureInvert;
+    private final float fillTextureCos, fillTextureSin;
     private final java.util.BitSet visited;
     private long[] spans;
     private int size;
@@ -21,17 +22,22 @@ final class FloodFill {
     }
     FloodFill(ToneDocument document, int x, int y, int target, int tolerancePercent) {
         this(document,x,y,target,tolerancePercent,false,false,x,y,x,y,target,ToolSettings.Gradient.LINEAR,
-                TextureLibrary.Texture.NONE,TextureLibrary.DEFAULT_SCALE,TextureLibrary.DEFAULT_STRENGTH,false);
+                TextureLibrary.Texture.NONE,TextureLibrary.DEFAULT_SCALE,TextureLibrary.DEFAULT_STRENGTH,false,0);
     }
     FloodFill(ToneDocument document, int x, int y, int target, int tolerancePercent,
               TextureLibrary.Texture texture, int textureScale, int textureStrength, boolean textureInvert) {
         this(document,x,y,target,tolerancePercent,false,false,x,y,x,y,target,ToolSettings.Gradient.LINEAR,
-                texture,textureScale,textureStrength,textureInvert);
+                texture,textureScale,textureStrength,textureInvert,0);
+    }
+    FloodFill(ToneDocument document, int x, int y, int target, int tolerancePercent,
+              TextureLibrary.Texture texture, int textureScale, int textureStrength, boolean textureInvert, int textureAngle) {
+        this(document,x,y,target,tolerancePercent,false,false,x,y,x,y,target,ToolSettings.Gradient.LINEAR,
+                texture,textureScale,textureStrength,textureInvert,textureAngle);
     }
     /** A flat fill that only finds its region: see {@link #region}. */
     static FloodFill region(ToneDocument document, int x, int y, int tolerancePercent) {
         return new FloodFill(document,x,y,255,tolerancePercent,false,true,x,y,x,y,255,ToolSettings.Gradient.LINEAR,
-                TextureLibrary.Texture.NONE,TextureLibrary.DEFAULT_SCALE,TextureLibrary.DEFAULT_STRENGTH,false);
+                TextureLibrary.Texture.NONE,TextureLibrary.DEFAULT_SCALE,TextureLibrary.DEFAULT_STRENGTH,false,0);
     }
     FloodFill(ToneDocument document, int x, int y, int first, int tolerancePercent,
               float startX, float startY, float endX, float endY, int second) {
@@ -40,17 +46,23 @@ final class FloodFill {
     FloodFill(ToneDocument document, int x, int y, int first, int tolerancePercent,
               float startX, float startY, float endX, float endY, int second, ToolSettings.Gradient type) {
         this(document,x,y,first,tolerancePercent,true,false,startX,startY,endX,endY,second,type,
-                TextureLibrary.Texture.NONE,TextureLibrary.DEFAULT_SCALE,TextureLibrary.DEFAULT_STRENGTH,false);
+                TextureLibrary.Texture.NONE,TextureLibrary.DEFAULT_SCALE,TextureLibrary.DEFAULT_STRENGTH,false,0);
     }
     FloodFill(ToneDocument document, int x, int y, int first, int tolerancePercent,
               float startX, float startY, float endX, float endY, int second, ToolSettings.Gradient type,
               TextureLibrary.Texture texture, int textureScale, int textureStrength, boolean textureInvert) {
         this(document,x,y,first,tolerancePercent,true,false,startX,startY,endX,endY,second,type,
-                texture,textureScale,textureStrength,textureInvert);
+                texture,textureScale,textureStrength,textureInvert,0);
+    }
+    FloodFill(ToneDocument document, int x, int y, int first, int tolerancePercent,
+              float startX, float startY, float endX, float endY, int second, ToolSettings.Gradient type,
+              TextureLibrary.Texture texture, int textureScale, int textureStrength, boolean textureInvert, int textureAngle) {
+        this(document,x,y,first,tolerancePercent,true,false,startX,startY,endX,endY,second,type,
+                texture,textureScale,textureStrength,textureInvert,textureAngle);
     }
     private FloodFill(ToneDocument document, int x, int y, int first, int tolerancePercent,
                       boolean gradient, boolean regionOnly, float startX, float startY, float endX, float endY, int second, ToolSettings.Gradient type,
-                      TextureLibrary.Texture texture, int textureScale, int textureStrength, boolean textureInvert) {
+                      TextureLibrary.Texture texture, int textureScale, int textureStrength, boolean textureInvert, int textureAngle) {
         if(type==null) throw new IllegalArgumentException("Invalid gradient type");
         if(first<ToneDocument.ERASE || first>255 || second<ToneDocument.ERASE || second>255)
             throw new IllegalArgumentException("Invalid fill color");
@@ -60,6 +72,9 @@ final class FloodFill {
         this.fillTextureScale = Math.max(TextureLibrary.MIN_SCALE, Math.min(TextureLibrary.MAX_SCALE, textureScale));
         this.fillTextureStrength = Math.max(0, Math.min(100, textureStrength));
         this.fillTextureInvert = textureInvert;
+        double rad = Math.toRadians(textureAngle);
+        this.fillTextureCos = (float) Math.cos(rad);
+        this.fillTextureSin = (float) Math.sin(rad);
         this.document = document; this.target = second; this.first = first; this.gradient = gradient; this.regionOnly = regionOnly;
         this.startX=startX; this.startY=startY; dx=endX-startX; dy=endY-startY;
         lengthSquared=dx*dx+dy*dy;
@@ -107,7 +122,7 @@ final class FloodFill {
         float contact = texture.isActive() ? texture.contact(x, y, 0.5f) : 1f;
         boolean hasFillTex = !masking && fillTexture != TextureLibrary.Texture.NONE && fillTextureStrength > 0;
         if (hasFillTex) {
-            float tv = TextureLibrary.sample(fillTexture, x + 0.5f, y + 0.5f, fillTextureScale, fillTextureInvert);
+            float tv = TextureLibrary.sample(fillTexture, x + 0.5f, y + 0.5f, fillTextureScale, fillTextureInvert, fillTextureCos, fillTextureSin);
             contact *= TextureLibrary.applyStrength(tv, fillTextureStrength);
         }
         if(!gradient || first==target) {

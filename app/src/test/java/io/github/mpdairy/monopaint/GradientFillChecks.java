@@ -119,6 +119,25 @@ public final class GradientFillChecks {
             for (int x = 44; x < 64; x++) rightDark += (255 - gradDoc.compositeTone(x, y));
         }
         check(leftDark > rightDark * 2, "Textured gradient is darker near start shade than end shade");
+
+        // Angled textured fill rotates the sampled pattern relative to 0°.
+        ToneDocument hDoc = new ToneDocument(64, 64);
+        FloodFill hFill = new FloodFill(hDoc, 0, 0, 0, 0,
+                TextureLibrary.Texture.HORIZONTAL_RIBS, 100, 100, false, 0);
+        complete(hFill);
+        hFill.finish();
+        ToneDocument rotDoc = new ToneDocument(64, 64);
+        FloodFill rotFill = new FloodFill(rotDoc, 0, 0, 0, 0,
+                TextureLibrary.Texture.HORIZONTAL_RIBS, 100, 100, false, 90);
+        complete(rotFill);
+        rotFill.finish();
+        int diff = 0;
+        for (int y = 0; y < 64; y++) {
+            for (int x = 0; x < 64; x++) {
+                if (hDoc.compositeTone(x, y) != rotDoc.compositeTone(x, y)) diff++;
+            }
+        }
+        check(diff > 500, "Rotating fill texture by 90° must change the pattern (" + diff + " differing px)");
     }
     private static void complete(FloodFill fill) { while(!fill.advance(31)) {} }
     private static void check(boolean value,String message) { if(!value) throw new AssertionError(message); }

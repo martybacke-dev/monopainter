@@ -55,7 +55,11 @@ final class Toolbar {
         sidePageLabel.setTypeface(null, android.graphics.Typeface.BOLD);
         sidePageLabel.setGravity(Gravity.CENTER);
         sidePageLabel.setPadding(app.dp(2), app.dp(6), app.dp(2), app.dp(8));
-        sidePageLabel.setContentDescription("Page 1");
+        sidePageLabel.setContentDescription("Page 1. Tap to browse all pages.");
+        sidePageLabel.setClickable(true);
+        sidePageLabel.setFocusable(true);
+        sidePageLabel.setOnClickListener(v -> app.showPageOverview());
+        Tooltips.set(sidePageLabel, "header.page_number");
         sidePanel = new LinearLayout(app);
         sidePanel.setOrientation(LinearLayout.VERTICAL);
         sidePanel.setBackgroundColor(Color.WHITE);
@@ -65,7 +69,7 @@ final class Toolbar {
     }
     void updatePageLabel(int pageNumber) {
         sidePageLabel.setText("Pg " + pageNumber);
-        sidePageLabel.setContentDescription("Page " + pageNumber);
+        sidePageLabel.setContentDescription("Page " + pageNumber + ". Tap to browse all pages.");
     }
     private int dp(float value) { return app.dp(value); }
     private boolean landscape() { return app.landscape; }
@@ -188,6 +192,9 @@ final class Toolbar {
             button.settingsArrow = app.getDrawable(R.drawable.ic_chevron);
             button.arrowBottom = landscape;
             button.arrowAction = () -> app.showBrushSlotPopover(slotIndex, button);
+            if (app.tooltips != null) {
+                app.tooltips.attachBrushHover(button, () -> app.brushEntryForSlot(slotIndex).name);
+            }
             button.selectionOutline = true;
             button.iconOffset = landscape ? 0 : -6;
             selectionButtons.put(key, button);
@@ -302,7 +309,9 @@ final class Toolbar {
     private void presentTool(ToolButton button, ToolSettings settings) {
         boolean unchosenShapes = settings.tool == ToolSettings.Tool.SHAPES && !shapeChosen();
         if (settings.tool == ToolSettings.Tool.SHAPES && !unchosenShapes) {
-            button.iconDrawable(ShapeRenderer.shapeIconDrawable(settings.shape, Color.BLACK), settings.shape);
+            boolean filled = settings.shape.fillable && settings.filled;
+            String key = settings.shape.name() + ":" + filled;
+            button.iconDrawable(ShapeRenderer.shapeIconDrawable(settings.shape, Color.BLACK, filled), key);
         } else {
             button.iconOnly(unchosenShapes ? R.drawable.ic_shapes : ToolIcons.of(settings));
         }

@@ -17,9 +17,13 @@ final class DrawingGuide {
     static final int MAX_SPACING = 300;
     static final int DEFAULT_SPACING = 75;
 
-    static final int MIN_OPACITY = 20;
+    static final int MIN_OPACITY = 5;
     static final int MAX_OPACITY = 100;
     static final int DEFAULT_OPACITY = 50;
+
+    static final int MIN_LINE_THICKNESS = 1;
+    static final int MAX_LINE_THICKNESS = 8;
+    static final int DEFAULT_LINE_THICKNESS = 2;
 
     static final int MIN_DENSITY = 4;
     static final int MAX_DENSITY = 48;
@@ -103,6 +107,7 @@ final class DrawingGuide {
         final boolean locked;
         final boolean aboveArtwork;
         final int opacity;
+        final int lineThickness;
 
         // Orthogonal & Isometric options
         final boolean dots;
@@ -131,12 +136,27 @@ final class DrawingGuide {
                boolean showHorizon, boolean lockHorizon,
                float originX, float originY, float radius,
                float vp1X, float vp1Y, float vp2X, float vp2Y, float vp3X, float vp3Y) {
+            this(configured, type, visible, locked, aboveArtwork, opacity, DEFAULT_LINE_THICKNESS,
+                    dots, spacing, angleDeg, isoVerticals, isoAngleDeg,
+                    curvilinearVariant, curvilinearBands, perspectiveRays,
+                    showHorizon, lockHorizon,
+                    originX, originY, radius, vp1X, vp1Y, vp2X, vp2Y, vp3X, vp3Y);
+        }
+
+        Config(boolean configured, Type type, boolean visible, boolean locked, boolean aboveArtwork, int opacity,
+               int lineThickness,
+               boolean dots, int spacing, float angleDeg, boolean isoVerticals, float isoAngleDeg,
+               CurvilinearVariant curvilinearVariant, int curvilinearBands, int perspectiveRays,
+               boolean showHorizon, boolean lockHorizon,
+               float originX, float originY, float radius,
+               float vp1X, float vp1Y, float vp2X, float vp2Y, float vp3X, float vp3Y) {
             this.configured = configured;
             this.type = type == null ? Type.ORTHOGONAL : type;
             this.visible = visible;
             this.locked = locked;
             this.aboveArtwork = aboveArtwork;
             this.opacity = clamp(opacity, MIN_OPACITY, MAX_OPACITY);
+            this.lineThickness = clamp(lineThickness, MIN_LINE_THICKNESS, MAX_LINE_THICKNESS);
             this.dots = dots;
             this.spacing = clamp(spacing, MIN_SPACING, MAX_SPACING);
             this.angleDeg = normalizeAngle(angleDeg);
@@ -181,7 +201,7 @@ final class DrawingGuide {
                     && p3x == vp3X && p3y == vp3Y) {
                 return this;
             }
-            return new Config(true, type, visible, locked, aboveArtwork, opacity,
+            return new Config(true, type, visible, locked, aboveArtwork, opacity, lineThickness,
                     dots, spacing, angleDeg, isoVerticals, isoAngleDeg,
                     curvilinearVariant, curvilinearBands, perspectiveRays,
                     showHorizon, lockHorizon,
@@ -198,7 +218,7 @@ final class DrawingGuide {
             float p2y = height * 0.45f;
             float p3x = cx;
             float p3y = height * 0.92f;
-            return new Config(true, type, visible, locked, aboveArtwork, opacity,
+            return new Config(true, type, visible, locked, aboveArtwork, opacity, lineThickness,
                     dots, DEFAULT_SPACING, 0f, isoVerticals, DEFAULT_ISO_ANGLE,
                     curvilinearVariant, curvilinearBands, perspectiveRays,
                     showHorizon, lockHorizon,
@@ -208,7 +228,7 @@ final class DrawingGuide {
         /** Translates control points when blank margins are added around the page. */
         Config translate(float dx, float dy) {
             if (!isStored() || (dx == 0f && dy == 0f)) return this;
-            return new Config(configured, type, visible, locked, aboveArtwork, opacity,
+            return new Config(configured, type, visible, locked, aboveArtwork, opacity, lineThickness,
                     dots, spacing, angleDeg, isoVerticals, isoAngleDeg,
                     curvilinearVariant, curvilinearBands, perspectiveRays,
                     showHorizon, lockHorizon,
@@ -250,7 +270,7 @@ final class DrawingGuide {
                     p3y = horizonY < height * 0.5f ? height * 0.92f : height * 0.08f;
                 }
             }
-            return new Config(true, nextType, base.visible, base.locked, base.aboveArtwork, base.opacity,
+            return new Config(true, nextType, base.visible, base.locked, base.aboveArtwork, base.opacity, base.lineThickness,
                     base.dots, base.spacing, base.angleDeg, base.isoVerticals, base.isoAngleDeg,
                     base.curvilinearVariant, base.curvilinearBands, base.perspectiveRays,
                     base.showHorizon, base.lockHorizon,
@@ -260,7 +280,7 @@ final class DrawingGuide {
 
         Config withVisible(boolean value, int width, int height) {
             Config base = materialize(width, height);
-            return new Config(true, base.type, value, base.locked, base.aboveArtwork, base.opacity,
+            return new Config(true, base.type, value, base.locked, base.aboveArtwork, base.opacity, base.lineThickness,
                     base.dots, base.spacing, base.angleDeg, base.isoVerticals, base.isoAngleDeg,
                     base.curvilinearVariant, base.curvilinearBands, base.perspectiveRays,
                     base.showHorizon, base.lockHorizon,
@@ -270,7 +290,7 @@ final class DrawingGuide {
 
         Config withLocked(boolean value, int width, int height) {
             Config base = materialize(width, height);
-            return new Config(true, base.type, base.visible, value, base.aboveArtwork, base.opacity,
+            return new Config(true, base.type, base.visible, value, base.aboveArtwork, base.opacity, base.lineThickness,
                     base.dots, base.spacing, base.angleDeg, base.isoVerticals, base.isoAngleDeg,
                     base.curvilinearVariant, base.curvilinearBands, base.perspectiveRays,
                     base.showHorizon, base.lockHorizon,
@@ -279,7 +299,7 @@ final class DrawingGuide {
         }
 
         Config withAboveArtwork(boolean value) {
-            return new Config(true, type, visible, locked, value, opacity,
+            return new Config(true, type, visible, locked, value, opacity, lineThickness,
                     dots, spacing, angleDeg, isoVerticals, isoAngleDeg,
                     curvilinearVariant, curvilinearBands, perspectiveRays,
                     showHorizon, lockHorizon,
@@ -287,7 +307,15 @@ final class DrawingGuide {
         }
 
         Config withOpacity(int value) {
-            return new Config(true, type, visible, locked, aboveArtwork, value,
+            return new Config(true, type, visible, locked, aboveArtwork, value, lineThickness,
+                    dots, spacing, angleDeg, isoVerticals, isoAngleDeg,
+                    curvilinearVariant, curvilinearBands, perspectiveRays,
+                    showHorizon, lockHorizon,
+                    originX, originY, radius, vp1X, vp1Y, vp2X, vp2Y, vp3X, vp3Y);
+        }
+
+        Config withLineThickness(int value) {
+            return new Config(true, type, visible, locked, aboveArtwork, opacity, value,
                     dots, spacing, angleDeg, isoVerticals, isoAngleDeg,
                     curvilinearVariant, curvilinearBands, perspectiveRays,
                     showHorizon, lockHorizon,
@@ -295,7 +323,7 @@ final class DrawingGuide {
         }
 
         Config withDots(boolean value) {
-            return new Config(true, type, visible, locked, aboveArtwork, opacity,
+            return new Config(true, type, visible, locked, aboveArtwork, opacity, lineThickness,
                     value, spacing, angleDeg, isoVerticals, isoAngleDeg,
                     curvilinearVariant, curvilinearBands, perspectiveRays,
                     showHorizon, lockHorizon,
@@ -303,7 +331,7 @@ final class DrawingGuide {
         }
 
         Config withSpacing(int value) {
-            return new Config(true, type, visible, locked, aboveArtwork, opacity,
+            return new Config(true, type, visible, locked, aboveArtwork, opacity, lineThickness,
                     dots, value, angleDeg, isoVerticals, isoAngleDeg,
                     curvilinearVariant, curvilinearBands, perspectiveRays,
                     showHorizon, lockHorizon,
@@ -311,7 +339,7 @@ final class DrawingGuide {
         }
 
         Config withAngleDeg(float value) {
-            return new Config(true, type, visible, locked, aboveArtwork, opacity,
+            return new Config(true, type, visible, locked, aboveArtwork, opacity, lineThickness,
                     dots, spacing, value, isoVerticals, isoAngleDeg,
                     curvilinearVariant, curvilinearBands, perspectiveRays,
                     showHorizon, lockHorizon,
@@ -319,7 +347,7 @@ final class DrawingGuide {
         }
 
         Config withIsoVerticals(boolean value) {
-            return new Config(true, type, visible, locked, aboveArtwork, opacity,
+            return new Config(true, type, visible, locked, aboveArtwork, opacity, lineThickness,
                     dots, spacing, angleDeg, value, isoAngleDeg,
                     curvilinearVariant, curvilinearBands, perspectiveRays,
                     showHorizon, lockHorizon,
@@ -327,7 +355,7 @@ final class DrawingGuide {
         }
 
         Config withIsoAngleDeg(float value) {
-            return new Config(true, type, visible, locked, aboveArtwork, opacity,
+            return new Config(true, type, visible, locked, aboveArtwork, opacity, lineThickness,
                     dots, spacing, angleDeg, isoVerticals, value,
                     curvilinearVariant, curvilinearBands, perspectiveRays,
                     showHorizon, lockHorizon,
@@ -335,7 +363,7 @@ final class DrawingGuide {
         }
 
         Config withCurvilinearVariant(CurvilinearVariant variant) {
-            return new Config(true, type, visible, locked, aboveArtwork, opacity,
+            return new Config(true, type, visible, locked, aboveArtwork, opacity, lineThickness,
                     dots, spacing, angleDeg, isoVerticals, isoAngleDeg,
                     variant, curvilinearBands, perspectiveRays,
                     showHorizon, lockHorizon,
@@ -343,7 +371,7 @@ final class DrawingGuide {
         }
 
         Config withCurvilinearBands(int value) {
-            return new Config(true, type, visible, locked, aboveArtwork, opacity,
+            return new Config(true, type, visible, locked, aboveArtwork, opacity, lineThickness,
                     dots, spacing, angleDeg, isoVerticals, isoAngleDeg,
                     curvilinearVariant, value, perspectiveRays,
                     showHorizon, lockHorizon,
@@ -351,7 +379,7 @@ final class DrawingGuide {
         }
 
         Config withPerspectiveRays(int value) {
-            return new Config(true, type, visible, locked, aboveArtwork, opacity,
+            return new Config(true, type, visible, locked, aboveArtwork, opacity, lineThickness,
                     dots, spacing, angleDeg, isoVerticals, isoAngleDeg,
                     curvilinearVariant, curvilinearBands, value,
                     showHorizon, lockHorizon,
@@ -359,7 +387,7 @@ final class DrawingGuide {
         }
 
         Config withShowHorizon(boolean value) {
-            return new Config(true, type, visible, locked, aboveArtwork, opacity,
+            return new Config(true, type, visible, locked, aboveArtwork, opacity, lineThickness,
                     dots, spacing, angleDeg, isoVerticals, isoAngleDeg,
                     curvilinearVariant, curvilinearBands, perspectiveRays,
                     value, lockHorizon,
@@ -368,7 +396,7 @@ final class DrawingGuide {
 
         Config withLockHorizon(boolean value) {
             float y2 = value ? vp1Y : vp2Y;
-            return new Config(true, type, visible, locked, aboveArtwork, opacity,
+            return new Config(true, type, visible, locked, aboveArtwork, opacity, lineThickness,
                     dots, spacing, angleDeg, isoVerticals, isoAngleDeg,
                     curvilinearVariant, curvilinearBands, perspectiveRays,
                     showHorizon, value,
@@ -384,7 +412,7 @@ final class DrawingGuide {
             float len = (float) Math.hypot(dx, dy);
             float ux = len > 1e-3f ? dx / len : 1f;
             float uy = len > 1e-3f ? dy / len : 0f;
-            return new Config(true, type, visible, locked, aboveArtwork, opacity,
+            return new Config(true, type, visible, locked, aboveArtwork, opacity, lineThickness,
                     dots, spacing, angleDeg, isoVerticals, isoAngleDeg,
                     curvilinearVariant, curvilinearBands, perspectiveRays,
                     showHorizon, lockHorizon,
@@ -400,7 +428,7 @@ final class DrawingGuide {
             float my = (vp1Y + vp2Y) * 0.5f;
             float[] vert = verticalAxis();
             float dist = Math.abs(signedDistance) < 60f ? (signedDistance < 0 ? -60f : 60f) : signedDistance;
-            return new Config(true, type, visible, locked, aboveArtwork, opacity,
+            return new Config(true, type, visible, locked, aboveArtwork, opacity, lineThickness,
                     dots, spacing, angleDeg, isoVerticals, isoAngleDeg,
                     curvilinearVariant, curvilinearBands, perspectiveRays,
                     showHorizon, lockHorizon,
@@ -411,7 +439,7 @@ final class DrawingGuide {
 
         /** Adjusts the curvilinear radius (distance from center to perimeter vanishing points). */
         Config withRadius(float value) {
-            return new Config(true, type, visible, locked, aboveArtwork, opacity,
+            return new Config(true, type, visible, locked, aboveArtwork, opacity, lineThickness,
                     dots, spacing, angleDeg, isoVerticals, isoAngleDeg,
                     curvilinearVariant, curvilinearBands, perspectiveRays,
                     showHorizon, lockHorizon,
@@ -503,7 +531,7 @@ final class DrawingGuide {
             Config c = materialize(width, height);
             switch (handleId) {
                 case HANDLE_ORIGIN:
-                    return new Config(true, c.type, c.visible, c.locked, c.aboveArtwork, c.opacity,
+                    return new Config(true, c.type, c.visible, c.locked, c.aboveArtwork, c.opacity, c.lineThickness,
                             c.dots, c.spacing, c.angleDeg, c.isoVerticals, c.isoAngleDeg,
                             c.curvilinearVariant, c.curvilinearBands, c.perspectiveRays,
                             c.showHorizon, c.lockHorizon,
@@ -512,7 +540,7 @@ final class DrawingGuide {
                     float dx = x - c.originX, dy = y - c.originY;
                     float r = Math.max(MIN_RADIUS, (float) Math.hypot(dx, dy));
                     float deg = c.lockHorizon ? c.angleDeg : (float) Math.toDegrees(Math.atan2(dy, dx));
-                    return new Config(true, c.type, c.visible, c.locked, c.aboveArtwork, c.opacity,
+                    return new Config(true, c.type, c.visible, c.locked, c.aboveArtwork, c.opacity, c.lineThickness,
                             c.dots, c.spacing, deg, c.isoVerticals, c.isoAngleDeg,
                             c.curvilinearVariant, c.curvilinearBands, c.perspectiveRays,
                             c.showHorizon, c.lockHorizon,
@@ -526,7 +554,7 @@ final class DrawingGuide {
                 }
                 case HANDLE_VP1: {
                     float y2 = (c.lockHorizon && (c.type == Type.PERSPECTIVE_2PT || c.type == Type.PERSPECTIVE_3PT)) ? y : c.vp2Y;
-                    return new Config(true, c.type, c.visible, c.locked, c.aboveArtwork, c.opacity,
+                    return new Config(true, c.type, c.visible, c.locked, c.aboveArtwork, c.opacity, c.lineThickness,
                             c.dots, c.spacing, c.angleDeg, c.isoVerticals, c.isoAngleDeg,
                             c.curvilinearVariant, c.curvilinearBands, c.perspectiveRays,
                             c.showHorizon, c.lockHorizon,
@@ -534,14 +562,14 @@ final class DrawingGuide {
                 }
                 case HANDLE_VP2: {
                     float y1 = (c.lockHorizon && (c.type == Type.PERSPECTIVE_2PT || c.type == Type.PERSPECTIVE_3PT)) ? y : c.vp1Y;
-                    return new Config(true, c.type, c.visible, c.locked, c.aboveArtwork, c.opacity,
+                    return new Config(true, c.type, c.visible, c.locked, c.aboveArtwork, c.opacity, c.lineThickness,
                             c.dots, c.spacing, c.angleDeg, c.isoVerticals, c.isoAngleDeg,
                             c.curvilinearVariant, c.curvilinearBands, c.perspectiveRays,
                             c.showHorizon, c.lockHorizon,
                             c.originX, c.originY, c.radius, c.vp1X, y1, x, y, c.vp3X, c.vp3Y);
                 }
                 case HANDLE_VP3:
-                    return new Config(true, c.type, c.visible, c.locked, c.aboveArtwork, c.opacity,
+                    return new Config(true, c.type, c.visible, c.locked, c.aboveArtwork, c.opacity, c.lineThickness,
                             c.dots, c.spacing, c.angleDeg, c.isoVerticals, c.isoAngleDeg,
                             c.curvilinearVariant, c.curvilinearBands, c.perspectiveRays,
                             c.showHorizon, c.lockHorizon,
@@ -557,7 +585,8 @@ final class DrawingGuide {
          */
         boolean sameRaster(Config other) {
             if (other == null) return false;
-            return type == other.type && dots == other.dots && spacing == other.spacing
+            return type == other.type && lineThickness == other.lineThickness
+                    && dots == other.dots && spacing == other.spacing
                     && floatEq(angleDeg, other.angleDeg)
                     && isoVerticals == other.isoVerticals && floatEq(isoAngleDeg, other.isoAngleDeg)
                     && curvilinearVariant == other.curvilinearVariant
@@ -582,7 +611,7 @@ final class DrawingGuide {
         }
 
         @Override public int hashCode() {
-            return Objects.hash(configured, type, visible, locked, aboveArtwork, opacity,
+            return Objects.hash(configured, type, visible, locked, aboveArtwork, opacity, lineThickness,
                     dots, spacing, Float.floatToIntBits(angleDeg), isoVerticals,
                     Float.floatToIntBits(isoAngleDeg), curvilinearVariant, curvilinearBands,
                     perspectiveRays, showHorizon, lockHorizon,

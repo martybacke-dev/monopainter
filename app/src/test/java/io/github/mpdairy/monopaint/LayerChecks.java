@@ -6,7 +6,7 @@ import java.util.zip.DeflaterOutputStream;
 
 final class LayerChecks {
     public static void main(String[] args) throws Exception {
-        opacityAndClear(); composition(); glazing(); history(); persistence(); damaged();
+        opacityAndClear(); mergeLayersChecks(); composition(); glazing(); history(); persistence(); damaged();
         System.out.println("PASS: layer ordering/visibility, transparent erasing, white coverage, fill isolation, structural undo/redo, immutable saves, page eviction, legacy import and invalid-layer rejection");
     }
     private static void opacityAndClear() throws Exception {
@@ -138,6 +138,44 @@ final class LayerChecks {
             DeflaterOutputStream zipped=new DeflaterOutputStream(out);DataOutputStream data=new DataOutputStream(zipped);data.writeInt(count);data.writeInt(0);zipped.finish();
             reject(out.toByteArray());
         }
+    }
+    private static void mergeLayersChecks() {
+        ToneDocument doc = new ToneDocument(8, 8);
+        doc.renameLayer("Base");
+        paint(doc, 2, 2, 40);
+        doc.addLayer();
+        doc.renameLayer("Mid");
+        paint(doc, 2, 2, 200);
+        doc.setLayerOpacity(1, 50);
+        int expectedBefore = doc.compositeTone(2, 2);
+        doc.mergeLayerDown();
+        check(doc.layerCount() == 1 && doc.activeLayer() == 0, "mergeLayerDown leaves 1 layer selected");
+        check("Base".equals(doc.layerName(0)), "mergeLayerDown keeps bottom layer name");
+        check(doc.layerOpacity(0) == 100 && doc.layerVisible(0), "Merged layer is visible at 100% opacity");
+        check(Math.abs(doc.compositeTone(2, 2) - expectedBefore) <= 1, "Merged composite matches pre-merge composite");
+        check(doc.undo() && doc.layerCount() == 2 && doc.layerOpacity(1) == 50, "mergeLayerDown undoes in one step");
+        check(doc.redo() && doc.layerCount() == 1, "mergeLayerDown redoes cleanly");
+
+        // Multi-layer merge with hidden layer skipped by mergeVisibleLayers
+        doc.undo();
+        doc.addLayer();
+        doc.renameLayer("Hidden");
+        paint(doc, 4, 4, 0);
+        doc.setLayerVisible(2, false);
+        doc.addLayer();
+        doc.renameLayer("Top");
+        paint(doc, 5, 5, 100);
+        int visibleBefore = doc.compositeTone(2, 2);
+        doc.mergeVisibleLayers();
+        check(doc.layerCount() == 2, "mergeVisibleLayers keeps hidden layer separate");
+        check("Base".equals(doc.layerName(0)) && "Hidden".equals(doc.layerName(1)), "Hidden layer preserved");
+        check(Math.abs(doc.compositeTone(2, 2) - visibleBefore) <= 1, "Visible merge preserves composite");
+        check(doc.compositeTone(5, 5) == 100, "Top visible pixels merged into base");
+
+        // Explicit selective mergeAllLayers
+        doc.mergeAllLayers();
+        check(doc.layerCount() == 1 && doc.compositeTone(4, 4) == 0, "mergeAllLayers combines remaining layers");
+        check(doc.undo() && doc.layerCount() == 2, "mergeAllLayers undoes in one step");
     }
     private static void reject(byte[] data) throws Exception {
         try { DocumentCodec.read(new ByteArrayInputStream(data)); throw new AssertionError("Accepted invalid layer data"); }

@@ -57,7 +57,7 @@ final class DocumentCodec {
         } finally { deflater.end(); }
     }
     private static void writeGuide(DataOutputStream data, DrawingGuide.Config g) throws IOException {
-        data.writeByte(1); // guide block format version
+        data.writeByte(2); // guide block format version (v2 adds lineThickness)
         data.writeByte(g.type.ordinal());
         int flags = (g.visible ? 1 : 0)
                 | (g.locked ? 2 : 0)
@@ -78,10 +78,11 @@ final class DocumentCodec {
         data.writeFloat(g.vp1X); data.writeFloat(g.vp1Y);
         data.writeFloat(g.vp2X); data.writeFloat(g.vp2Y);
         data.writeFloat(g.vp3X); data.writeFloat(g.vp3Y);
+        data.writeByte(g.lineThickness);
     }
     private static DrawingGuide.Config readGuide(DataInputStream data) throws IOException {
         int version = data.readUnsignedByte();
-        if (version != 1) throw new IOException("Unsupported drawing guide version");
+        if (version != 1 && version != 2) throw new IOException("Unsupported drawing guide version");
         int typeOrd = data.readUnsignedByte();
         DrawingGuide.Type[] types = DrawingGuide.Type.values();
         if (typeOrd >= types.length) throw new IOException("Invalid drawing guide type");
@@ -99,9 +100,12 @@ final class DocumentCodec {
         float vp1x = data.readFloat(), vp1y = data.readFloat();
         float vp2x = data.readFloat(), vp2y = data.readFloat();
         float vp3x = data.readFloat(), vp3y = data.readFloat();
+        int lineThickness = version >= 2 ? data.readUnsignedByte() : DrawingGuide.DEFAULT_LINE_THICKNESS;
+        if (lineThickness < DrawingGuide.MIN_LINE_THICKNESS || lineThickness > DrawingGuide.MAX_LINE_THICKNESS)
+            throw new IOException("Invalid drawing guide line thickness");
         return new DrawingGuide.Config(
                 true, types[typeOrd],
-                (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, opacity,
+                (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, opacity, lineThickness,
                 (flags & 8) != 0, spacing, angleDeg, (flags & 16) != 0, isoAngleDeg,
                 variants[variantOrd], bands, rays,
                 (flags & 32) != 0, (flags & 64) != 0,

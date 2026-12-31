@@ -205,10 +205,16 @@ public final class DrawingGuideChecks {
                 .withVisible(true, 120, 100)
                 .withLocked(true, 120, 100)
                 .withAboveArtwork(false)
-                .withOpacity(70)
+                .withOpacity(8)
+                .withLineThickness(5)
                 .withCurvilinearBands(12)
                 .withAngleDeg(15f);
         doc.setGuide(g);
+        check(doc.guide().opacity == 8, "Opacity below legacy 20% must be supported down to " + DrawingGuide.MIN_OPACITY);
+        check(doc.guide().lineThickness == 5, "Line thickness must be preserved");
+        check(!g.sameRaster(g.withLineThickness(3)), "Changing line thickness must invalidate raster cache");
+        check(g.withLineThickness(99).lineThickness == DrawingGuide.MAX_LINE_THICKNESS, "Line thickness clamps to max");
+        check(g.withLineThickness(0).lineThickness == DrawingGuide.MIN_LINE_THICKNESS, "Line thickness clamps to min");
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         DocumentCodec.write(out, doc.layerSnapshot());

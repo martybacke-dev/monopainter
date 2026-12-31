@@ -6,6 +6,48 @@ with each change; when cutting a release, turn that section into
 
 ## 0.8 (Unreleased)
 
+- **Layers panel improvements & layer merging**:
+  - The **Layers** panel now stays open while you switch layers, adjust
+    opacity, toggle visibility, rename, merge, delete, or change paper texture,
+    closing only when you tap **Done**.
+  - Added a **Merge…** button to the Layers panel with **Merge down**, **Merge
+    visible**, **Merge all**, and a checklist to merge any combination of
+    selected layers. Merging preserves exact source-over opacity and is a
+    single undoable step.
+
+- **Paint Bucket (Fill) texture angle, live preview & Reset**:
+  - When a texture is enabled on the **Fill (Paint Bucket)** tool, you can now
+    rotate its **Angle (`0–180°`)**, watch a live 1:1 dithered **texture
+    preview** as you adjust scale, strength, angle, or invert, and tap
+    **Reset** to return all Fill settings and texture options to their defaults.
+
+- **Tappable bottom-left page number**: Tapping the page indicator (`Pg 1`,
+  `Pg 2`, etc.) at the bottom-left of the sidebar now opens the **Pages**
+  overview dialog.
+
+- **Shapes button shows the selected shape**: Selecting a shape (and toggling
+  filled/outline) in the Shapes panel updates the **Shapes** toolbar button
+  icon to display that shape.
+
+- **Brush name on hover**: Hovering your stylus over any brush slot button in
+  the side panel for about half a second now displays a crisp monochrome badge
+  with that brush's name.
+
+- **Guide Grid darkness, line thickness & defaults**:
+  - **Grid darkness** can now be dialed much fainter (down to **5%** instead
+    of 20%), with **Use as default** and **Reset to default** buttons.
+  - Added a **Line thickness** slider (**1–8 px**, also scaling dot-grid dot
+    size) with its own **Use as default** and **Reset to default** buttons.
+  - Saved defaults apply automatically to newly configured guide grids.
+
+- **Clearer menu names & consistent capitalization**:
+  - Renamed **Open User's Guide (PDF)** to **Open User's Guide**.
+  - Renamed **Export Drawing…** to **Export painting…**.
+  - Renamed **About painting** to **About this painting**.
+  - Standardized menu and dialog titles to consistent sentence case across the
+    app (including **Record/Stop timelapse…**, **Guide grid**, **Add brush to
+    slot**, **Browse all brushes…**, and **End recording?**).
+
 - **Mask a Lasso selection with one tap**: While a **Lasso** selection is
   floating, tapping the **Masking Fluid** button on the top color bar now
   applies masking fluid over the entire selection (preserving soft edges and

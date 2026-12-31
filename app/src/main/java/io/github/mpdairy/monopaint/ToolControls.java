@@ -485,7 +485,7 @@ final class ToolControls {
                     ? "Drag from center to edge, then choose a second color."
                     : "Drag along the gradient, then choose a second color.");
         }
-        textureControls(form, true, false, false);
+        textureControls(form, true, true, false, true);
     }
 
     /**
@@ -493,6 +493,10 @@ final class ToolControls {
      * When {@code allowNone} is true, the detail sliders stay hidden until a texture is selected.
      */
     private static void textureControls(SettingsForm form, boolean allowNone, boolean showAngle, boolean toneShaderDefault) {
+        textureControls(form, allowNone, showAngle, toneShaderDefault, false);
+    }
+
+    private static void textureControls(SettingsForm form, boolean allowNone, boolean showAngle, boolean toneShaderDefault, boolean showPreview) {
         LinearLayout row = new LinearLayout(form.context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -567,12 +571,47 @@ final class ToolControls {
                 s -> s.textureInvert, ToolSettings::textureInvert);
         Tooltips.set(invert, "tool_setting.texture_invert");
 
+        android.widget.ImageView preview = null;
+        if (showPreview) {
+            preview = new android.widget.ImageView(form.context);
+            preview.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            preview.setBackground(Ui.outline(1, 0xff888888, Ui.dp(form.context, 4)));
+            preview.setPadding(Ui.dp(form.context, 1), Ui.dp(form.context, 1), Ui.dp(form.context, 1), Ui.dp(form.context, 1));
+            preview.setContentDescription("Fill texture preview");
+            Tooltips.set(preview, "tool_setting.texture_preview");
+            LinearLayout.LayoutParams prevLp = new LinearLayout.LayoutParams(-1, Ui.dp(form.context, 84));
+            prevLp.setMargins(0, Ui.dp(form.context, 6), 0, Ui.dp(form.context, 4));
+            form.content.addView(preview, prevLp);
+            final android.widget.ImageView previewRef = preview;
+            final String[] lastKey = {""};
+            final android.graphics.Bitmap[] lastBitmap = {null};
+            int prevW = Ui.dp(form.context, 320);
+            int prevH = Ui.dp(form.context, 84);
+            Runnable syncPreview = () -> {
+                ToolSettings s = form.current();
+                TextureLibrary.Texture tex = resolved.apply(s);
+                int ang = showAngle ? s.angle : 0;
+                String key = tex.ordinal() + ":" + s.textureScale + ":" + s.textureStrength + ":" + ang + ":" + s.textureInvert;
+                if (key.equals(lastKey[0])) return;
+                lastKey[0] = key;
+                android.graphics.Bitmap next = TexturePickerDialog.preview(tex, s.textureScale, s.textureStrength, ang, s.textureInvert, prevW, prevH);
+                previewRef.setImageBitmap(next);
+                if (lastBitmap[0] != null && lastBitmap[0] != next && !lastBitmap[0].isRecycled()) {
+                    lastBitmap[0].recycle();
+                }
+                lastBitmap[0] = next;
+            };
+            form.addRefresher(syncPreview);
+            syncPreview.run();
+        }
+
         if (allowNone) {
             java.util.function.Predicate<ToolSettings> active = s -> s.texture != TextureLibrary.Texture.NONE;
             form.visibleWhen((View) scale.getParent(), active);
             form.visibleWhen((View) strength.getParent(), active);
             if (angle != null) form.visibleWhen((View) angle.getParent(), active);
             form.visibleWhen(invert, active);
+            if (preview != null) form.visibleWhen(preview, active);
         }
     }
 

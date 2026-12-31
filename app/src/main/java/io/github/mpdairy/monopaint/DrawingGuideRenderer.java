@@ -193,7 +193,7 @@ final class DrawingGuideRenderer {
         Paint linePaint = new Paint();
         linePaint.setAntiAlias(false);
         linePaint.setStyle(Paint.Style.STROKE);
-        linePaint.setStrokeWidth(2f);
+        linePaint.setStrokeWidth(c.lineThickness);
         linePaint.setColor(COLOR_LINE);
 
         Paint dotPaint = new Paint();
@@ -204,7 +204,7 @@ final class DrawingGuideRenderer {
         Paint horizonPaint = new Paint();
         horizonPaint.setAntiAlias(false);
         horizonPaint.setStyle(Paint.Style.STROKE);
-        horizonPaint.setStrokeWidth(3f);
+        horizonPaint.setStrokeWidth(c.lineThickness + 1f);
         horizonPaint.setColor(COLOR_HORIZON);
 
         float diag = (float) Math.hypot(width, height) + 64f;
@@ -246,7 +246,7 @@ final class DrawingGuideRenderer {
         int maxRow = (int) Math.ceil(bounds[3] / s) + 1;
 
         if (c.dots) {
-            float radius = s >= 48 ? 3.5f : 2.5f;
+            float radius = (s >= 48 ? 2.5f : 1.5f) + c.lineThickness * 0.5f;
             for (int r = minRow; r <= maxRow; r++) {
                 float y = r * s;
                 for (int col = minCol; col <= maxCol; col++) {

@@ -39,6 +39,7 @@ public final class TooltipCatalogChecks {
         "tool_setting.tolerance", "tool_setting.shape_outline", "tool_setting.shape_filled",
         "tool_setting.outline_width", "tool_setting.add_to_toolbar",
         "tool_setting.delete_preset", "tool_setting.close",
+        "tool_setting.texture_preview", "tool_setting.reset_fill",
         "tool_setting.brush_cursor", "tool_setting.ignore_system_cursor",
         "toolbar.brush_slot", "brush_slot.add", "brush_slot.browse", "brush_slot.remove",
         "brush_dialog.favorite", "brush_dialog.delete",
@@ -47,7 +48,7 @@ public final class TooltipCatalogChecks {
         // Layers Panel
         "layers.add", "layers.done", "layers.select", "layers.visibility",
         "layers.opacity", "layers.move_up", "layers.move_down",
-        "layers.rename", "layers.delete", "layers.paper",
+        "layers.rename", "layers.merge", "layers.delete", "layers.paper",
         // Palette Editor
         "palette.close", "palette.cell", "palette.add_cell", "palette.trash",
         // Settings Dialog
@@ -81,7 +82,8 @@ public final class TooltipCatalogChecks {
         "grid.curvilinear.5pt", "grid.curvilinear.4pt_v", "grid.curvilinear.4pt_h",
         "grid.density", "grid.radius", "grid.vp_spread", "grid.vp3_offset",
         "grid.horizon", "grid.lock_horizon", "grid.above", "grid.below",
-        "grid.opacity", "grid.reset"
+        "grid.opacity", "grid.opacity_set_default", "grid.opacity_reset_default",
+        "grid.thickness", "grid.thickness_set_default", "grid.thickness_reset_default", "grid.reset"
     };
 
     public static void main(String[] args) throws Exception {

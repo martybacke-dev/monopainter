@@ -31,14 +31,21 @@ final class TooltipController {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final int touchSlop;
 
+    static final long HOVER_NAME_DELAY_MS = 500L;
+
     private View target;
     private View targetToken;
     private float downX, downY;
     private boolean triggered;
     private PopupWindow popup;
 
+    private View hoverTarget;
+    private java.util.function.Supplier<String> hoverNameProvider;
+    private PopupWindow hoverPopup;
+
     private final Runnable showTask = this::onHoldElapsed;
     private final Runnable dismissTask = this::dismiss;
+    private final Runnable hoverShowTask = this::onHoverElapsed;
 
     TooltipController(PaintActivity app) {
         this.app = app;
@@ -75,6 +82,7 @@ final class TooltipController {
         }
         switch (action) {
             case MotionEvent.ACTION_DOWN:
+                dismissHover();
                 dismiss();
                 View hit = findTarget(windowRoot, event);
                 if (hit != null) {
@@ -265,6 +273,7 @@ final class TooltipController {
     }
 
     void dismiss() {
+        dismissHover();
         handler.removeCallbacks(showTask);
         handler.removeCallbacks(dismissTask);
         target = null;
@@ -278,6 +287,121 @@ final class TooltipController {
                 app.pad.post(app.pad::connectDisplay);
             }
         }
+    }
+
+    /** Attaches a stylus-hover name badge that appears after hovering for {@link #HOVER_NAME_DELAY_MS}. */
+    void attachBrushHover(View button, java.util.function.Supplier<String> nameProvider) {
+        if (button == null || nameProvider == null) return;
+        button.setOnHoverListener((v, event) -> {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_HOVER_ENTER) {
+                if (hoverTarget != v) {
+                    dismissHover();
+                    hoverTarget = v;
+                    hoverNameProvider = nameProvider;
+                    handler.postDelayed(hoverShowTask, HOVER_NAME_DELAY_MS);
+                }
+            } else if (action == MotionEvent.ACTION_HOVER_MOVE) {
+                if (hoverTarget != v) {
+                    dismissHover();
+                    hoverTarget = v;
+                    hoverNameProvider = nameProvider;
+                    handler.postDelayed(hoverShowTask, HOVER_NAME_DELAY_MS);
+                }
+            } else if (action == MotionEvent.ACTION_HOVER_EXIT) {
+                if (hoverTarget == v) {
+                    dismissHover();
+                }
+            }
+            return false;
+        });
+    }
+
+    private void onHoverElapsed() {
+        View view = hoverTarget;
+        java.util.function.Supplier<String> provider = hoverNameProvider;
+        if (view == null || provider == null || !view.isAttachedToWindow() || !view.isShown()
+                || app.destroyed || app.canvasCovered() || isShowing()) {
+            hoverTarget = null;
+            hoverNameProvider = null;
+            return;
+        }
+        String name = provider.get();
+        if (name == null || name.trim().isEmpty()) return;
+        showHoverName(view, name.trim());
+    }
+
+    private void showHoverName(View anchor, String name) {
+        dismissHoverPopupOnly();
+        TextView label = new TextView(app);
+        label.setText(name);
+        label.setTextColor(Color.BLACK);
+        label.setTextSize(SettingsForm.textSize(app.prefs.largeSettingsText()));
+        label.setTypeface(null, Typeface.BOLD);
+        label.setPadding(app.dp(12), app.dp(7), app.dp(12), app.dp(7));
+        label.setBackground(Ui.outline(Color.WHITE, app.dp(2), Color.BLACK, app.dp(6)));
+
+        QuarterTurnLayout rotated = new QuarterTurnLayout(app);
+        rotated.setTurn(app.appTurn());
+        rotated.addView(label);
+
+        PopupWindow tip = new PopupWindow(rotated, 0, 0, false);
+        tip.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
+        tip.setTouchable(false);
+        tip.setOutsideTouchable(false);
+        tip.setElevation(0);
+        tip.setAnimationStyle(0);
+        tip.setWindowLayoutType(WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG);
+
+        int rootW = Math.max(1, app.root.getWidth());
+        int rootH = Math.max(1, app.root.getHeight());
+        int margin = app.dp(12);
+        int gap = app.dp(8);
+        int maxWidth = Math.max(1, Math.min(app.dp(280), rootW - 2 * margin));
+        rotated.measure(
+                View.MeasureSpec.makeMeasureSpec(maxWidth, View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(Math.max(1, rootH - 2 * margin), View.MeasureSpec.AT_MOST));
+        int tipWidth = Math.min(maxWidth, rotated.getMeasuredWidth());
+        int tipHeight = Math.min(Math.max(1, rootH - 2 * margin), rotated.getMeasuredHeight());
+
+        RectF area = Popups.rect(margin, margin, Math.max(1, rootW - 2 * margin), Math.max(1, rootH - 2 * margin));
+        RectF anchorRect = Popups.bounds(app.root, anchor);
+        RectF bounds = Popups.besideAnchor(anchorRect, area, tipWidth, tipHeight, app.landscape, gap);
+
+        RectF windowRect = new RectF(bounds);
+        PanelCoordinates.fromView(app.root).mapRect(windowRect);
+        int left = Math.round(windowRect.left);
+        int top = Math.round(windowRect.top);
+        int width = Math.max(1, Math.round(windowRect.width()));
+        int height = Math.max(1, Math.round(windowRect.height()));
+
+        tip.setWidth(width);
+        tip.setHeight(height);
+        tip.setOnDismissListener(() -> {
+            if (hoverPopup == tip) hoverPopup = null;
+        });
+        try {
+            if (!app.root.isAttachedToWindow()) return;
+            hoverPopup = tip;
+            tip.showAtLocation(app.root, Gravity.TOP | Gravity.LEFT, left, top);
+        } catch (WindowManager.BadTokenException error) {
+            hoverPopup = null;
+        }
+    }
+
+    private void dismissHoverPopupOnly() {
+        PopupWindow open = hoverPopup;
+        hoverPopup = null;
+        if (open != null && open.isShowing()) {
+            try { open.dismiss(); } catch (IllegalArgumentException ignored) { }
+        }
+    }
+
+    void dismissHover() {
+        handler.removeCallbacks(hoverShowTask);
+        hoverTarget = null;
+        hoverNameProvider = null;
+        dismissHoverPopupOnly();
     }
 
     /** Reverse-order DFS hit test over visible views to find the deepest tooltip-tagged view. */

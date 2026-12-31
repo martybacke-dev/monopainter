@@ -15,6 +15,4 @@ When the user approves a User's Guide update:
 
 ## Queued Items
 
-- **Mask a Lasso selection with one tap** (`2026-12-30`):
-  - Tapping the **Masking Fluid** control on the top color bar while a **Lasso** selection is floating applies masking fluid over the entire selection (at its current position, scale, and rotation, preserving soft edges) as a single undoable step.
-  - Update **Chapter 3 (Lasso Selection)**, **Chapter 4 (Page-Wide Masking Fluid)**, and **FAQ** (parallel to filling a Lasso selection).
+*(None — all changes incorporated into the current User's Guide PDF.)*

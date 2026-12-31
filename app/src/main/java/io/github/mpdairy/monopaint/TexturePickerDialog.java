@@ -144,4 +144,32 @@ final class TexturePickerDialog {
         }
         return bitmap;
     }
+
+    /** Renders a live 1:1 dithered e-ink preview of a texture with scale, strength, angle, and invert applied. */
+    static Bitmap preview(TextureLibrary.Texture texture, int scalePct, int strengthPct,
+                          int angleDeg, boolean invert, int widthPx, int heightPx) {
+        int w = Math.max(1, widthPx);
+        int h = Math.max(1, heightPx);
+        int[] pixels = new int[w * h];
+        if (texture == null || texture == TextureLibrary.Texture.NONE) {
+            java.util.Arrays.fill(pixels, Color.WHITE);
+        } else {
+            double rad = Math.toRadians(angleDeg);
+            float cosA = (float) Math.cos(rad);
+            float sinA = (float) Math.sin(rad);
+            for (int y = 0; y < h; y++) {
+                float sy = y + 0.5f;
+                int row = y * w;
+                for (int x = 0; x < w; x++) {
+                    float v = TextureLibrary.sample(texture, x + 0.5f, sy, scalePct, invert, cosA, sinA);
+                    float contact = TextureLibrary.applyStrength(v, strengthPct);
+                    int tone = Math.max(0, Math.min(255, Math.round(255f * (1f - contact))));
+                    pixels[row + x] = DotPattern.pixel(tone, x, y);
+                }
+            }
+        }
+        Bitmap bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        bitmap.setPixels(pixels, 0, w, 0, 0, w, h);
+        return bitmap;
+    }
 }

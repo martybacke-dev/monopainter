@@ -35,6 +35,10 @@ final class PaperTextureDialog {
     final AlertDialog dialog;
 
     PaperTextureDialog(PaintActivity app) {
+        this(app, null);
+    }
+
+    PaperTextureDialog(PaintActivity app, Runnable onDismiss) {
         this.app = app;
         this.document = app.pad.document;
         this.locked = !document.isBlank();
@@ -167,6 +171,7 @@ final class PaperTextureDialog {
             RectF fastInk = sample.close();
             if (!fastInk.isEmpty()) app.pad.eraseFastInk(fastInk);
             app.pad.post(app.pad::connectDisplay);
+            if (onDismiss != null) onDismiss.run();
         });
         dialog.show();
         app.compactDialog(dialog, 520);

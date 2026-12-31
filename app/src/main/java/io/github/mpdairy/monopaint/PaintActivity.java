@@ -360,7 +360,7 @@ public final class PaintActivity extends Activity implements ControlHost {
     void confirmStopTimelapse() {
         if (timelapse == null || !timelapse.isRecording()) return;
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("End Recording?")
+                .setTitle("End recording?")
                 .setMessage("Stop recording the timelapse and open the export dialog?")
                 .setPositiveButton("End Recording", (d, w) -> stopTimelapse())
                 .setNegativeButton("Keep Recording", null)
@@ -812,7 +812,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         pad.post(pad::connectDisplay);
     }
     /** The thumbnail grid of every page. */
-    private void showPageOverview() {
+    void showPageOverview() {
         if (busy() || pageOverview != null) return;
         dismissPanels(); hideGradientHint();
         pad.suspend();
@@ -1253,7 +1253,7 @@ public final class PaintActivity extends Activity implements ControlHost {
     void showLayers(ToolButton anchor) {
         closePagePanel();
         if (busy()) return;
-        if (layersPopup != null) { layersPopup.dismiss(); return; }
+        if (layersPopup != null) return;
         dismiss(gridPopup);
         pad.finishStroke(); pad.dryWet();
         new LayersPanel(this, anchor);
@@ -1322,8 +1322,8 @@ public final class PaintActivity extends Activity implements ControlHost {
     private void fileMenu(View anchor) {
         boolean recording = timelapse != null && timelapse.isRecording();
         String[] names = {"New painting", "Open painting", "Save painting as…", "Import image…",
-                "Export Drawing…", recording ? "Stop Timelapse…" : "Record Timelapse…",
-                "About painting", "Fullscreen…", "Settings", "Open User's Guide (PDF)"};
+                "Export painting…", recording ? "Stop timelapse…" : "Record timelapse…",
+                "About this painting", "Fullscreen…", "Settings", "Open User's Guide"};
         String[] tooltipKeys = {"menu.new", "menu.open", "menu.save_as", "menu.import_image",
                 "menu.export_png", recording ? "menu.timelapse_stop" : "menu.timelapse_start",
                 "menu.about_painting", "menu.fullscreen", "menu.settings", "menu.users_guide"};

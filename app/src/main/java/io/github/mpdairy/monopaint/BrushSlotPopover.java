@@ -118,7 +118,7 @@ final class BrushSlotPopover extends SidePanel {
         bottomLineParams.setMargins(0, app.dp(6), 0, app.dp(6));
         panel.addView(bottomLine, bottomLineParams);
 
-        Button add = actionButton("+ Add Brush to Slot", "brush_slot.add", () -> {
+        Button add = actionButton("+ Add brush to slot", "brush_slot.add", () -> {
             popup.dismiss();
             app.showBrushSelectionDialog(slotIndex, true);
         });
@@ -126,7 +126,7 @@ final class BrushSlotPopover extends SidePanel {
         addParams.setMargins(0, 0, 0, app.dp(6));
         panel.addView(add, addParams);
 
-        Button browse = actionButton("Browse All Brushes…", "brush_slot.browse", () -> {
+        Button browse = actionButton("Browse all brushes…", "brush_slot.browse", () -> {
             popup.dismiss();
             app.showBrushSelectionDialog(slotIndex, false);
         });

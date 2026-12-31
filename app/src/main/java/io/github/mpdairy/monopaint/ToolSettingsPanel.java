@@ -31,6 +31,10 @@ final class ToolSettingsPanel extends SidePanel {
         slotIndex = app.brushSlots.activeSlot();
         isBrushSlot = slotIndex >= 0;
         tool = app.library.current().tool;
+        popup.setOnDismissListener(() -> {
+            if (app.toolPicker == popup) app.toolPicker = null;
+            if (app.toolbar != null) app.toolbar.refreshToolSelection();
+        });
         render();
     }
 
@@ -119,6 +123,11 @@ final class ToolSettingsPanel extends SidePanel {
                         library().edit(changed);
                         app.saveToolState();
                         app.toolbar.refreshToolSelection();
+                        if (tool == ToolSettings.Tool.FILL && resetButton != null) {
+                            boolean mod = !changed.equals(ToolSettings.defaults(ToolSettings.Tool.FILL));
+                            resetButton.setEnabled(mod);
+                            resetButton.setAlpha(mod ? 1f : 0.4f);
+                        }
                     }
                 }
             });
@@ -630,6 +639,24 @@ final class ToolSettingsPanel extends SidePanel {
                 app.brushCatalog.reset(entry.id);
                 app.syncActiveBrushToLibrary();
                 app.applyNotePenShade(entry);
+                app.saveToolState();
+                app.toolbar.refreshToolSelection();
+                render();
+            });
+            actions.addView(resetButton, new LinearLayout.LayoutParams(0, app.dp(48), 1));
+        } else if (tool == ToolSettings.Tool.FILL) {
+            boolean modified = !library().current().equals(ToolSettings.defaults(ToolSettings.Tool.FILL));
+            resetButton = new Button(app);
+            resetButton.setText(resetLabel);
+            resetButton.setAllCaps(false);
+            resetButton.setTextColor(Color.BLACK);
+            resetButton.setBackgroundColor(Color.WHITE);
+            resetButton.setStateListAnimator(null);
+            resetButton.setEnabled(modified);
+            resetButton.setAlpha(modified ? 1f : 0.4f);
+            Tooltips.set(resetButton, "tool_setting.reset_fill");
+            resetButton.setOnClickListener(v -> {
+                library().edit(ToolSettings.defaults(ToolSettings.Tool.FILL));
                 app.saveToolState();
                 app.toolbar.refreshToolSelection();
                 render();

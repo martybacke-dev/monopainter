@@ -294,18 +294,18 @@ Every control in Monopainter is organized into two clean strips along the edges 
 #spec_table(
   (auto, 1.1fr, 2.5fr),
   ("#", "Control", "What It Does"),
-  [#pin(1, size: 11pt)], [*File Menu* #ic("menu", size: 10pt)], [New, Open, Save as, Import image, Export, Record Timelapse, About, Fullscreen, Settings, and Open User's Guide (PDF).],
+  [#pin(1, size: 11pt)], [*File Menu* #ic("menu", size: 10pt)], [New, Open, Save as, Import image, Export painting, Record timelapse, About this painting, Fullscreen, Settings, and Open User's Guide.],
   [#pin(2, size: 11pt)], [*Undo / Redo* #ic("undo", size: 10pt)#ic("redo", size: 10pt)], [Step backward or forward (also 2-finger tap / 3-finger tap on canvas).],
   [#pin(3, size: 11pt)], [*Mask & Water* #ic("masking_fluid", size: 10pt)#ic("watercolor", size: 10pt)], [Masking fluid stencil, Watercolor mode droplet, and Canvas Wetness slider.],
   [#pin(4, size: 11pt)], [*Eyedropper* #ic("eyedropper", size: 10pt)], [Sample any visible shade directly from your painting.],
   [#pin(5, size: 11pt)], [*65-Shade Color Bar*], [Tap or drag from black (left) to white (right); rub to reload an oil brush.],
   [#pin(6, size: 11pt)], [*Erase / Paint Modes*], [#ic("eraser", size: 10pt) Erase with active tool, #ic("transparent", size: 10pt) Transparent glaze, and #ic("opaque", size: 10pt) Opaque paint.],
   [#pin(7, size: 11pt)], [*Page Controls*], [Previous/Next page, page thumbnail browser (`1/1`), and Page Actions menu.],
-  [#pin(8, size: 11pt)], [*Brush Slots*], [Configurable quick-access brushes. Tap active slot for settings; tap `▸` for sub-brushes.],
+  [#pin(8, size: 11pt)], [*Brush Slots*], [Configurable quick-access brushes. Hover stylus (~0.5 s) to see the brush name; tap active slot for settings; tap `▸` for sub-brushes.],
   [#pin(9, size: 11pt)], [*Utility Tools*], [#ic("fill", size: 10pt) Fill, #ic("shapes", size: 10pt) Shapes, #ic("eraser", size: 10pt) Eraser, #ic("soften", size: 10pt) Blending stump, and #ic("lasso", size: 10pt) Lasso.],
   [#pin(10, size: 11pt)], [*Layers, Grid & Zoom*], [#ic("layers", size: 10pt) Up to 8 layers (shows `2 of 4` when multi-layer) + paper texture; #ic("grid", size: 10pt) Guide grids & guided drawing lock; #ic("zoom", size: 10pt) lock/unlock zoom & double-tap for 100%.],
   [#pin(11, size: 11pt)], [*Sidebar Palette*], [#ic("palette", size: 10pt) Edit custom saved shade swatches; tap a swatch to pick or rub to load oil.],
-  [#pin(12, size: 11pt)], [*Page Indicator*], [Always-visible page badge (`Pg 1`) anchored cleanly at the bottom of the toolbar.],
+  [#pin(12, size: 11pt)], [*Page Indicator*], [Always-visible page badge (`Pg 1`) anchored at the bottom-left of the toolbar. Tap it to open the *Pages* overview.],
 )
 
 == Your First Five Minutes <sec-first-five>
@@ -516,7 +516,7 @@ Tap Fill again while active to choose between three modes:
 - *Linear Gradient* #ic("fill_linear", size: 11pt): Drag a line across the region to set direction and span, then pick a second shade from the color bar, palette, eyedropper, or *Erase color* (for a smooth fade to transparent!).
 - *Circular Gradient* #ic("fill_circular", size: 11pt): Drag from center to outer radius, then select your second shade.
 - *Tolerance (`0–100%`)*: Controls how closely neighboring shades must match the tapped pixel.
-- *Fill Texture (Shared Texture Library)* #idx("Textured fill"): Tap the *Texture* picker inside Fill settings to flood-fill any enclosed region with any of the 24 seamless e-ink textures (such as *Brick Wall*, *Polka Dots*, *Linen Weave*, *Isometric Grid*, *Crackle Mosaic*, or *Wood Planks*) using *Scale* (`25–250%`), *Texture strength* (`0–100%`), and *Invert texture*. Works with Flat Fill, Linear Gradient, and Circular Gradient—and leaves pattern gaps cleanly transparent over lower layers!
+- *Fill Texture (Shared Texture Library)* #idx("Textured fill"): Tap the *Texture* picker inside Fill settings to flood-fill any enclosed region with any of the 24 seamless e-ink textures (such as *Brick Wall*, *Polka Dots*, *Linen Weave*, *Isometric Grid*, *Crackle Mosaic*, or *Wood Planks*) using *Scale* (`25–250%`), *Texture strength* (`0–100%`), *Angle* (`0–180°`), and *Invert texture*, with a live 1:1 dithered preview as you adjust the controls. Works with Flat Fill, Linear Gradient, and Circular Gradient—and leaves pattern gaps cleanly transparent over lower layers! Tap *Reset* to return all Fill settings and texture options to their defaults.
 - *Filling a Floating Lasso Selection*: Whenever a Lasso selection is floating on the canvas, tapping the *Fill* tool immediately recolors the selected artwork to your current shade (preserving soft antialiased edges) while keeping the selection floating so you can try multiple shades before placing it!
 
 === Upgraded Shapes Tool: 36 Shapes & 7 Line Styles #ic("shapes", size: 11pt)
@@ -555,6 +555,7 @@ Draw a freehand loop around any artwork on the active layer to lift it cleanly:
 - *Transform & Proportion Padlock*: Drag inside the frame to move, drag any corner dot to resize, or drag the round knob to rotate (with ±4° quarter-turn snapping). Floating Lasso selections (and imported or pasted images) always start *locked to uniform proportion*—tap the *padlock badge* beside the action icons to unlock *Freestyle* X/Y stretching, or tap it again to re-lock.
 - *Copy, Paste, Duplicate & Delete*: Tap the floating action buttons (or tap the *Lasso* tool again when a selection is on the clipboard to *Paste*).
 - *Recolor with Fill*: Tap *Fill* #ic("fill", size: 10pt) while a selection is floating to tint its pixels to your current shade.
+- *Mask with Masking Fluid*: Tap *Masking Fluid* #ic("masking_fluid", size: 10pt) while a selection is floating to apply masking fluid over the entire selection (preserving soft edges and any move, scale, or rotation) as a single undoable step.
 - *Commit*: Tap outside the selection frame (or select another tool) to place it down as one undo step.
 
 // ----------------------------------------------------------------------------
@@ -581,7 +582,8 @@ Monopainter gives you a full non-destructive studio stack on every page—up to 
     - *Select*: Tap any layer row to make it the active drawing target (indicated by `✓`). Upper layers cover lower layers.
     - *Visibility* #ic("layer_visible", size: 10pt)/#ic("layer_hidden", size: 10pt): Tap the eye icon to show or hide a layer on screen and in exports.
     - *Opacity (`0–100%`)*: Adjusts the active layer's transparency smoothly; commits as a single undo step when released.
-    - *Move up / Move down, Rename & Delete*: Reorder layers freely, give them meaningful names (*Inks*, *Shadows*, *Wash*), or delete them (undoable!).
+    - *Move up / Move down, Rename, Merge… & Delete*: Reorder layers freely, give them meaningful names (*Inks*, *Shadows*, *Wash*), combine layers with *Merge…* (*Merge down*, *Merge visible*, *Merge all*, or pick specific layers with checkboxes—one undoable step keeping exact opacity), or delete them (undoable!).
+    - *Stays Open Until Done*: The Layers panel remains open while you switch layers, adjust opacity, toggle visibility, rename, merge, delete, or change paper texture—closing only when you tap *Done*.
   ],
   img_width: 44%,
 )
@@ -607,6 +609,7 @@ Tap *Paper: …* at the bottom of the *Layers* panel to give your page realistic
 - *Apply*: Tap #ic("masking_fluid", size: 11pt) on the top bar as if choosing a color, then paint protective areas with *any* brush, shape, or fill. Masked areas appear as crisp diagonal hatching.
 - *Protection*: Paint, erasing, fills, and creeping wet watercolor cannot affect pixels under the mask on *any* layer.
 - *Trim or Refine*: Turn on both #ic("masking_fluid", size: 11pt) *Masking fluid* and #ic("eraser", size: 11pt) *Erase color* to carve or rub away part of the stencil with any brush.
+- *Mask a Floating Lasso Selection*: Tap *Masking fluid* #ic("masking_fluid", size: 10pt) while a *Lasso* selection is floating to mask the entire selected shape in one undoable step.
 - *Peel All Off* #ic("peel", size: 11pt): Press and hold the Masking Fluid icon until the *Peel* button pops out below it; tap *Peel* (or slide onto it and release) to lift all masking fluid off the page at once, revealing crisp protected highlights!
 
 // ----------------------------------------------------------------------------
@@ -644,9 +647,9 @@ Open the *Guide Grid* panel from the button's chevron to choose your grid type a
 
 === On-Canvas Handle Editing, Placement & Guided Drawing
 - *Edit Handles*: Tap *Edit Handles* in the Grid panel to display high-contrast draggable targets (`VP1`, `VP2`, `VP3`, `Center`, `Size`, `Origin`, `Tilt`) directly on your canvas alongside a floating `Edit Grid: drag handles [Reset] [Done]` banner. Two-finger pinch-zoom and pan remain active while editing so you can zoom out and drag vanishing points beyond the page edges; accidental painting is blocked until you tap *Done*.
-- *Above vs. Below Artwork*: Choose *Above artwork* (default—automatically adapts contrast over dark ink so guides stay readable over shaded washes) or *Below artwork* (sits beneath Layer 1 like a paper template so opaque paint covers it). Adjust *Grid darkness* from `20%` to `100%`.
+- *Above vs. Below Artwork*: Choose *Above artwork* (default—automatically adapts contrast over dark ink so guides stay readable over shaded washes) or *Below artwork* (sits beneath Layer 1 like a paper template so opaque paint covers it). Adjust *Grid darkness* from `5%` to `100%` and *Line thickness* from `1 px` to `8 px` (which also scales dot-grid dot size). Both sliders include *Use as default* and *Reset to default* controls so your preferred appearance applies to newly configured grids.
 - *Guided Drawing (Works Anywhere Between Grid Lines)*: Whenever the padlock is locked ON, starting a stroke with *any* brush, pencil, technical pen, airbrush, watercolor brush, or the *Eraser* locks onto the imaginary horizontal, vertical, isometric, perspective ray, or curvilinear arc passing through your exact pen-down point—based on the initial direction you move. Quick taps still place dots normally.
-- *Exporting with or without the Grid*: Hidden grids are *never* exported. When a page's grid is visible, *Menu → Export Drawing…* offers an optional *Include visible guide grid* checkbox (unchecked by default).
+- *Exporting with or without the Grid*: Hidden grids are *never* exported. When a page's grid is visible, *Menu → Export painting…* offers an optional *Include visible guide grid* checkbox (unchecked by default).
 
 // ----------------------------------------------------------------------------
 // CHAPTER 6: NAVIGATION, ROTATION, FULLSCREEN & PAGES
@@ -699,10 +702,10 @@ Every `.mpaint` file is a complete multi-page sketchbook:
   img_width: 40%,
 )
 
-- *Record / Stop Timelapse…* #ic("timelapse", size: 11pt): Records your painting session and exports a crisp MP4 video (see below).
-- *About painting*: Displays exact pixel dimensions, page count, layer count, zoom/rotation state, and memory footprint.
+- *Record / Stop timelapse…* #ic("timelapse", size: 11pt): Records your painting session and exports a crisp MP4 video (see below).
+- *About this painting*: Displays exact pixel dimensions, page count, layer count, zoom/rotation state, and memory footprint.
 - *Fullscreen…* & *Settings*: Layout visibility and app preferences.
-- *Open User's Guide (PDF)* #ic("guide", size: 11pt): Located at the very bottom of the menu (below *Settings*). Opens this illustrated manual with clickable TOC/Index links and keeps a copy updated in `Document/Monopainter/` for Supernote's Document Reader.
+- *Open User's Guide* #ic("guide", size: 11pt): Located at the very bottom of the menu (below *Settings*). Opens this illustrated manual with clickable TOC/Index links and keeps a copy updated in `Document/Monopainter/` for Supernote's Document Reader.
 
 === Recording & Exporting Timelapse Videos #ic("timelapse", size: 11pt)
 Share your complete creative process as a clean MP4 video right from your Supernote:
@@ -712,14 +715,14 @@ Share your complete creative process as a clean MP4 video right from your Supern
   - *Viewport (zoom & pan)*: Follows your live zooming, panning, and canvas rotation.
   - *Full UI*: Captures the entire Monopainter workspace including toolbars and menus.
 - *Appearance*: Choose *Smooth grayscale* (best for phones, monitors, and social media) or *1-bit e-ink dot pattern* (authentic Supernote paper aesthetic).
-- *Stopping & Exporting*: While recording, a compact *`● REC`* badge floats unobtrusively in the corner of the canvas. Tap *`● REC`* or choose *Menu → Stop Timelapse…* (asks for confirmation so an accidental palm tap never interrupts your recording) to open *Export Timelapse*:
+- *Stopping & Exporting*: While recording, a compact *`● REC`* badge floats unobtrusively in the corner of the canvas. Tap *`● REC`* or choose *Menu → Stop timelapse…* (asks for confirmation so an accidental palm tap never interrupts your recording) to open *Export timelapse*:
   - Configure *File name*, *Pacing* (*Full speed* or fit to *15 s*, *30 s*, or *60 s*), *Frame rate* (*15*, *24*, or *30 fps*), *Final-frame hold* (*Off*, *2*, *3*, or *5 s*), *Resolution* (*720p*, *1080p*, or *Native*), *Orientation matching*, and destination folder.
   - Internal temporary capture frames are automatically deleted as soon as the MP4 finishes exporting—or immediately if you discard/cancel the recording—so storage never fills up.
 
 === Exporting Your Artwork (PNG, PDF & ZIP) #ic("export", size: 11pt)
 #side_by_side(
   "screenshots/11_export_dialog.png",
-  "Export Drawing dialog supporting PNG, multi-page PDF, and ZIP archives.",
+  "Export painting dialog supporting PNG, multi-page PDF, and ZIP archives.",
   [
     - *Scope*: Export *This page* or *All pages* in the sketchbook.
     - *Formats*:
@@ -811,7 +814,7 @@ Open *Menu → Settings* to tailor Monopainter to your hand, eyes, and workflow.
 
 #qa(
   "How do I get smooth grayscale PNGs vs. e-ink dotted exports?",
-  [#idx("Smooth grayscale export") In *Menu → Export Drawing…*, leave *Use e-ink dot pattern* *unchecked* for smooth continuous grayscale (ideal for computers, phones, social media, and printing). Check it only when exporting an image specifically for crisp 1:1 viewing on a Supernote screen.],
+  [#idx("Smooth grayscale export") In *Menu → Export painting…*, leave *Use e-ink dot pattern* *unchecked* for smooth continuous grayscale (ideal for computers, phones, social media, and printing). Check it only when exporting an image specifically for crisp 1:1 viewing on a Supernote screen.],
 )
 
 #qa(

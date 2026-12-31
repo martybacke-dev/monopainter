@@ -121,7 +121,7 @@ final class TimelapseExportDialog {
         SettingsForm.style(content, app.prefs.largeSettingsText());
         SettingsScroller scroll = new SettingsScroller(app, content);
         AlertDialog dialog = new AlertDialog.Builder(app)
-                .setTitle("Record Timelapse")
+                .setTitle("Record timelapse")
                 .setView(scroll)
                 .setPositiveButton("Start Recording", (d, w) -> {
                     View checked = modeGroup.findViewById(modeGroup.getCheckedRadioButtonId());
@@ -331,7 +331,7 @@ final class TimelapseExportDialog {
         SettingsForm.style(content, app.prefs.largeSettingsText());
         SettingsScroller scroll = new SettingsScroller(app, content);
         AlertDialog dialog = new AlertDialog.Builder(app)
-                .setTitle("Export Timelapse")
+                .setTitle("Export timelapse")
                 .setView(scroll)
                 .setCancelable(false)
                 .setPositiveButton("Export MP4", null)
@@ -471,7 +471,7 @@ final class TimelapseExportDialog {
 
         SettingsForm.style(box, app.prefs.largeSettingsText());
         AlertDialog progressDialog = new AlertDialog.Builder(app)
-                .setTitle("Exporting Timelapse MP4")
+                .setTitle("Exporting timelapse MP4")
                 .setView(box)
                 .setCancelable(false)
                 .setNegativeButton("Cancel", null)

@@ -70,7 +70,7 @@ final class AboutPaintingDialog {
         ScrollView scroll = new ScrollView(app);
         scroll.addView(content);
         app.showDialog(new AlertDialog.Builder(app)
-                .setTitle("About painting")
+                .setTitle("About this painting")
                 .setView(scroll)
                 .setPositiveButton("Close", null));
     }

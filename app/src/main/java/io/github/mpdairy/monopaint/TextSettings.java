@@ -128,7 +128,7 @@ final class TextSettings {
     /** Starting position fraction along FREEHAND_PATH or LASSO_WRAP (0..1). */
     float pathStartFraction = 0f;
     /** Outward/inward offset in page pixels from the drawn curve or lasso loop (-80..80). */
-    float pathOffsetPx = 14f;
+    float pathOffsetPx = 0f;
     boolean pathReverse = false;
     /** Captured page-coordinate polyline {x0, y0, x1, y1, ...} for FREEHAND_PATH or LASSO_WRAP. */
     float[] pathPoints = null;

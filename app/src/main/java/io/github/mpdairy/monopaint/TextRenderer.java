@@ -313,7 +313,8 @@ final class TextRenderer {
 
         DrawBlock drawer = (c, p, dx, dy) -> {
             p.setTextAlign(Paint.Align.CENTER);
-            float baselineShift = -(fm.ascent + fm.descent) * 0.5f;
+            // Align the bottom of the text flush on top of the drawn curve / shrunk lasso contour.
+            float baselineShift = -fm.descent;
             for (int i = 0; i < joined.length(); i++) {
                 c.save();
                 c.translate(originX + cx[i] * fit + dx, originY + cy[i] * fit + dy);
@@ -368,7 +369,8 @@ final class TextRenderer {
 
         DrawBlock drawer = (c, p, dx, dy) -> {
             p.setTextAlign(Paint.Align.CENTER);
-            float baselineShift = -(fm.ascent + fm.descent) * 0.5f;
+            // Align the bottom of the text flush on top of the drawn curve / shrunk lasso contour.
+            float baselineShift = -fm.descent;
             for (int lineIdx = 0; lineIdx < lines.length; lineIdx++) {
                 String line = lines[lineIdx];
                 float lineOffset = s.pathOffsetPx + (lines.length - 1 - lineIdx) * (lineStep / Math.max(0.2f, scale));

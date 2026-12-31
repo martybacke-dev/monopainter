@@ -29,7 +29,11 @@ with each change; when cutting a release, turn that section into
     canvas, or a **Lasso loop** that shrinks to hug the selected object (just
     like the regular Lasso) and wraps cleanly around both smooth curves and
     sharp 90°+ corners—with a draggable **Start** handle to slide the text
-    smoothly around the object to the exact starting point.
+    smoothly around the object to the exact starting point. Text placed along a
+    drawn curve or lasso automatically measures the actual font, descenders,
+    underlines, outlines, drop shadows, and 3D effects so descender-free text
+    sits tightly against the curve while no letters or effects cover or dip
+    below it.
   - **Move, Resize, Rotate & Layer Choice**: Adjust position, scale (uniform
     or unlocked, re-rendered crisply from vector outlines), and rotation on the
     canvas, recolor live from the color bar, or tap the floating **T** badge to

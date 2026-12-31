@@ -343,12 +343,36 @@ final class TextRenderer {
         TextPath path = TextPath.fromRaw(s.pathPoints, s.pathClosed, s.pathReverse);
         if (path == null) return null;
 
+        float safeScale = Math.max(0.2f, scale);
         Paint.FontMetrics fm = paint.getFontMetrics();
         float glyphH = fm.descent - fm.ascent;
         float lineStep = glyphH * s.lineSpacing;
+        float lineStepPage = lineStep / safeScale;
         float strokeW = s.outlineWidth * scale;
         float depth = effectExtent(s, scale);
-        float pad = Math.max(40f, glyphH * 1.4f + Math.abs(s.pathOffsetPx) * scale
+
+        // Measure each line's actual glyph bottom below the baseline (accounting for font,
+        // descenders, bold, italic, underline) and any outline/shadow/3D effect clearance so
+        // no element covers or drops below the drawn curve or lasso, while descender-free text
+        // sits tightly against it.
+        float[][] charWidths = new float[lines.length][];
+        float clearancePage = 0f;
+        for (int lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+            String line = lines[lineIdx];
+            float[] widths = new float[line.length()];
+            for (int i = 0; i < line.length(); i++) {
+                widths[i] = paint.measureText(line, i, i + 1) / safeScale;
+            }
+            charWidths[lineIdx] = widths;
+            if (line.trim().isEmpty()) continue;
+            float glyphBottomPage = measureGlyphBottomPx(line, paint) / safeScale;
+            float baseLineOffset = (lines.length - 1 - lineIdx) * lineStepPage;
+            TextPath probePath = path.offset(s.pathOffsetPx + baseLineOffset);
+            float lineClearance = probePath.computeBottomClearance(s, widths, glyphBottomPage, s.fontSize);
+            clearancePage = Math.max(clearancePage, lineClearance - baseLineOffset);
+        }
+
+        float pad = Math.max(40f, glyphH * 1.4f + (Math.abs(s.pathOffsetPx) + clearancePage) * scale
                 + strokeW * 2f + depth + s.effectSoftness * scale * 2f + lines.length * lineStep);
 
         // Compute world bounds of path + padding.
@@ -365,19 +389,21 @@ final class TextRenderer {
 
         Bitmap bmp = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bmp);
-        float startDist = s.pathStartFraction * path.totalLength;
+        final float finalClearance = clearancePage;
 
         DrawBlock drawer = (c, p, dx, dy) -> {
             p.setTextAlign(Paint.Align.CENTER);
-            // Align the bottom of the text flush on top of the drawn curve / shrunk lasso contour.
-            float baselineShift = -fm.descent;
             for (int lineIdx = 0; lineIdx < lines.length; lineIdx++) {
                 String line = lines[lineIdx];
-                float lineOffset = s.pathOffsetPx + (lines.length - 1 - lineIdx) * (lineStep / Math.max(0.2f, scale));
+                float[] widths = charWidths[lineIdx];
+                float lineOffset = s.pathOffsetPx + finalClearance + (lines.length - 1 - lineIdx) * lineStepPage;
+                // Apply sub-pixel clearance via baselineShift when lineOffset is below TextPath.offset's 0.5px threshold.
+                float baselineShift = (Math.abs(lineOffset) < 0.5f && finalClearance > 0f)
+                        ? -(lineOffset * safeScale) : 0f;
                 TextPath linePath = path.offset(lineOffset);
                 float cursor = s.pathStartFraction * linePath.totalLength;
                 for (int i = 0; i < line.length(); i++) {
-                    float chW = p.measureText(line, i, i + 1) / Math.max(0.2f, scale);
+                    float chW = widths[i];
                     float dist = cursor + chW * 0.5f;
                     if (!linePath.closed && dist > linePath.totalLength) break;
                     float[] sample = linePath.sampleOnPath(dist);
@@ -397,6 +423,62 @@ final class TextRenderer {
 
         drawStyledWithEffects(canvas, paint, s, scale, drawer);
         return new PathRender(bmp, (minX + maxX) * 0.5f, (minY + maxY) * 0.5f);
+    }
+
+    /**
+     * Measures the exact vertical extent (in pixels below the baseline, >= 0) of the rendered
+     * glyphs in {@code line} using {@code paint} (capturing font-specific descenders, swashes,
+     * fake-bold, italic skew, and underline). Returns 0 when nothing extends below the baseline.
+     */
+    private static float measureGlyphBottomPx(String line, Paint paint) {
+        if (line == null || line.trim().isEmpty()) return 0f;
+        Paint.FontMetrics fm = paint.getFontMetrics();
+
+        StringBuilder unique = new StringBuilder();
+        float maxCharW = 0f;
+        for (int i = 0; i < line.length(); i++) {
+            char ch = line.charAt(i);
+            if (Character.isWhitespace(ch)) continue;
+            if (unique.indexOf(String.valueOf(ch)) < 0) {
+                unique.append(ch);
+                float w = paint.measureText(line, i, i + 1);
+                if (w > maxCharW) maxCharW = w;
+            }
+        }
+        if (unique.length() == 0) return 0f;
+
+        int pad = Math.max(8, (int) Math.ceil(paint.getTextSize() * 0.25f));
+        int bw = Math.min(512, Math.max(16, (int) Math.ceil(maxCharW) + pad * 2));
+        int baselineY = 4;
+        float maxDescent = Math.max(Math.max(fm.bottom, fm.descent), paint.getTextSize() * 0.35f);
+        int bh = Math.min(1024, Math.max(baselineY + 12, baselineY + (int) Math.ceil(maxDescent) + pad));
+
+        Bitmap probe = Bitmap.createBitmap(bw, bh, Bitmap.Config.ARGB_8888);
+        try {
+            Canvas c = new Canvas(probe);
+            Paint p = new Paint(paint);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.BLACK);
+            p.setTextAlign(Paint.Align.CENTER);
+            float cx = bw * 0.5f;
+            String u = unique.toString();
+            for (int i = 0; i < u.length(); i++) {
+                c.drawText(u, i, i + 1, cx, baselineY, p);
+            }
+
+            int[] row = new int[bw];
+            for (int y = bh - 1; y >= baselineY; y--) {
+                probe.getPixels(row, 0, bw, 0, y, bw, 1);
+                for (int x = 0; x < bw; x++) {
+                    if ((row[x] >>> 24) > 2) {
+                        return (y + 1) - baselineY;
+                    }
+                }
+            }
+            return 0f;
+        } finally {
+            probe.recycle();
+        }
     }
 
     private interface DrawBlock {

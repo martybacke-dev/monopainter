@@ -7,7 +7,8 @@ public final class TextChecks {
         checkOpenCurvePath();
         checkClosedLassoPathWrapAndDrag();
         checkLassoShrinkAndSharpCorners();
-        System.out.println("PASS: TextChecks (TextSettings and TextPath curve/lasso shrink & sharp-corner wrap verified)");
+        checkTightPathClearance();
+        System.out.println("PASS: TextChecks (TextSettings and TextPath curve/lasso shrink, sharp-corner wrap & tight clearance verified)");
     }
 
     private static void checkSettingsDefaultsAndCopy() {
@@ -128,6 +129,69 @@ public final class TextChecks {
         TextPath lOffset = lPath.offset(14f);
         check(lOffset != null && lOffset.totalLength > lPath.totalLength,
                 "Offset around L-shape with concave and convex 90-degree corners must succeed");
+    }
+
+    private static void checkTightPathClearance() {
+        // Horizontal rightward open curve: outward normal is (0, -1) (upward in Y-down screen coords).
+        TextPath flat = TextPath.fromRaw(new float[]{0f, 200f, 200f, 200f, 400f, 200f}, false, false);
+        float[] widths = {30f, 30f, 30f, 30f};
+
+        TextSettings s = new TextSettings();
+        s.outlineWidth = 0;
+        s.effect3D = TextSettings.Effect3D.NONE;
+
+        // 1. No descenders, no outline, no effect => 0px clearance (sits flush on the curve).
+        float c0 = flat.computeBottomClearance(s, widths, 0f, 100f);
+        check(Math.abs(c0) < 1e-4f, "Descender-free text with no effects must have 0 clearance, got " + c0);
+
+        // 2. With descenders => exact glyph bottom clearance.
+        float cDesc = flat.computeBottomClearance(s, widths, 22f, 100f);
+        check(Math.abs(cDesc - 22f) < 1e-4f, "Descender clearance must match glyph bottom (22px), got " + cDesc);
+
+        // 3. Outline adds exact outlineWidth below glyph bottom.
+        s.outlineWidth = 6;
+        float cOutline = flat.computeBottomClearance(s, widths, 0f, 100f);
+        check(Math.abs(cOutline - 6f) < 1e-4f, "Outline must add outlineWidth clearance (6px), got " + cOutline);
+        s.outlineWidth = 0;
+
+        // 4. Drop shadow pointing DOWN (90 deg) pushes clear by depth + blurPad.
+        s.effect3D = TextSettings.Effect3D.DROP_SHADOW;
+        s.effectDepth = 16;
+        s.effectSoftness = 4;
+        s.effectAngle = 90;
+        float cShadowDown = flat.computeBottomClearance(s, widths, 0f, 100f);
+        check(cShadowDown >= 22f, "Downward drop shadow with blur must clear depth+blur (>=22px), got " + cShadowDown);
+
+        // 5. Drop shadow pointing UP (270 deg, away from curve) adds zero gap when depth > blurPad.
+        s.effectAngle = 270;
+        float cShadowUp = flat.computeBottomClearance(s, widths, 0f, 100f);
+        check(Math.abs(cShadowUp) < 1e-4f, "Upward drop shadow away from curve must not add gap, got " + cShadowUp);
+
+        // 6. Drop shadow pointing RIGHT (0 deg) with 0 softness adds 0 gap; with softness adds blurPad.
+        s.effectAngle = 0;
+        s.effectSoftness = 0;
+        float cShadowRightHard = flat.computeBottomClearance(s, widths, 0f, 100f);
+        check(Math.abs(cShadowRightHard) < 1e-4f, "Hard horizontal drop shadow must add 0 clearance, got " + cShadowRightHard);
+        s.effectSoftness = 4;
+        float cShadowRightSoft = flat.computeBottomClearance(s, widths, 0f, 100f);
+        check(cShadowRightSoft >= 6f, "Soft horizontal drop shadow must clear blur halo, got " + cShadowRightSoft);
+
+        // 7. Long shadow pointing DOWN pushes clear by 2.2 * depth.
+        s.effect3D = TextSettings.Effect3D.LONG_SHADOW;
+        s.effectDepth = 10;
+        s.effectAngle = 90;
+        float cLong = flat.computeBottomClearance(s, widths, 0f, 100f);
+        check(Math.abs(cLong - 22f) < 0.1f, "Downward long shadow must clear 2.2*depth (22px), got " + cLong);
+
+        // 8. Closed lasso loop wrapped all the way around: any fixed shadow angle opposes at least one side.
+        TextPath loop = TextPath.fromRaw(new float[]{100f, 100f, 200f, 100f, 200f, 200f, 100f, 200f}, true, false);
+        float[] wrapWidths = new float[16];
+        java.util.Arrays.fill(wrapWidths, 28f); // 448px > 400px perimeter
+        s.effect3D = TextSettings.Effect3D.EXTRUDE_SOLID;
+        s.effectDepth = 14;
+        s.effectAngle = 270; // upward in page space, which points INTO the bottom edge of the lasso!
+        float cLoop = loop.computeBottomClearance(s, wrapWidths, 0f, 100f);
+        check(cLoop >= 13.5f, "Closed lasso wrap with 3D extrusion must clear full depth on opposing edge, got " + cLoop);
     }
 
     private static void check(boolean ok, String msg) {

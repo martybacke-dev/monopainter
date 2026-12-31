@@ -408,6 +408,90 @@ final class TextPath {
         return (float) Math.sqrt(bestDistSq);
     }
 
+    /**
+     * Computes the minimum outward clearance (in page pixels) required so that neither the
+     * rendered glyphs (given their measured bottom extent {@code glyphBottomPagePx} below the
+     * baseline), nor any outline, drop shadow, or 3D effect covers or extends below this path.
+     *
+     * <p>For effects with a fixed page-space direction (drop shadow, extrusions, long shadow,
+     * bevel, echo), the outward normals along the actually occupied span of this path are
+     * evaluated so effects pointing away from the path add no unnecessary gap while effects
+     * pointing toward the path (or wrapping around a closed lasso) are pushed fully clear.</p>
+     */
+    float computeBottomClearance(TextSettings s, float[] charWidthsPagePx,
+                                 float glyphBottomPagePx, float fontSizePagePx) {
+        float glyphBottom = Math.max(0f, glyphBottomPagePx);
+        float strokeW = Math.max(0f, s.outlineWidth);
+        float faceBottom = glyphBottom + strokeW;
+        if (s.effect3D == TextSettings.Effect3D.NONE) return faceBottom;
+
+        double rad = Math.toRadians(s.effectAngle);
+        float dirX = (float) Math.cos(rad);
+        float dirY = (float) Math.sin(rad);
+
+        // Evaluate inward normal projection -(dir . outwardNormal) along the occupied span.
+        float maxInward = Float.NEGATIVE_INFINITY;
+        float maxAbsDot = 0f;
+        boolean sampledAny = false;
+        if (charWidthsPagePx != null && charWidthsPagePx.length > 0) {
+            float cursor = s.pathStartFraction * totalLength;
+            for (int i = 0; i < charWidthsPagePx.length; i++) {
+                float chW = charWidthsPagePx[i];
+                float dist = cursor + chW * 0.5f;
+                if (!closed && dist > totalLength) break;
+                float[] sample = sampleOnPath(dist);
+                float nx = sample[5], ny = sample[6];
+                float inward = -(dirX * nx + dirY * ny);
+                if (inward > maxInward) maxInward = inward;
+                float absDot = Math.abs(inward);
+                if (absDot > maxAbsDot) maxAbsDot = absDot;
+                sampledAny = true;
+                cursor += chW;
+            }
+        }
+        if (!sampledAny) {
+            float[] sample = sampleOnPath(s.pathStartFraction * totalLength);
+            float inward = -(dirX * sample[5] + dirY * sample[6]);
+            maxInward = inward;
+            maxAbsDot = Math.abs(inward);
+        }
+
+        float depth = Math.max(0f, s.effectDepth);
+        float effectBottom = faceBottom;
+        switch (s.effect3D) {
+            case DROP_SHADOW:
+                if (depth > 0f) {
+                    float blurPad = s.effectSoftness > 0 ? Math.max(1f, s.effectSoftness) * 1.5f + 1f : 0f;
+                    effectBottom = glyphBottom + maxInward * depth + blurPad;
+                }
+                break;
+            case EXTRUDE_SOLID:
+            case EXTRUDE_SHADED:
+            case EXTRUDE_STEPPED:
+            case LONG_SHADOW:
+                if (depth > 0f) {
+                    float totalDepth = (s.effect3D == TextSettings.Effect3D.LONG_SHADOW) ? depth * 2.2f : depth;
+                    float extrudePush = Math.max(0f, maxInward) * totalDepth;
+                    effectBottom = glyphBottom + 0.5f * strokeW + extrudePush;
+                }
+                break;
+            case BEVEL_EMBOSS: {
+                float bDist = Math.max(1.5f, Math.min(12f, depth * 0.25f));
+                effectBottom = glyphBottom + maxAbsDot * bDist;
+                break;
+            }
+            case DOUBLE_ECHO:
+                if (depth > 0f) {
+                    float echoHalf = 0.5f * Math.max(2f, strokeW > 0f ? strokeW : fontSizePagePx * 0.045f);
+                    effectBottom = glyphBottom + echoHalf + maxInward * depth;
+                }
+                break;
+            default:
+                break;
+        }
+        return Math.max(faceBottom, effectBottom);
+    }
+
     private static boolean[] computeSharpVertices(float[] pts, boolean closed) {
         int n = pts.length / 2;
         boolean[] sharp = new boolean[n];

@@ -13,6 +13,8 @@ final class FloatingShape {
     final ToolSettings settings;
     /** Optional custom vector shape; null for built-in geometric shapes. */
     final CustomShape customShape;
+    /** When {@link #customShape} is a vector, true renders it filled (default) and false strokes its outline. */
+    final boolean customFilled;
     private final int pageWidth, pageHeight;
     // Line endpoints (used when settings.shape == LINE).
     float x0, y0, x1, y1;
@@ -29,9 +31,10 @@ final class FloatingShape {
     private int knobEdge = -1;
     private boolean knobInside, turning;
 
-    private FloatingShape(ToolSettings settings, CustomShape customShape, int pageWidth, int pageHeight) {
+    private FloatingShape(ToolSettings settings, CustomShape customShape, boolean customFilled, int pageWidth, int pageHeight) {
         this.settings = settings;
         this.customShape = customShape;
+        this.customFilled = customFilled;
         this.pageWidth = pageWidth;
         this.pageHeight = pageHeight;
     }
@@ -39,19 +42,20 @@ final class FloatingShape {
     /** Creates a live adjustable shape from the initial drag, or null if the drag was too tiny. */
     static FloatingShape fromDrag(ToolSettings settings, int pageWidth, int pageHeight,
                                   float startX, float startY, float endX, float endY) {
-        return fromDrag(settings, null, pageWidth, pageHeight, startX, startY, endX, endY, settings.shape.uniformAspect);
+        return fromDrag(settings, null, true, pageWidth, pageHeight, startX, startY, endX, endY, settings.shape.uniformAspect);
     }
 
     /** Creates a live adjustable shape, optionally locking to {@code settings.shape.defaultAspect}. */
     static FloatingShape fromDrag(ToolSettings settings, int pageWidth, int pageHeight,
                                   float startX, float startY, float endX, float endY, boolean lockProportion) {
-        return fromDrag(settings, null, pageWidth, pageHeight, startX, startY, endX, endY, lockProportion);
+        return fromDrag(settings, null, true, pageWidth, pageHeight, startX, startY, endX, endY, lockProportion);
     }
 
     /** Creates a live adjustable built-in or custom vector shape. */
-    static FloatingShape fromDrag(ToolSettings settings, CustomShape customShape, int pageWidth, int pageHeight,
+    static FloatingShape fromDrag(ToolSettings settings, CustomShape customShape, boolean customFilled,
+                                  int pageWidth, int pageHeight,
                                   float startX, float startY, float endX, float endY, boolean lockProportion) {
-        FloatingShape shape = new FloatingShape(settings, customShape, pageWidth, pageHeight);
+        FloatingShape shape = new FloatingShape(settings, customShape, customFilled, pageWidth, pageHeight);
         if (customShape == null && settings.shape.endpointLine) {
             float sx = clamp(startX, 0, pageWidth), sy = clamp(startY, 0, pageHeight);
             float ex = clamp(endX, 0, pageWidth), ey = clamp(endY, 0, pageHeight);

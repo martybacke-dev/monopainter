@@ -15,6 +15,7 @@ final class ShapePreview {
     private final ToneDocument document;
     private final ToolSettings settings;
     private final CustomShape customShape;
+    private final boolean customFilled;
     private final float startX, startY;
     private final boolean lockProportion;
     private final byte[][] tones, alpha;
@@ -26,17 +27,19 @@ final class ShapePreview {
     private boolean ended;
 
     ShapePreview(ToneDocument document, ToolSettings settings, int shade, float x, float y) {
-        this(document, settings, null, shade, x, y, settings.shape.uniformAspect);
+        this(document, settings, null, true, shade, x, y, settings.shape.uniformAspect);
     }
 
     ShapePreview(ToneDocument document, ToolSettings settings, int shade, float x, float y, boolean lockProportion) {
-        this(document, settings, null, shade, x, y, lockProportion);
+        this(document, settings, null, true, shade, x, y, lockProportion);
     }
 
-    ShapePreview(ToneDocument document, ToolSettings settings, CustomShape customShape, int shade, float x, float y, boolean lockProportion) {
+    ShapePreview(ToneDocument document, ToolSettings settings, CustomShape customShape, boolean customFilled,
+                 int shade, float x, float y, boolean lockProportion) {
         this.document = document;
         this.settings = settings;
         this.customShape = customShape;
+        this.customFilled = customFilled;
         this.shade = shade;
         this.startX = x;
         this.startY = y;
@@ -56,7 +59,7 @@ final class ShapePreview {
 
     Rect preview(float x, float y, Bitmap display, boolean logical) {
         if (ended || !Float.isFinite(x) || !Float.isFinite(y)) return new Rect();
-        FloatingShape temp = FloatingShape.fromDrag(settings, customShape, document.width, document.height, startX, startY, x, y, lockProportion);
+        FloatingShape temp = FloatingShape.fromDrag(settings, customShape, customFilled, document.width, document.height, startX, startY, x, y, lockProportion);
         return applyShape(temp, display, logical);
     }
 

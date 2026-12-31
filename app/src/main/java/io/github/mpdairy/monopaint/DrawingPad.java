@@ -1539,7 +1539,8 @@ final class DrawingPad extends View {
             drawPreviewFrame();
             return;
         }
-        shapeStroke = new ShapePreview(document, settings, shapeCustom, shade, shapeX, shapeY, app.prefs.shapeLockProportion());
+        shapeStroke = new ShapePreview(document, settings, shapeCustom, !app.customShapeOutlineOnly,
+                shade, shapeX, shapeY, app.prefs.shapeLockProportion());
         beginFastPreview(); drawPreviewFrame();
     }
     private void toggleShapeProportionLock() {
@@ -1596,8 +1597,8 @@ final class DrawingPad extends View {
         }
         drawPreviewFrame();
         if (floatingShape != null) { releaseShape(); return; }
-        FloatingShape floated = FloatingShape.fromDrag(shapeSettings, shapeCustom, document.width, document.height,
-                shapeStartX, shapeStartY, shapeX, shapeY, app.prefs.shapeLockProportion());
+        FloatingShape floated = FloatingShape.fromDrag(shapeSettings, shapeCustom, !app.customShapeOutlineOnly,
+                document.width, document.height, shapeStartX, shapeStartY, shapeX, shapeY, app.prefs.shapeLockProportion());
         pointer = -1; endFastPreview(); getParent().requestDisallowInterceptTouchEvent(false);
         if (floated == null) {
             renderShape(shapeStroke.cancel(display, viewportBitmap != null)); shapeStroke = null; shapeCustom = null; washing = false;

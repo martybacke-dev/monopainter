@@ -319,7 +319,7 @@ final class Toolbar {
         boolean unchosenShapes = settings.tool == ToolSettings.Tool.SHAPES && !shapeChosen();
         if (settings.tool == ToolSettings.Tool.SHAPES && !unchosenShapes) {
             if (app.activeCustomShape != null) {
-                boolean filled = settings.filled && app.activeCustomShape.kind == CustomShape.Kind.VECTOR;
+                boolean filled = app.activeCustomShape.kind == CustomShape.Kind.VECTOR && !app.customShapeOutlineOnly;
                 String key = "custom:" + app.activeCustomShape.id + ":" + filled;
                 button.iconDrawable(ShapeRenderer.customShapeIconDrawable(app.activeCustomShape, Color.BLACK, filled), key);
             } else {

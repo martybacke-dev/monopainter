@@ -85,6 +85,7 @@ public final class PaintActivity extends Activity implements ControlHost {
     BrushSlots brushSlots;
     CustomShapeLibrary customShapes;
     CustomShape activeCustomShape;
+    boolean customShapeOutlineOnly;
     final PaintState paint = new PaintState();
     boolean navigationLocked = true;
     /** The eyedropper is active; {@link #pickedShade} once it has sampled the canvas. */

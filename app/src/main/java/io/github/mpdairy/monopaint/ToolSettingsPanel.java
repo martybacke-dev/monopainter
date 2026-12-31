@@ -243,12 +243,24 @@ final class ToolSettingsPanel extends SidePanel {
         }
 
         boolean isStamp = activeCustom != null && activeCustom.kind == CustomShape.Kind.STAMP;
+        boolean isCustomVector = activeCustom != null && activeCustom.kind == CustomShape.Kind.VECTOR;
         boolean isEndpointLine = activeCustom == null && current.shape.endpointLine;
-        boolean isFillable = activeCustom != null
-                ? activeCustom.kind == CustomShape.Kind.VECTOR
-                : current.shape.fillable;
+        boolean showStrokeControls = !isStamp && (!isCustomVector || app.customShapeOutlineOnly);
 
-        if (!isStamp) {
+        if (isCustomVector) {
+            android.widget.CheckBox outlineOnlyBox = new android.widget.CheckBox(app);
+            outlineOnlyBox.setText("Outline only");
+            outlineOnlyBox.setContentDescription("Outline only");
+            outlineOnlyBox.setChecked(app.customShapeOutlineOnly);
+            outlineOnlyBox.setOnCheckedChangeListener((btn, checked) -> {
+                app.customShapeOutlineOnly = checked;
+                app.toolbar.refreshToolSelection();
+                render();
+            });
+            panel.addView(outlineOnlyBox);
+        }
+
+        if (showStrokeControls) {
             // 7 line styles row
             TextView styleHint = SettingsForm.hintText(app, "Line style: " + current.lineStyle.label);
             styleHint.setPadding(app.dp(2), app.dp(8), app.dp(2), app.dp(2));
@@ -329,7 +341,7 @@ final class ToolSettingsPanel extends SidePanel {
             widthRow.addView(plusBtn, new LinearLayout.LayoutParams(app.dp(40), app.dp(40)));
             panel.addView(widthRow);
 
-            if (isFillable) {
+            if (activeCustom == null && current.shape.fillable) {
                 android.widget.CheckBox filledBox = new android.widget.CheckBox(app);
                 filledBox.setText("Filled shape");
                 filledBox.setContentDescription("Filled shape");

@@ -24,7 +24,7 @@ final class ShapeRenderer {
         if (shape == null) return;
         ToolSettings s = shape.settings;
         if (shape.customShape != null && shape.customShape.kind == CustomShape.Kind.VECTOR) {
-            drawCustomVector(canvas, shape.customShape, s.lineStyle, s.filled, argb, s.outlineWidth,
+            drawCustomVector(canvas, shape.customShape, s.lineStyle, shape.customFilled, argb, s.outlineWidth,
                     shape.centerX, shape.centerY, shape.halfW, shape.halfH, shape.angle, false);
         } else if (shape.isLine()) {
             drawEndpointShape(canvas, s.shape, s.lineStyle, argb, s.outlineWidth,

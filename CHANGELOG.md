@@ -6,6 +6,35 @@ with each change; when cutting a release, turn that section into
 
 ## 0.8 (Unreleased)
 
+- **Text tool in the left panel**:
+  - Added a dedicated **Text** button to the side toolbar (reorderable and
+    toggleable in **Settings → Toolbar**). Opening it lets you type single- or
+    multi-line text and float it onto the canvas—tapping the canvas never
+    accidentally opens the text editor.
+  - **Visual Font Chooser & Favorites**: Includes **32 bundled scalable fonts**
+    (Sans, Serif, Script, Display, and Monospace) in addition to Android system
+    fonts and any custom `.ttf`/`.otf` fonts you place in
+    `Document/MonoPaint/Fonts`. Every font renders in its actual typeface with
+    category filters and `★` Favorites pinned at the top.
+  - **Typography, Fill & Frames**: Supports Bold, Italic, Underline,
+    Strikethrough, All Caps, Left/Center/Right/Justify alignment (for multi-line
+    text), Horizontal or Vertical direction, letter & line spacing, opacity,
+    glaze, cutout/erase mode, outline width & shade, hollow outline lettering,
+    and optional Box / Rounded / Callout backing frames.
+  - **3D, Angle & Perspective Effects**: Drop shadow, 3D solid/shaded/striped
+    extrusion, Bevel/Emboss, Long shadow, Double echo, Slant/Shear, and
+    4-direction Perspective tilt.
+  - **Follow Shapes, Freehand Curves & Lasso Wrap**: Bend text along Arcs,
+    Circles, Waves, Arch, Bulge, Pinch, Flag, a freehand curve you draw on the
+    canvas, or a **Lasso loop** wrapped around your artwork—with a draggable
+    **Start** handle to slide the text smoothly around the loop to the exact
+    starting point.
+  - **Move, Resize, Rotate & Layer Choice**: Adjust position, scale (uniform
+    or unlocked, re-rendered crisply from vector outlines), and rotation on the
+    canvas, recolor live from the color bar, or tap the floating **T** badge to
+    re-edit before placing onto the **current layer** (default) or a **new
+    layer** as one undoable step.
+
 - **Layers panel improvements & layer merging**:
   - The **Layers** panel now stays open while you switch layers, adjust
     opacity, toggle visibility, rename, merge, delete, or change paper texture,

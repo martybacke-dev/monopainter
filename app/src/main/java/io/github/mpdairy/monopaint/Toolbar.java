@@ -26,7 +26,7 @@ final class Toolbar {
             ToolSettings.Tool.FILL, ToolSettings.Tool.SHAPES,
             ToolSettings.Tool.ERASER, ToolSettings.Tool.SOFTEN, ToolSettings.Tool.LASSO};
     /** Toolbar entries that are not individual utility tools. */
-    static final String BRUSHES = "BRUSHES", LAYERS = "LAYERS", GRID = "GRID", ZOOM = "ZOOM", PALETTE = "PALETTE";
+    static final String BRUSHES = "BRUSHES", TEXT = "TEXT", LAYERS = "LAYERS", GRID = "GRID", ZOOM = "ZOOM", PALETTE = "PALETTE";
 
     private final PaintActivity app;
     final ToolRail toolRail;
@@ -38,7 +38,7 @@ final class Toolbar {
     final TextView sidePageLabel;
     /** Selectable buttons by key: {@code slot:<index>} for brush slots, {@code tool:<TOOL>} for utility tools. */
     final Map<String, ToolButton> selectionButtons = new LinkedHashMap<>();
-    ToolButton layersButton, gridButton, zoomButton;
+    ToolButton textButton, layersButton, gridButton, zoomButton;
     LinearLayout sidebarPalette;
     final ArrayList<PaletteSwatch> sidebarSwatches = new ArrayList<>();
     /** Progress text for long operations such as fills. */
@@ -96,7 +96,7 @@ final class Toolbar {
         return app.prefs.shapeChosen(!library().builtin(ToolSettings.Tool.SHAPES).equals(ToolSettings.defaults(ToolSettings.Tool.SHAPES)));
     }
     private boolean isUtilityTool(String key) {
-        return !key.equals(BRUSHES) && !key.equals(LAYERS) && !key.equals(GRID) && !key.equals(ZOOM) && !key.equals(PALETTE);
+        return !key.equals(BRUSHES) && !key.equals(TEXT) && !key.equals(LAYERS) && !key.equals(GRID) && !key.equals(ZOOM) && !key.equals(PALETTE);
     }
 
     /** All entries in the saved order, with any new entries placed in their default spot. */
@@ -104,7 +104,7 @@ final class Toolbar {
         ArrayList<String> defaults = new ArrayList<>(), order = new ArrayList<>();
         defaults.add(BRUSHES);
         for (ToolSettings.Tool tool : TOOLS) defaults.add(tool.name());
-        defaults.add(LAYERS); defaults.add(GRID); defaults.add(ZOOM); defaults.add(PALETTE);
+        defaults.add(TEXT); defaults.add(LAYERS); defaults.add(GRID); defaults.add(ZOOM); defaults.add(PALETTE);
         for (String key : app.prefs.toolbarOrder()) if (defaults.contains(key) && !order.contains(key)) order.add(key);
         for (int i = 0; i < defaults.size(); i++) if (!order.contains(defaults.get(i)))
             order.add(i == 0 ? 0 : order.indexOf(defaults.get(i - 1)) + 1, defaults.get(i));
@@ -153,12 +153,13 @@ final class Toolbar {
                 }
             }
         }
-        layersButton = null; gridButton = null; zoomButton = null;
+        textButton = null; layersButton = null; gridButton = null; zoomButton = null;
         sidebarPalette = null; sidebarSwatches.clear();
         toolRail.removeAllViews(); selectionButtons.clear();
         for (String key : toolbarOrder()) {
             if (!app.prefs.toolbarItemVisible(key)) continue;
             if (key.equals(BRUSHES)) addBrushSlots();
+            else if (key.equals(TEXT)) addText();
             else if (key.equals(PALETTE)) addSidebarPalette();
             else if (key.equals(ZOOM)) addZoom();
             else if (key.equals(LAYERS)) addLayers();
@@ -202,6 +203,14 @@ final class Toolbar {
             markActive(button, button.marked);
             presentSlot(button, slotIndex, entry);
         }
+    }
+
+    private void addText() {
+        textButton = railButton("Text", R.drawable.ic_text, () -> app.showTextPanel(null));
+        Tooltips.set(textButton, "toolbar.text");
+        textButton.selectionOutline = true;
+        textButton.press.feedback = app.selectionFeedback;
+        markActive(textButton, false);
     }
 
     private void addLayers() {

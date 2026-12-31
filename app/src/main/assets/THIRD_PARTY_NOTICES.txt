@@ -19,3 +19,21 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+--------------------------------------------------------------------------------
+Bundled Fonts (app/src/main/assets/fonts/)
+
+The fonts bundled in app/src/main/assets/fonts/ are sourced from Google Fonts
+(https://github.com/google/fonts) and licensed under either the SIL Open Font
+License 1.1 (OFL-1.1) or the Apache License 2.0:
+
+SIL Open Font License 1.1:
+  Abril Fatface, Alfa Slab One, Amatic SC, Arvo, Bangers, Bebas Neue, Caveat,
+  Cinzel, Courier Prime, Dancing Script, Great Vibes, Inter, JetBrains Mono,
+  Lobster, Lora, Monoton, Montserrat, Oswald, Pacifico, Playfair Display,
+  Poiret One, Press Start 2P, Quicksand, Righteous, Sacramento,
+  Shadows Into Light, Space Grotesk, UnifrakturMaguntia, Black Ops One
+
+Apache License 2.0:
+  Permanent Marker, Satisfy, Special Elite

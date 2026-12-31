@@ -560,8 +560,10 @@ public final class PaintActivity extends Activity implements ControlHost {
             boolean selectionAction = pad.hasSelection()
                     && (button == eyedropperButton || button == maskButton
                     || (toolbar != null && button == toolbar.selectionButtons.get("tool:FILL")));
+            boolean textAction = pad.hasFloatingText()
+                    && (button == eyedropperButton || (toolbar != null && button == toolbar.textButton));
             if (button != eyedropperButton) setPickingShade(false);
-            if (!(colorControl && pad.hasGradient()) && !selectionAction) pad.finishStroke();
+            if (!(colorControl && pad.hasGradient()) && !selectionAction && !textAction) pad.finishStroke();
             action.run();
         });
         return button;
@@ -1250,6 +1252,55 @@ public final class PaintActivity extends Activity implements ControlHost {
         panel.panel.addView(row);
         panel.show();
     }
+    private FontCatalog fontCatalog;
+    private TextSettings lastTextSettings;
+
+    FontCatalog fontCatalog() {
+        if (fontCatalog == null) fontCatalog = new FontCatalog(this, prefs);
+        return fontCatalog;
+    }
+
+    /** Opens the Text Editor & Styling dialog to create or edit a floating text object. */
+    void showTextPanel(TextSettings editSettings) {
+        closePagePanel(); dismiss(layersPopup); dismiss(gridPopup); dismiss(filePopup); dismiss(toolPicker); closePaletteEditor();
+        if (busy() || pad == null || pad.document == null) return;
+        boolean editingExisting = pad.hasFloatingText();
+        TextSettings initial;
+        if (editSettings != null) {
+            initial = editSettings.copy();
+        } else if (editingExisting) {
+            initial = pad.floatingText().settings.copy();
+        } else {
+            initial = lastTextSettings != null ? lastTextSettings.copy() : new TextSettings();
+            initial.fontId = prefs.lastTextFontId();
+            initial.fillShade = paint.gray;
+            initial.newLayer = prefs.textNewLayerDefault();
+            initial.pathPoints = null;
+            if (initial.warp.customPath) initial.warp = TextSettings.Warp.STRAIGHT;
+        }
+        TextPanelDialog.show(this, fontCatalog(), initial, editingExisting, new TextPanelDialog.Callbacks() {
+            @Override public void onPlaceOnCanvas(TextSettings settings) {
+                lastTextSettings = settings.copy();
+                pad.showOrUpdateFloatingText(settings, fontCatalog(), false);
+            }
+            @Override public void onCapturePath(TextSettings settings, boolean closedLasso) {
+                lastTextSettings = settings.copy();
+                pad.beginTextPathCapture(closedLasso, points -> {
+                    TextSettings wrapped = settings.copy();
+                    wrapped.pathPoints = points;
+                    wrapped.pathClosed = closedLasso;
+                    wrapped.warp = closedLasso ? TextSettings.Warp.LASSO_WRAP : TextSettings.Warp.FREEHAND_PATH;
+                    wrapped.pathStartFraction = 0f;
+                    lastTextSettings = wrapped.copy();
+                    pad.showOrUpdateFloatingText(wrapped, fontCatalog(), true);
+                });
+            }
+            @Override public void onDiscard() {
+                pad.cancelFloatingText();
+            }
+        });
+    }
+
     void showLayers(ToolButton anchor) {
         closePagePanel();
         if (busy()) return;
@@ -1381,9 +1432,10 @@ public final class PaintActivity extends Activity implements ControlHost {
         catch (IllegalStateException | IllegalArgumentException error) { message(error.getMessage()); }
     }
     interface HistoryStep { boolean apply(); }
-    /** Undoes the last change; a floating selection or shape is dropped instead. */
+    /** Undoes the last change; a floating selection, text, or shape is dropped instead. */
     void undo() {
-        if (pad.cancelSelection() || pad.cancelShape()) return;
+        if (pad.isCapturingTextPath()) { pad.cancelTextPathCapture(); return; }
+        if (pad.cancelSelection() || pad.cancelFloatingText() || pad.cancelShape()) return;
         history(pad.document::undo);
     }
     void history(HistoryStep step) {
@@ -1406,13 +1458,14 @@ public final class PaintActivity extends Activity implements ControlHost {
     void selectShade(int value) {
         if (busy()) return;
         setPickingShade(false);
-        if (!pad.hasGradient() && !pad.hasSelection()) pad.finishStroke();
+        if (!pad.hasGradient() && !pad.hasSelection() && !pad.hasFloatingText()) pad.finishStroke();
         setEraseMode(false); setMaskingFluid(false);
         // A brush pen holding no ink lays no color: choosing one goes back to the brush last in use.
         if (library.current().tool.water && !library.current().holdsInk()) toolbar.returnToBrush();
         if (paint.gray != value) updateColorBar(() -> paint.gray = value);
         loadInk(value);
         if (pad.hasGradient()) pad.previewGradient(value);
+        if (pad.hasFloatingText()) pad.updateFloatingTextShade(value);
         if (paletteEditor != null) paletteEditor.colorChanged(value);
     }
     /**

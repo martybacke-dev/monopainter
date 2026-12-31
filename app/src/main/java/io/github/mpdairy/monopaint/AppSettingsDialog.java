@@ -303,6 +303,7 @@ final class AppSettingsDialog {
     private String entryName(String key) {
         switch (key) {
             case Toolbar.BRUSHES: return "Brush slots";
+            case Toolbar.TEXT: return "Text";
             case Toolbar.LAYERS: return "Layers";
             case Toolbar.GRID: return "Guide grid";
             case Toolbar.ZOOM: return "Zoom";
@@ -313,6 +314,7 @@ final class AppSettingsDialog {
     private int entryIcon(String key) {
         switch (key) {
             case Toolbar.BRUSHES: return R.drawable.ic_brush;
+            case Toolbar.TEXT: return R.drawable.ic_text;
             case Toolbar.LAYERS: return R.drawable.ic_layers;
             case Toolbar.GRID: return R.drawable.ic_grid;
             case Toolbar.ZOOM: return R.drawable.ic_zoom;

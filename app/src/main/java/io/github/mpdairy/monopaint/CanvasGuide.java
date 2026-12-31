@@ -18,7 +18,7 @@ import java.util.function.Consumer;
  */
 final class CanvasGuide {
     static final int BADGE_ROTATE = 1, BADGE_TRASH = 2, BADGE_COPY = 3, BADGE_PASTE = 4,
-            BADGE_LOCK = 5, BADGE_UNLOCK = 6;
+            BADGE_LOCK = 5, BADGE_UNLOCK = 6, BADGE_EDIT = 7, BADGE_CHECK = 8;
     /** Black line width, the white edging's width around it, and the longest stretch one saved tile spans. */
     private final float thin, wide, longest;
     private final Paint paint = new Paint();
@@ -361,6 +361,34 @@ final class CanvasGuide {
             paint.setStyle(Paint.Style.FILL);
             paint.setColor(fg);
             canvas.drawRect(bodyL, bodyT, bodyR, bodyB, paint);
+        } else if (kind == BADGE_EDIT) {
+            // Circular badge with crisp capital 'T' for editing floating text.
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.WHITE);
+            canvas.drawCircle(cx, cy, radius + thin, paint);
+            paint.setColor(Color.BLACK);
+            canvas.drawCircle(cx, cy, radius, paint);
+            paint.setColor(Color.WHITE);
+            canvas.drawCircle(cx, cy, Math.max(1f, radius - thin), paint);
+            paint.setColor(Color.BLACK);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(2.5f, thin * 1.25f));
+            float s = radius * 0.48f;
+            canvas.drawLine(cx - s, cy - s * 0.85f, cx + s, cy - s * 0.85f, paint);
+            canvas.drawLine(cx, cy - s * 0.85f, cx, cy + s * 0.95f, paint);
+        } else if (kind == BADGE_CHECK) {
+            // Solid black circular badge with white checkmark for committing floating text.
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(Color.WHITE);
+            canvas.drawCircle(cx, cy, radius + thin, paint);
+            paint.setColor(Color.BLACK);
+            canvas.drawCircle(cx, cy, radius, paint);
+            paint.setColor(Color.WHITE);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(2.5f, thin * 1.35f));
+            float s = radius * 0.48f;
+            canvas.drawLine(cx - s * 0.9f, cy + s * 0.05f, cx - s * 0.15f, cy + s * 0.8f, paint);
+            canvas.drawLine(cx - s * 0.15f, cy + s * 0.8f, cx + s * 0.95f, cy - s * 0.75f, paint);
         }
         for (int i = first; i < tiles.size(); i++) changed.accept(tiles.get(i));
     }

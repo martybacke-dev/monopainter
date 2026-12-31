@@ -130,6 +130,16 @@ final class DrawingPad extends View {
     private boolean marching;
     private final Runnable marchTick = this::advanceSelectionMarch;
 
+    // Floating Text object and custom path/lasso capture
+    private FloatingText floatingText;
+    private SelectionPreview textPreview;
+    private int textHandle = FloatingSelection.NONE;
+    private boolean capturingTextPath, capturingTextPathClosed;
+    private float[] textPathBuf = new float[256];
+    private int textPathCount, textPathShown;
+    private float textPathDashOffset;
+    private java.util.function.Consumer<float[]> onTextPathCaptured;
+
     // Moving previews: a shape, the gradient guide, the lasso or a selection, drawn once per display frame
     private boolean previewFrameScheduled;
     private long lastPreviewFrame;
@@ -388,6 +398,7 @@ final class DrawingPad extends View {
         }
         pending.clear();
         if (selectionPreview != null) selectionPreview.showAll(display, viewportBitmap != null);
+        if (textPreview != null) textPreview.showAll(display, viewportBitmap != null);
         if (floatingShape != null && shapeStroke != null) shapeStroke.showAll(floatingShape, display, viewportBitmap != null);
         if (viewportBitmap != null) viewportBitmap.update(display, pageToView, null);
         redrawGuide();
@@ -481,7 +492,9 @@ final class DrawingPad extends View {
     private void drawGuide() {
         if (showsGradientGuide()) drawGradientGuide();
         else if (lassoCount > 0) { eraseGuide(); lassoShown = 0; lassoDashOffset = 0f; drawLasso(); }
+        else if (textPathCount > 0) { eraseGuide(); textPathShown = 0; textPathDashOffset = 0f; drawTextPathCapture(); }
         else if (selection != null) drawSelectionFrame();
+        else if (floatingText != null) drawTextFrame();
         else if (floatingShape != null) drawShapeFrame();
         else if (editingGuide && document != null && document.guide().visible) drawGridEditHandles();
         else eraseGuide();
@@ -766,6 +779,8 @@ final class DrawingPad extends View {
         if (app.pickingShade || pickPointer != -1) { sampleShadeGesture(event); return true; }
         if (hasGradient()) return true;
         if (fillGesture) { continueFillGesture(event); return true; }
+        if (capturingTextPath) { handleTextPathTouch(event); return true; }
+        if (textHandle != FloatingSelection.NONE) { continueTextDrag(event); return true; }
         if (shapeStroke != null && (floatingShape == null || shapeHandle != FloatingShape.NONE)) { continueShape(event); return true; }
         if (lassoCount > 0 || selectionHandle != FloatingSelection.NONE) { continueSelection(event); return true; }
         long inputStart = System.nanoTime();
@@ -818,6 +833,9 @@ final class DrawingPad extends View {
             if (handle == FloatingSelection.PASTE) { pasteSelection(); return false; }
             if (handle != FloatingSelection.NONE) { grabSelection(event, index, handle); return true; }
             placeSelection();
+        }
+        if (floatingText != null) {
+            return handleFloatingTextPenDown(event, index);
         }
         if (floatingShape != null) {
             float[] knob = shapeKnob();
@@ -910,7 +928,7 @@ final class DrawingPad extends View {
                 scheduleSizeIdleExpire();
             }
         } else if (pointer == -1 && pickPointer == -1 && !fillGesture && !hasGradient()
-                && selection == null && floatingShape == null && !app.pickingShade && !app.canvasCovered()
+                && selection == null && floatingText == null && floatingShape == null && !capturingTextPath && !app.pickingShade && !app.canvasCovered()
                 && app.resumed && hasWindowFocus() && presented() != null) {
             boolean newlyArmed = sizeGesture.onPenHover(event.getEventTime(), app.library.current(),
                     app.isActiveMonoline(), app.activeNoteProfile(), app.isActiveTechnicalPencil(),
@@ -936,7 +954,7 @@ final class DrawingPad extends View {
         if (event.getActionMasked() == MotionEvent.ACTION_HOVER_EXIT
                 || app.paletteEditor != null || app.loading || document == null || fill != null || gradientCommit
                 || !app.resumed || !hasWindowFocus() || app.canvasCovered() || app.pickingShade || pickPointer != -1
-                || pointer != -1 || selection != null || floatingShape != null || hasGradient() || navigating
+                || pointer != -1 || selection != null || floatingText != null || floatingShape != null || capturingTextPath || hasGradient() || navigating
                 || presented() == null) {
             clearHoverCursor();
             return true;
@@ -1448,8 +1466,13 @@ final class DrawingPad extends View {
         if (navigating) touchBlocked = true;
         endNavigation();
         if (lassoCount > 0) { lassoCount = 0; endPenPreview(); eraseGuide(); flush(true); }
+        if (capturingTextPath) cancelTextPathCapture();
         if (selectionHandle != FloatingSelection.NONE) releaseSelection();
         placeSelection();
+        if (floatingText != null) {
+            if (textHandle != FloatingSelection.NONE) releaseTextDrag();
+            placeFloatingText();
+        }
         if (floatingShape != null) {
             if (shapeHandle != FloatingShape.NONE) releaseShape();
             commitShape();
@@ -1643,6 +1666,17 @@ final class DrawingPad extends View {
             renderShape(shapeStroke.preview(floatingShape, display, viewportBitmap != null));
             drawShapeFrame();
         } else if (showsGradientGuide()) drawGradientGuide();
+        else if (textPathCount > 0) drawTextPathCapture();
+        else if (textHandle != FloatingSelection.NONE) {
+            if (textHandle == FloatingText.HANDLE_PATH_START) {
+                if (floatingText.dragPathStart(dragX, dragY)) {
+                    rebuildTextPreview();
+                }
+            } else {
+                floatingText.piece.drag(textHandle, grabX, grabY, dragX, dragY);
+                showFloatingText();
+            }
+        }
         else if (lassoCount > 0) drawLasso();
         else if (selectionHandle != FloatingSelection.NONE) {
             selection.drag(selectionHandle, grabX, grabY, dragX, dragY); showSelection();
@@ -1957,6 +1991,438 @@ final class DrawingPad extends View {
     /** Re-renders these page pixels from the document and queues them. */
     private void renderArea(Rect area) {
         if (area.intersect(0, 0, display.getWidth(), display.getHeight())) { render(area); queue(area); }
+    }
+
+    // Floating Text and custom curve / lasso-wrap path capture
+
+    boolean hasFloatingText() { return floatingText != null; }
+    FloatingText floatingText() { return floatingText; }
+    boolean isCapturingTextPath() { return capturingTextPath; }
+
+    /** Starts capturing a freehand curve or closed lasso loop for text wrapping. */
+    void beginTextPathCapture(boolean closed, java.util.function.Consumer<float[]> callback) {
+        if (capturingTextPath) cancelTextPathCapture();
+        dryWet();
+        capturingTextPath = true;
+        capturingTextPathClosed = closed;
+        onTextPathCaptured = callback;
+        textPathCount = textPathShown = 0;
+        textPathDashOffset = 0f;
+        app.message(closed
+                ? "Draw a lasso loop around the shape to wrap text around."
+                : "Draw a curve on the canvas for the text to follow.");
+    }
+
+    void cancelTextPathCapture() {
+        if (!capturingTextPath) return;
+        capturingTextPath = false;
+        onTextPathCaptured = null;
+        textPathCount = textPathShown = 0;
+        if (pointer != -1) endPenPreview();
+        eraseGuide();
+        if (floatingText != null) drawTextFrame();
+        flush(true);
+    }
+
+    private void handleTextPathTouch(MotionEvent event) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_POINTER_DOWN) {
+            int idx = event.getActionIndex();
+            if (pointer == -1 && isPen(event, idx)) {
+                pointer = event.getPointerId(idx);
+                getParent().requestDisallowInterceptTouchEvent(true);
+                textPathCount = textPathShown = 0;
+                textPathDashOffset = 0f;
+                eraseGuide();
+                pagePoint(event.getX(idx), event.getY(idx));
+                addTextPathPoint();
+                beginFastPreview();
+            }
+            return;
+        }
+        int idx = event.findPointerIndex(pointer);
+        if (action == MotionEvent.ACTION_CANCEL || idx < 0) {
+            cancelTextPathCapture();
+            return;
+        }
+        boolean up = pointerUp(event, pointer);
+        if (action == MotionEvent.ACTION_MOVE || up) {
+            for (int h = 0; h < event.getHistorySize(); h++) {
+                pagePoint(event.getHistoricalX(idx, h), event.getHistoricalY(idx, h));
+                addTextPathPoint();
+            }
+            pagePoint(event.getX(idx), event.getY(idx));
+            addTextPathPoint();
+            if (!up) schedulePreviewFrame();
+        }
+        if (!up) return;
+        drawPreviewFrame();
+        int capturedCount = textPathCount;
+        boolean closed = capturingTextPathClosed;
+        java.util.function.Consumer<float[]> cb = onTextPathCaptured;
+        float[] captured = capturedCount >= (closed ? 3 : 2)
+                ? java.util.Arrays.copyOf(textPathBuf, capturedCount * 2) : null;
+        capturingTextPath = false;
+        onTextPathCaptured = null;
+        textPathCount = textPathShown = 0;
+        endPenPreview();
+        eraseGuide();
+        if (captured == null) {
+            if (floatingText != null) drawTextFrame();
+            flush(true);
+            app.message(closed ? "Draw a larger loop to wrap text around." : "Draw a longer curve for the text to follow.");
+            return;
+        }
+        flush(true);
+        if (cb != null) cb.accept(captured);
+    }
+
+    private void addTextPathPoint() {
+        float x = samplePoint[0], y = samplePoint[1];
+        if (textPathCount > 0 && Math.hypot(x - textPathBuf[2 * textPathCount - 2],
+                y - textPathBuf[2 * textPathCount - 1]) < dp(3) / pageScale()) return;
+        if (2 * textPathCount + 2 > textPathBuf.length) {
+            textPathBuf = java.util.Arrays.copyOf(textPathBuf, 2 * textPathBuf.length);
+        }
+        textPathBuf[2 * textPathCount] = x;
+        textPathBuf[2 * textPathCount + 1] = y;
+        textPathCount++;
+    }
+
+    private void drawTextPathCapture() {
+        int from = Math.max(0, textPathShown - 1), count = textPathCount - from;
+        if (count < 2 || presented() == null) return;
+        float[] pts = presentedPoints(java.util.Arrays.copyOfRange(textPathBuf, 2 * from, 2 * textPathCount), count);
+        float dash = dp(6);
+        guide.addDashed(presented(), pts, count, false, dash, textPathDashOffset, this::queueView);
+        float len = 0f;
+        for (int i = 1; i < count; i++) {
+            len += (float) Math.hypot(pts[2 * i] - pts[2 * i - 2], pts[2 * i + 1] - pts[2 * i - 1]);
+        }
+        textPathDashOffset = (textPathDashOffset + len) % (2f * dash);
+        textPathShown = textPathCount;
+    }
+
+    /** Creates or updates the floating text object on the canvas. */
+    void showOrUpdateFloatingText(TextSettings settings, FontCatalog fonts, boolean resetPathPosition) {
+        if (document == null) return;
+        if (!settings.newLayer && !document.layerVisible(document.activeLayer())) {
+            app.message("This layer is hidden. Open Layers to show it or choose New Layer.");
+            return;
+        }
+        if (floatingText != null) {
+            TextSettings copy = settings.copy();
+            floatingText.settings.text = copy.text;
+            floatingText.settings.fontId = copy.fontId;
+            floatingText.settings.fontSize = copy.fontSize;
+            floatingText.settings.bold = copy.bold;
+            floatingText.settings.italic = copy.italic;
+            floatingText.settings.underline = copy.underline;
+            floatingText.settings.strikethrough = copy.strikethrough;
+            floatingText.settings.allCaps = copy.allCaps;
+            floatingText.settings.align = copy.align;
+            floatingText.settings.direction = copy.direction;
+            floatingText.settings.letterSpacing = copy.letterSpacing;
+            floatingText.settings.lineSpacing = copy.lineSpacing;
+            floatingText.settings.fillShade = copy.fillShade;
+            floatingText.settings.opacity = copy.opacity;
+            floatingText.settings.transparentGlaze = copy.transparentGlaze;
+            floatingText.settings.eraseMode = copy.eraseMode;
+            floatingText.settings.newLayer = copy.newLayer;
+            floatingText.settings.outlineWidth = copy.outlineWidth;
+            floatingText.settings.outlineShade = copy.outlineShade;
+            floatingText.settings.hollowFill = copy.hollowFill;
+            floatingText.settings.backing = copy.backing;
+            floatingText.settings.backingShade = copy.backingShade;
+            floatingText.settings.backingPadding = copy.backingPadding;
+            floatingText.settings.effect3D = copy.effect3D;
+            floatingText.settings.effectDepth = copy.effectDepth;
+            floatingText.settings.effectAngle = copy.effectAngle;
+            floatingText.settings.effectSoftness = copy.effectSoftness;
+            floatingText.settings.effectShade = copy.effectShade;
+            floatingText.settings.slantAngle = copy.slantAngle;
+            floatingText.settings.perspective = copy.perspective;
+            floatingText.settings.perspectiveStrength = copy.perspectiveStrength;
+            floatingText.settings.warp = copy.warp;
+            floatingText.settings.warpStrength = copy.warpStrength;
+            floatingText.settings.warpFrequency = copy.warpFrequency;
+            floatingText.settings.pathStartFraction = copy.pathStartFraction;
+            floatingText.settings.pathOffsetPx = copy.pathOffsetPx;
+            floatingText.settings.pathReverse = copy.pathReverse;
+            floatingText.settings.pathPoints = copy.pathPoints;
+            floatingText.settings.pathClosed = copy.pathClosed;
+            if (!floatingText.rebuild(resetPathPosition)) {
+                cancelFloatingText();
+                return;
+            }
+            rebuildTextPreview();
+            flush(true);
+            return;
+        }
+        finishStroke();
+        dryWet();
+        float[] center = {getWidth() / 2f, getHeight() / 2f};
+        viewToPage.mapPoints(center);
+        center[0] = Math.max(0f, Math.min(document.width, center[0]));
+        center[1] = Math.max(0f, Math.min(document.height, center[1]));
+        double upright = app.appRotation * Math.PI / 2.0;
+        FloatingText ft = FloatingText.create(document, fonts, settings, center[0], center[1], upright);
+        if (ft == null) return;
+        floatingText = ft;
+        textPreview = new SelectionPreview(document, ft.piece);
+        showFloatingText();
+        flush(true);
+    }
+
+    /** Updates fill shade live when the user taps the color bar/palette while text floats. */
+    void updateFloatingTextShade(int shade) {
+        if (floatingText == null) return;
+        if (floatingText.setFillShade(shade)) {
+            rebuildTextPreview();
+            flush(true);
+        }
+    }
+
+    private void rebuildTextPreview() {
+        if (floatingText == null) return;
+        eraseGuide();
+        Rect oldArea = textPreview != null ? textPreview.area() : new Rect();
+        textPreview = new SelectionPreview(document, floatingText.piece);
+        if (!oldArea.isEmpty()) renderArea(oldArea);
+        Rect dirty = textPreview.show(display, viewportBitmap != null);
+        if (!dirty.isEmpty()) queue(dirty);
+        drawTextFrame();
+    }
+
+    private void showFloatingText() {
+        if (floatingText == null || textPreview == null) return;
+        eraseGuide();
+        Rect dirty = textPreview.show(display, viewportBitmap != null);
+        if (!dirty.isEmpty()) queue(dirty);
+        drawTextFrame();
+    }
+
+    private float[] textKnob() {
+        float[] up = {0, -1};
+        viewToPage.mapVectors(up);
+        return floatingText.piece.knob(up[0], up[1], dp(40) / pageScale(), visiblePageArea());
+    }
+
+    private float[] textTrash(float[] knob) {
+        return floatingText.piece.trash(knob, dp(44) / pageScale(), visiblePageArea());
+    }
+
+    private float[] textEdit(float[] knob, float[] trash) {
+        return floatingText.piece.copy(knob, trash, dp(44) / pageScale(), visiblePageArea());
+    }
+
+    private float[] textPlace(float[] knob, float[] trash, float[] edit) {
+        return floatingText.piece.paste(knob, trash, edit, dp(44) / pageScale(), visiblePageArea());
+    }
+
+    private float[] textLock(float[] knob, float[] trash, float[] edit, float[] place) {
+        return floatingText.piece.lockBadge(knob, trash, edit, place, dp(44) / pageScale(), visiblePageArea());
+    }
+
+    private void drawTextFrame() {
+        if (floatingText == null || presented() == null) return;
+        // Draw custom curve / lasso contour guide + draggable Start handle when wrapping along a path.
+        if (floatingText.customPath != null) {
+            float[] pathPts = presentedPoints(floatingText.customPath.points, floatingText.customPath.count);
+            guide.addDashed(presented(), pathPts, floatingText.customPath.count,
+                    floatingText.customPath.closed, dp(6), 0f, this::queueView);
+            float[] startPt = floatingText.pathStartHandle();
+            if (startPt != null) {
+                float[] sp = presentedPoints(startPt, 1);
+                guide.addHandle(presented(), sp[0], sp[1], dp(11), "Start", this::queueView);
+            }
+        }
+        float[] corners = presentedPoints(floatingText.piece.corners(), 4);
+        guide.add(presented(), corners, 4, true, corners, dp(5), this::queueView);
+        float[] knob = textKnob();
+        float[] trash = textTrash(knob);
+        float[] edit = textEdit(knob, trash);
+        float[] place = textPlace(knob, trash, edit);
+        float[] lock = textLock(knob, trash, edit, place);
+
+        float[] knobPt = presentedPoints(new float[]{knob[0], knob[1]}, 1);
+        guide.addBadge(presented(), knobPt[0], knobPt[1], dp(13), CanvasGuide.BADGE_ROTATE, this::queueView);
+        if (trash != null) {
+            float[] pt = presentedPoints(trash, 1);
+            guide.addBadge(presented(), pt[0], pt[1], dp(13), CanvasGuide.BADGE_TRASH, this::queueView);
+        }
+        if (edit != null) {
+            float[] pt = presentedPoints(edit, 1);
+            guide.addBadge(presented(), pt[0], pt[1], dp(13), CanvasGuide.BADGE_EDIT, this::queueView);
+        }
+        if (place != null) {
+            float[] pt = presentedPoints(place, 1);
+            guide.addBadge(presented(), pt[0], pt[1], dp(13), CanvasGuide.BADGE_CHECK, this::queueView);
+        }
+        if (lock != null) {
+            float[] pt = presentedPoints(lock, 1);
+            guide.addBadge(presented(), pt[0], pt[1], dp(13),
+                    floatingText.piece.isProportionLocked() ? CanvasGuide.BADGE_LOCK : CanvasGuide.BADGE_UNLOCK,
+                    this::queueView);
+        }
+    }
+
+    private boolean handleFloatingTextPenDown(MotionEvent event, int index) {
+        float px = samplePoint[0], py = samplePoint[1];
+        float reach = dp(24) / pageScale();
+
+        // 1. Check draggable path-start handle (for lasso wrap & freehand curve).
+        float[] startPt = floatingText.pathStartHandle();
+        if (startPt != null && Math.hypot(px - startPt[0], py - startPt[1]) <= reach * 1.25f) {
+            grabText(event, index, FloatingText.HANDLE_PATH_START);
+            return true;
+        }
+
+        // 2. Check floating badges: Lock, Place, Edit, Trash, Rotate.
+        float[] knob = textKnob();
+        float[] trash = textTrash(knob);
+        float[] edit = textEdit(knob, trash);
+        float[] place = textPlace(knob, trash, edit);
+        float[] lock = textLock(knob, trash, edit, place);
+
+        if (lock != null && Math.hypot(px - lock[0], py - lock[1]) <= reach) {
+            floatingText.piece.toggleProportionLock();
+            showFloatingText();
+            flush(true);
+            return false;
+        }
+        if (place != null && Math.hypot(px - place[0], py - place[1]) <= reach) {
+            placeFloatingText();
+            return false;
+        }
+        if (edit != null && Math.hypot(px - edit[0], py - edit[1]) <= reach) {
+            app.showTextPanel(floatingText.settings);
+            return false;
+        }
+        if (trash != null && Math.hypot(px - trash[0], py - trash[1]) <= reach) {
+            cancelFloatingText();
+            return false;
+        }
+
+        // 3. Check Rotate knob, corners (Scale), and inside box (Move).
+        int handle = floatingText.piece.hit(px, py, knob, null, null, null, reach);
+        if (handle != FloatingSelection.NONE) {
+            // When wrapping along a lasso/curve and tapping right on the contour (not on a corner/knob),
+            // let the user drag the text's start position directly along the contour!
+            if (handle == FloatingSelection.MOVE && floatingText.customPath != null
+                    && floatingText.customPath.distanceTo(px, py) <= reach * 1.15f) {
+                grabText(event, index, FloatingText.HANDLE_PATH_START);
+                if (floatingText.dragPathStart(px, py)) {
+                    rebuildTextPreview();
+                    flush(true);
+                }
+                return true;
+            }
+            grabText(event, index, handle);
+            return true;
+        }
+
+        // 4. Tapping near the lasso/curve contour outside the text box also slides the start point!
+        if (floatingText.customPath != null && floatingText.customPath.distanceTo(px, py) <= reach * 1.25f) {
+            grabText(event, index, FloatingText.HANDLE_PATH_START);
+            if (floatingText.dragPathStart(px, py)) {
+                rebuildTextPreview();
+                flush(true);
+            }
+            return true;
+        }
+
+        // 5. Tapping outside commits the floating text onto the canvas.
+        placeFloatingText();
+        return false;
+    }
+
+    private void grabText(MotionEvent event, int index, int handle) {
+        pointer = event.getPointerId(index);
+        getParent().requestDisallowInterceptTouchEvent(true);
+        textHandle = handle;
+        grabX = dragX = samplePoint[0];
+        grabY = dragY = samplePoint[1];
+        if (handle != FloatingText.HANDLE_PATH_START) {
+            floatingText.piece.grab(handle);
+        }
+        beginFastPreview();
+    }
+
+    private void continueTextDrag(MotionEvent event) {
+        int action = event.getActionMasked(), index = event.findPointerIndex(pointer);
+        if (action == MotionEvent.ACTION_CANCEL || index < 0) {
+            releaseTextDrag();
+            return;
+        }
+        boolean up = pointerUp(event, pointer);
+        if (action == MotionEvent.ACTION_MOVE || up) {
+            pagePoint(event.getX(index), event.getY(index));
+            dragX = samplePoint[0];
+            dragY = samplePoint[1];
+            if (!up) schedulePreviewFrame();
+        }
+        if (!up) return;
+        drawPreviewFrame();
+        releaseTextDrag();
+    }
+
+    private void releaseTextDrag() {
+        int finishedHandle = textHandle;
+        if (floatingText != null && finishedHandle != FloatingText.HANDLE_PATH_START) {
+            floatingText.piece.release();
+        }
+        textHandle = FloatingSelection.NONE;
+        endPenPreview();
+        if (floatingText != null && finishedHandle >= FloatingSelection.SCALE
+                && finishedHandle < FloatingSelection.SCALE + 4) {
+            if (floatingText.reRenderAfterScale()) {
+                rebuildTextPreview();
+                flush(true);
+                return;
+            }
+        }
+        eraseGuide();
+        drawTextFrame();
+        flush(true);
+    }
+
+    /** Commits the floating text onto the active layer (or a new layer) as one undoable step. */
+    void placeFloatingText() {
+        if (floatingText == null) return;
+        if (textHandle != FloatingSelection.NONE) releaseTextDrag();
+        FloatingText ft = floatingText;
+        Rect area = endFloatingText();
+        boolean changed;
+        try { changed = ft.place(document); }
+        catch (IllegalStateException error) { changed = false; app.message(error.getMessage()); }
+        renderArea(area);
+        renderDirty();
+        flush(true);
+        if (changed) {
+            if (app.toolbar != null) app.toolbar.refreshLayers();
+            app.recovery();
+        }
+    }
+
+    /** Discards the floating text without modifying the page; false when none is floating. */
+    boolean cancelFloatingText() {
+        if (floatingText == null) return false;
+        if (textHandle != FloatingSelection.NONE) {
+            textHandle = FloatingSelection.NONE;
+            endPenPreview();
+        }
+        renderArea(endFloatingText());
+        flush(true);
+        return true;
+    }
+
+    private Rect endFloatingText() {
+        eraseGuide();
+        Rect area = textPreview != null ? textPreview.area() : new Rect();
+        floatingText = null;
+        textPreview = null;
+        return area;
     }
 
     // Fills and gradients

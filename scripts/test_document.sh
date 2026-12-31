@@ -62,5 +62,8 @@ java -cp "$test_classes" io.github.mpdairy.monopaint.ExportChecks
 javac -d "$test_classes" -cp "$test_classes" app/src/main/java/io/github/mpdairy/monopaint/{TimelapsePlan,Mp4Muxer}.java app/src/test/java/io/github/mpdairy/monopaint/TimelapseChecks.java
 java -cp "$test_classes" io.github.mpdairy.monopaint.TimelapseChecks
 
+javac -d "$test_classes" -cp "$test_classes" app/src/main/java/io/github/mpdairy/monopaint/{TextSettings,TextPath}.java app/src/test/java/io/github/mpdairy/monopaint/TextChecks.java
+java -cp "$test_classes" io.github.mpdairy.monopaint.TextChecks
+
 javac -d "$test_classes" -cp "$test_classes" app/src/test/java/io/github/mpdairy/monopaint/FeatureGuardChecks.java
 java -cp "$test_classes" io.github.mpdairy.monopaint.FeatureGuardChecks

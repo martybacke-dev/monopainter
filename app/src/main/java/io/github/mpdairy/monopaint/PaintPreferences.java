@@ -298,4 +298,22 @@ final class PaintPreferences {
         int clamped = Math.max(DrawingGuide.MIN_LINE_THICKNESS, Math.min(DrawingGuide.MAX_LINE_THICKNESS, value));
         store.edit().putInt("default_grid_line_thickness", clamped).apply();
     }
+    /** Saved favorite font IDs for the Text tool. */
+    java.util.Set<String> textFavoriteFonts() {
+        java.util.Set<String> saved = store.getStringSet("text_favorite_fonts", null);
+        return saved == null ? new java.util.HashSet<>() : new java.util.HashSet<>(saved);
+    }
+    void setTextFavoriteFonts(java.util.Set<String> ids) {
+        store.edit().putStringSet("text_favorite_fonts", new java.util.HashSet<>(ids)).apply();
+    }
+    /** Last font chosen in the Text tool. */
+    String lastTextFontId() {
+        return store.getString("text_last_font_id", TextSettings.DEFAULT_FONT_ID);
+    }
+    void setLastTextFontId(String id) {
+        store.edit().putString("text_last_font_id", id == null ? TextSettings.DEFAULT_FONT_ID : id).apply();
+    }
+    /** Whether the Text tool defaults to placing text on a new layer (false = current layer). */
+    boolean textNewLayerDefault() { return flag("text_new_layer_default", false); }
+    void setTextNewLayerDefault(boolean value) { setFlag("text_new_layer_default", value); }
 }

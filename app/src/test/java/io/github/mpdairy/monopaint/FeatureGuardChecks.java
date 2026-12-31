@@ -19,7 +19,7 @@ public final class FeatureGuardChecks {
     };
 
     private static final String[] REQUIRED_TOOLBAR_ENTRIES = {
-            "BRUSHES", "LAYERS", "GRID", "ZOOM", "PALETTE"
+            "BRUSHES", "TEXT", "LAYERS", "GRID", "ZOOM", "PALETTE"
     };
 
     private static final String[] REQUIRED_BRUSH_IDS = {
@@ -105,6 +105,13 @@ public final class FeatureGuardChecks {
         check(Files.exists(root.resolve("DrawingGuide.java")) && Files.exists(root.resolve("StrokeGuide.java"))
                 && Files.exists(root.resolve("DrawingGuideRenderer.java")) && Files.exists(root.resolve("GridPanel.java")),
                 "Guide grid classes must exist");
+        check(Files.exists(Paths.get("app/src/main/res/drawable/ic_text.xml")), "Drawable ic_text.xml must exist");
+        check(Files.exists(root.resolve("TextSettings.java")) && Files.exists(root.resolve("TextPath.java"))
+                && Files.exists(root.resolve("FontCatalog.java")) && Files.exists(root.resolve("TextRenderer.java"))
+                && Files.exists(root.resolve("FloatingText.java")) && Files.exists(root.resolve("FontPickerDialog.java"))
+                && Files.exists(root.resolve("TextPanelDialog.java")),
+                "Text tool classes must exist");
+        check(Files.isDirectory(Paths.get("app/src/main/assets/fonts")), "Bundled fonts directory must exist");
         String controlsSrc = new String(Files.readAllBytes(root.resolve("ToolControls.java")), StandardCharsets.UTF_8);
         for (String branch : new String[]{"case BRUSH:", "case PENCIL:", "case ERASER:", "case SOFTEN:",
                 "case AIRBRUSH:", "case BRUSH_PEN:", "case FILL:", "case SHAPES:"}) {

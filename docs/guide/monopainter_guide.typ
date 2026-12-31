@@ -62,8 +62,8 @@
         #text(size: 7.8pt, fill: charcoal)[Gravity-driven wet pigment flow, instant hair-dryer freeze, oil load depletion, and palette rubbing.]
       ],
       [
-        #text(size: 8.5pt, weight: "bold", fill: ink)[#ic("shapes", size: 11pt) 36 Shapes & Guide Grids] \
-        #text(size: 7.8pt, fill: charcoal)[36 vector shapes with 7 line styles, plus 6 perspective/curvilinear guide grids with assisted drawing.]
+        #text(size: 8.5pt, weight: "bold", fill: ink)[#ic("shapes", size: 11pt) Shapes, Custom Stamps & Text] \
+        #text(size: 7.8pt, fill: charcoal)[36 vector shapes, custom lasso/PNG/GIF/`.snstk` shapes, 6 guide grids, and rich curved/lasso-wrapped typography.]
       ],
       [
         #text(size: 8.5pt, weight: "bold", fill: ink)[#ic("layers", size: 11pt) 8 Layers, Masks & Timelapse] \
@@ -302,7 +302,7 @@ Every control in Monopainter is organized into two clean strips along the edges 
   [#pin(6, size: 11pt)], [*Erase / Paint Modes*], [#ic("eraser", size: 10pt) Erase with active tool, #ic("transparent", size: 10pt) Transparent glaze, and #ic("opaque", size: 10pt) Opaque paint.],
   [#pin(7, size: 11pt)], [*Page Controls*], [Previous/Next page, page thumbnail browser (`1/1`), and Page Actions menu.],
   [#pin(8, size: 11pt)], [*Brush Slots*], [Configurable quick-access brushes. Hover stylus (~0.5 s) to see the brush name; tap active slot for settings; tap `▸` for sub-brushes.],
-  [#pin(9, size: 11pt)], [*Utility Tools*], [#ic("fill", size: 10pt) Fill, #ic("shapes", size: 10pt) Shapes, #ic("eraser", size: 10pt) Eraser, #ic("soften", size: 10pt) Blending stump, and #ic("lasso", size: 10pt) Lasso.],
+  [#pin(9, size: 11pt)], [*Utility Tools*], [#ic("fill", size: 10pt) Fill, #ic("shapes", size: 10pt) Shapes (Built-in & Custom), *Text*, #ic("eraser", size: 10pt) Eraser, #ic("soften", size: 10pt) Blending stump, and #ic("lasso", size: 10pt) Lasso.],
   [#pin(10, size: 11pt)], [*Layers, Grid & Zoom*], [#ic("layers", size: 10pt) Up to 8 layers (shows `2 of 4` when multi-layer) + paper texture; #ic("grid", size: 10pt) Guide grids & guided drawing lock; #ic("zoom", size: 10pt) lock/unlock zoom & double-tap for 100%.],
   [#pin(11, size: 11pt)], [*Sidebar Palette*], [#ic("palette", size: 10pt) Edit custom saved shade swatches; tap a swatch to pick or rub to load oil.],
   [#pin(12, size: 11pt)], [*Page Indicator*], [Always-visible page badge (`Pg 1`) anchored at the bottom-left of the toolbar. Tap it to open the *Pages* overview.],
@@ -507,8 +507,8 @@ Available on *Paint & Bristle* and *Legacy* brushes when #ic("opaque", size: 11p
 // ----------------------------------------------------------------------------
 // CHAPTER 3: UTILITY TOOLS IN DEPTH
 // ----------------------------------------------------------------------------
-== Chapter 3: Fill, Shapes, Eraser, Stump & Lasso <sec-tools>
-#idx("Fill tool") #idx("Linear gradient") #idx("Circular gradient") #idx("Shapes tool") #idx("Line styles") #idx("Eraser") #idx("Blending stump") #idx("Lasso tool")
+== Chapter 3: Fill, Shapes, Text, Eraser, Stump & Lasso <sec-tools>
+#idx("Fill tool") #idx("Linear gradient") #idx("Circular gradient") #idx("Shapes tool") #idx("Custom shapes") #idx("Supernote stickers (.snstk)") #idx("Line styles") #idx("Text tool") #idx("Lasso wrap text") #idx("Eraser") #idx("Blending stump") #idx("Lasso tool")
 
 === Fill & Gradients #ic("fill", size: 11pt)
 Tap Fill again while active to choose between three modes:
@@ -545,6 +545,23 @@ The *Shapes* tool features a complete *6×6 vector icon grid* covering 36 geomet
 - *Center-radius shapes* (Circle, Sphere): Touch the center and drag outward to set the radius.
 - *Proportion Lock & Freestyle Toggle* #idx("Proportion lock"): Check *Lock default proportion* in the Shapes panel to create any box-based shape (rectangles, polygons, stars, cones, cylinders, prisms, etc.) at its natural aspect ratio. While *any* shape is floating before commit, a *padlock badge* beside the rotate knob lets you tap to toggle between *Locked (default proportion)* and *Freestyle* X/Y resizing at any time.
 - *Rotate & Commit*: Drag the round rotation knob (snaps cleanly to 90° quarter turns within ±4°). Tap outside the frame to commit the shape permanently as a single undoable step.
+
+*Custom Shapes Tab (`Built-in` | `Custom`)* #idx("Custom shapes") #idx("Supernote stickers (.snstk)"):
+Switch to the *Custom* tab at the top of the Shapes panel to build and reuse your own library of shapes and stamps:
+- *Add from Canvas (`+ Lasso`)*: Closes the panel so you can lasso any artwork across *all visible layers* without altering your drawing. White/near-white pixels are automatically converted to a clean transparent background.
+- *Dual Mode — Vector Shape vs. Picture Stamp*: When saving a lasso capture or imported image, Monopainter analyzes its tones and recommends either a *Vector shape* (auto-traced with outer contours and interior holes so it scales crisply to any size with Outline, Filled, Line Styles, and Color Bar shading) or a *Picture stamp* (stored at high resolution with full 8-bit grayscale shading and transparency, dragged to size and adjusted with floating move/resize/rotate handles). You can switch between both modes with a live preview before saving.
+- *Import PNG, GIF, `.zip` & Supernote `.snstk` Stickers (`+ Import`)*: Load standalone *PNG* or *GIF* images (honoring existing transparency, with an optional *Remove white background* toggle), lossless Monopainter *`.zip`* shape packs from `Document/MonoPaint/Shapes/`, or native *Supernote `.snstk`* sticker packs from `EXPORT/` (including a searchable multi-sticker picker for large packs).
+- *Export (`Export`)*: Export all or selected custom shapes either as a lossless *`.zip`* pack (ideal for transferring custom shapes between Manta and Nomad) or as a *Supernote `.snstk`* sticker pack saved directly to `EXPORT/` for importing into Supernote Notes. Long-press any custom shape tile to *Rename* or *Delete* it.
+
+=== Text Tool: Typography, 3D Effects, Curves & Lasso Wrap <sec-text>
+#idx("Text tool") #idx("Fonts") #idx("3D text effects") #idx("Lasso wrap text")
+Tap the *Text* button in the side toolbar (reorderable and toggleable in *Settings → Toolbar*) to open the Text Editor & Styling dialog directly—tapping the canvas never accidentally launches the text editor.
+
+- *Visual Font Chooser & Favorites*: Choose from *32 bundled scalable fonts* across Sans, Serif, Script, Display, and Monospace, plus Android system fonts and any custom `.ttf`/`.otf` fonts you place in `Document/MonoPaint/Fonts`. Every font previews in its actual typeface with category filters and `★` Favorites pinned at the top.
+- *Typography, Fill & Backing Frames*: Adjust size (`18–600 px`), *Bold*, *Italic*, *Underline*, *Strikethrough*, *All Caps*, *Left / Center / Right / Justify* alignment (for multi-line text), *Horizontal* or *Vertical* direction, letter & line spacing, opacity, *Glaze*, *Cutout / Erase* mode, outline width & shade, *Hollow* outline lettering, and optional *Box*, *Rounded*, or *Callout* backing frames.
+- *3D, Angle & Perspective Effects*: Add *Drop shadow*, *3D block*, *3D shaded*, *3D striped*, *Bevel / Emboss*, *Long shadow*, *Double echo*, *Slant / Shear*, and 4-way *Perspective* tilt.
+- *Follow Shapes, Freehand Curves & Lasso Wrap*: Bend text along *Arc up/down*, *Circle out/in*, *Wave*, *Arch*, *Bulge*, *Pinch*, or *Flag*, draw a freehand *Curve* on the canvas, or draw a *Lasso wrap* loop that shrinks to hug an object (preserving sharp 90°+ corners) with a draggable *Start* handle along the contour. When placing text along a drawn curve or lasso, Monopainter evaluates the actual font, descenders, underlines, outlines, drop shadows, and 3D effects so descender-free text sits tightly against the curve while no letters or effects cover or dip below it.
+- *Floating Transform & Placement*: Move, resize (with proportion padlock and crisp vector re-rendering), rotate (±4° quarter-turn snap), or recolor live from the color bar. Tap the floating *T* badge to re-edit, *Trash* to discard, or *✓* / outside the frame to commit onto the *current layer* (default) or a *new layer* as one undoable step.
 
 === Eraser #ic("eraser", size: 11pt) & Blending Stump #ic("soften", size: 11pt)
 - *Eraser*: At *0% Softness*, erases cleanly to reveal lower layers; above 0%, fades paint gradually as you rub. If your stylus has an *eraser tail* or *primary side button*, using it always engages the Eraser automatically without switching tools. When *Guided Drawing* is locked on, the Eraser also follows your active guide grid!

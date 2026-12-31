@@ -83,6 +83,8 @@ public final class PaintActivity extends Activity implements ControlHost {
     ToolLibrary library;
     BrushCatalog brushCatalog;
     BrushSlots brushSlots;
+    CustomShapeLibrary customShapes;
+    CustomShape activeCustomShape;
     final PaintState paint = new PaintState();
     boolean navigationLocked = true;
     /** The eyedropper is active; {@link #pickedShade} once it has sampled the canvas. */
@@ -166,6 +168,7 @@ public final class PaintActivity extends Activity implements ControlHost {
                 () -> message("Could not load brush slots. A recovery copy has been kept."));
         brushCatalog = brushSystem.catalog;
         brushSlots = brushSystem.slots;
+        customShapes = new CustomShapeLibrary(this);
         if (brushSlots.activeSlot() >= 0) syncActiveBrushToLibrary();
         paint.eraseMode &= library.current().supportsEraseMode();
         // Start in private storage; loadDrawing() moves the library to shared storage when allowed.
@@ -1812,7 +1815,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         // A failed save must never change the destination of subsequent saves.
         if (book == savedBook) { savedBook.markSaved(snapshot.book); drawingName = path; recovery(); }
     }
-    private static final int PICK_FOLDER = 1, PICK_IMAGE = 3;
+    private static final int PICK_FOLDER = 1, PICK_IMAGE = 3, PICK_CUSTOM_SHAPE = 4;
     private Consumer<Uri> folderPicked;
     /** Opens Android's folder picker at Supernote's EXPORT folder; keeps access to the chosen folder. */
     void pickFolder(Consumer<Uri> picked) {
@@ -1832,6 +1835,12 @@ public final class PaintActivity extends Activity implements ControlHost {
             if (result == RESULT_OK && data != null && data.getData() != null && !busy()) ImageImport.ask(this, data.getData());
             return;
         }
+        if (request == PICK_CUSTOM_SHAPE) {
+            if (result == RESULT_OK && data != null && data.getData() != null && !busy()) {
+                CustomShapeDialog.handlePickedUri(this, data.getData());
+            }
+            return;
+        }
         if (request != PICK_FOLDER) return;
         Consumer<Uri> picked = folderPicked; folderPicked = null;
         if (picked == null || result != RESULT_OK || data == null || data.getData() == null) return;
@@ -1840,6 +1849,14 @@ public final class PaintActivity extends Activity implements ControlHost {
                 Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
         picked.accept(tree);
     }
+    void pickCustomShapeFile() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("*/*");
+        try { startActivityForResult(intent, PICK_CUSTOM_SHAPE); }
+        catch (android.content.ActivityNotFoundException error) { message("No file picker on this tablet"); }
+    }
+
     private void importImage() {
         if (ImageImport.browse(this)) return;
         try { startActivityForResult(ImageImport.picker(), PICK_IMAGE); }

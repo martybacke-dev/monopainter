@@ -11,6 +11,8 @@ final class FloatingShape {
     private static final double SNAP = 4;
 
     final ToolSettings settings;
+    /** Optional custom vector shape; null for built-in geometric shapes. */
+    final CustomShape customShape;
     private final int pageWidth, pageHeight;
     // Line endpoints (used when settings.shape == LINE).
     float x0, y0, x1, y1;
@@ -27,8 +29,9 @@ final class FloatingShape {
     private int knobEdge = -1;
     private boolean knobInside, turning;
 
-    private FloatingShape(ToolSettings settings, int pageWidth, int pageHeight) {
+    private FloatingShape(ToolSettings settings, CustomShape customShape, int pageWidth, int pageHeight) {
         this.settings = settings;
+        this.customShape = customShape;
         this.pageWidth = pageWidth;
         this.pageHeight = pageHeight;
     }
@@ -36,23 +39,30 @@ final class FloatingShape {
     /** Creates a live adjustable shape from the initial drag, or null if the drag was too tiny. */
     static FloatingShape fromDrag(ToolSettings settings, int pageWidth, int pageHeight,
                                   float startX, float startY, float endX, float endY) {
-        return fromDrag(settings, pageWidth, pageHeight, startX, startY, endX, endY, settings.shape.uniformAspect);
+        return fromDrag(settings, null, pageWidth, pageHeight, startX, startY, endX, endY, settings.shape.uniformAspect);
     }
 
     /** Creates a live adjustable shape, optionally locking to {@code settings.shape.defaultAspect}. */
     static FloatingShape fromDrag(ToolSettings settings, int pageWidth, int pageHeight,
                                   float startX, float startY, float endX, float endY, boolean lockProportion) {
-        FloatingShape shape = new FloatingShape(settings, pageWidth, pageHeight);
-        if (settings.shape.endpointLine) {
+        return fromDrag(settings, null, pageWidth, pageHeight, startX, startY, endX, endY, lockProportion);
+    }
+
+    /** Creates a live adjustable built-in or custom vector shape. */
+    static FloatingShape fromDrag(ToolSettings settings, CustomShape customShape, int pageWidth, int pageHeight,
+                                  float startX, float startY, float endX, float endY, boolean lockProportion) {
+        FloatingShape shape = new FloatingShape(settings, customShape, pageWidth, pageHeight);
+        if (customShape == null && settings.shape.endpointLine) {
             float sx = clamp(startX, 0, pageWidth), sy = clamp(startY, 0, pageHeight);
             float ex = clamp(endX, 0, pageWidth), ey = clamp(endY, 0, pageHeight);
             if (Math.hypot(ex - sx, ey - sy) < 2) return null;
             shape.x0 = sx; shape.y0 = sy; shape.x1 = ex; shape.y1 = ey;
             return shape;
         }
-        boolean locked = lockProportion || settings.shape.uniformAspect;
+        boolean locked = lockProportion || (customShape == null && settings.shape.uniformAspect);
         shape.lockProportion = locked;
-        if (settings.shape == ToolSettings.Shape.CIRCLE || settings.shape == ToolSettings.Shape.REGULAR_SPHERE) {
+        if (customShape == null && (settings.shape == ToolSettings.Shape.CIRCLE
+                || settings.shape == ToolSettings.Shape.REGULAR_SPHERE)) {
             float radius = (float)Math.hypot(endX - startX, endY - startY);
             if (radius < 1) return null;
             shape.centerX = startX; shape.centerY = startY;
@@ -61,7 +71,7 @@ final class FloatingShape {
         }
         float ex = clamp(endX, 0, pageWidth), ey = clamp(endY, 0, pageHeight);
         if (locked) {
-            float aspect = settings.shape.defaultAspect;
+            float aspect = shape.defaultAspect();
             float dx = ex - startX, dy = ey - startY;
             float h = Math.max(Math.abs(dy), Math.abs(dx) / aspect);
             float w = h * aspect;
@@ -78,19 +88,23 @@ final class FloatingShape {
         return shape;
     }
 
-    boolean isLine() { return settings.shape.endpointLine; }
+    float defaultAspect() {
+        return customShape != null ? customShape.aspect : settings.shape.defaultAspect;
+    }
+
+    boolean isLine() { return customShape == null && settings.shape.endpointLine; }
     boolean isProportionLocked() { return !isLine() && lockProportion; }
 
     /**
      * Toggles between default-proportion scaling and freestyle scaling before commit.
-     * When re-locking, snaps width and height to {@code settings.shape.defaultAspect} around the
+     * When re-locking, snaps width and height to {@link #defaultAspect()} around the
      * current center while preserving overall visual size.
      */
     void toggleProportionLock() {
         if (isLine()) return;
         lockProportion = !lockProportion;
         if (lockProportion) {
-            double aspect = settings.shape.defaultAspect;
+            double aspect = defaultAspect();
             double geoMean = Math.sqrt(Math.max(4.0, (double)halfW * halfH));
             double sqrtAspect = Math.sqrt(aspect);
             halfW = (float)Math.max(2.0, geoMean * sqrtAspect);
@@ -250,7 +264,7 @@ final class FloatingShape {
             double maxDim = 2.0 * Math.max(pageWidth, pageHeight);
             double minDim = 4.0;
             if (lockProportion) {
-                double aspect = settings.shape.defaultAspect;
+                double aspect = defaultAspect();
                 double h = Math.max(minDim, Math.min(maxDim, Math.max(v, u / aspect)));
                 double w = Math.max(minDim, Math.min(maxDim, h * aspect));
                 h = w / aspect;

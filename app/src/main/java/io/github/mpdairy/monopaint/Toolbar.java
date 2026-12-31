@@ -318,9 +318,15 @@ final class Toolbar {
     private void presentTool(ToolButton button, ToolSettings settings) {
         boolean unchosenShapes = settings.tool == ToolSettings.Tool.SHAPES && !shapeChosen();
         if (settings.tool == ToolSettings.Tool.SHAPES && !unchosenShapes) {
-            boolean filled = settings.shape.fillable && settings.filled;
-            String key = settings.shape.name() + ":" + filled;
-            button.iconDrawable(ShapeRenderer.shapeIconDrawable(settings.shape, Color.BLACK, filled), key);
+            if (app.activeCustomShape != null) {
+                boolean filled = settings.filled && app.activeCustomShape.kind == CustomShape.Kind.VECTOR;
+                String key = "custom:" + app.activeCustomShape.id + ":" + filled;
+                button.iconDrawable(ShapeRenderer.customShapeIconDrawable(app.activeCustomShape, Color.BLACK, filled), key);
+            } else {
+                boolean filled = settings.shape.fillable && settings.filled;
+                String key = settings.shape.name() + ":" + filled;
+                button.iconDrawable(ShapeRenderer.shapeIconDrawable(settings.shape, Color.BLACK, filled), key);
+            }
         } else {
             button.iconOnly(unchosenShapes ? R.drawable.ic_shapes : ToolIcons.of(settings));
         }

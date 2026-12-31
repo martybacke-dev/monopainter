@@ -6,6 +6,25 @@ with each change; when cutting a release, turn that section into
 
 ## 0.8 (Unreleased)
 
+- **Custom Shapes tab, Lasso capture, PNG/GIF, `.zip` & Supernote `.snstk` stickers**:
+  - Added a **Built-in | Custom** tab bar to the **Shapes** panel.
+  - **Add from Canvas (`+ Lasso`)**: Lasso any artwork across all visible
+    layers (leaving your drawing untouched); white pixels are automatically
+    removed to a clean transparent background.
+  - **Dual Vector & Picture Stamp mode**: Automatically detects whether a
+    captured or imported shape is a flat silhouette/line drawing (**Vector
+    shape**—auto-traced with interior holes so it scales crisply to any size
+    with Outline, Filled, Line Styles, and Color Bar shading) or shaded artwork
+    (**Picture stamp**—saved at high resolution with full grayscale shading and
+    transparency, placed as a movable/resizable/rotatable stamp), with a live
+    preview toggle to switch between the two.
+  - **Import & Export**: Import standalone **PNG** and **GIF** files (honoring
+    existing transparency), lossless Monopainter **`.zip`** shape packs (in
+    `Document/MonoPaint/Shapes/` for Manta ↔ Nomad transfer), and native
+    **Supernote `.snstk` sticker packs** (in `EXPORT/`, with a searchable
+    multi-sticker picker for large packs). Export all or selected custom shapes
+    to either `.zip` or Supernote `.snstk`.
+
 - **Text tool in the left panel**:
   - Added a dedicated **Text** button to the side toolbar (reorderable and
     toggleable in **Settings → Toolbar**). Opening it lets you type single- or

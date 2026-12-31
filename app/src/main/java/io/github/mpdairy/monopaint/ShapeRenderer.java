@@ -23,13 +23,44 @@ final class ShapeRenderer {
     static void drawFloating(Canvas canvas, FloatingShape shape, int argb) {
         if (shape == null) return;
         ToolSettings s = shape.settings;
-        if (shape.isLine()) {
+        if (shape.customShape != null && shape.customShape.kind == CustomShape.Kind.VECTOR) {
+            drawCustomVector(canvas, shape.customShape, s.lineStyle, s.filled, argb, s.outlineWidth,
+                    shape.centerX, shape.centerY, shape.halfW, shape.halfH, shape.angle, false);
+        } else if (shape.isLine()) {
             drawEndpointShape(canvas, s.shape, s.lineStyle, argb, s.outlineWidth,
                     shape.x0, shape.y0, shape.x1, shape.y1, false);
         } else {
             drawBoxShape(canvas, s.shape, s.lineStyle, s.filled, argb, s.outlineWidth,
                     shape.centerX, shape.centerY, shape.halfW, shape.halfH, shape.angle, false);
         }
+    }
+
+    /** Renders a custom vector shape into the rotated box centered at {@code (cx, cy)}. */
+    static void drawCustomVector(Canvas canvas, CustomShape custom, ToolSettings.LineStyle style,
+                                 boolean filled, int argb, float strokeWidth,
+                                 float cx, float cy, float halfW, float halfH, double angle, boolean iconMode) {
+        if (custom == null || custom.contours == null || custom.contours.length == 0) return;
+        float w = Math.max(1f, halfW * 2f);
+        float h = Math.max(1f, halfH * 2f);
+        Path path = CustomShapeLibrary.buildNormalizedPath(custom.contours, w, h);
+        canvas.save();
+        canvas.translate(cx, cy);
+        if (angle != 0.0) canvas.rotate((float) Math.toDegrees(angle));
+        canvas.translate(-halfW, -halfH);
+        if (filled) {
+            Paint fp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            fp.setStyle(Paint.Style.FILL);
+            fp.setColor(argb);
+            canvas.drawPath(path, fp);
+        } else {
+            canvas.drawPath(path, makeStrokePaint(argb, strokeWidth, style, iconMode));
+        }
+        canvas.restore();
+    }
+
+    /** Returns a crisp icon Drawable for a custom shape (vector or dithered stamp thumbnail). */
+    static Drawable customShapeIconDrawable(CustomShape custom, int color, boolean filled) {
+        return new CustomShapeIconDrawable(custom, color, filled);
     }
 
     /** Renders a live drag from {@code (startX, startY)} to {@code (endX, endY)}. */
@@ -651,6 +682,59 @@ final class ShapeRenderer {
                 if (intervals != null) p.setPathEffect(new DashPathEffect(intervals, 0f));
             }
             canvas.drawLine(b.left + padX, cy, b.right - padX, cy, p);
+        }
+
+        @Override public void setAlpha(int alpha) {}
+        @Override public void setColorFilter(ColorFilter colorFilter) {}
+        @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    }
+
+    /** Icon drawable for a custom shape (scalable vector or dithered raster stamp). */
+    private static final class CustomShapeIconDrawable extends Drawable {
+        private final CustomShape custom;
+        private final int color;
+        private final boolean filled;
+        private Bitmap cachedStamp;
+
+        CustomShapeIconDrawable(CustomShape custom, int color, boolean filled) {
+            this.custom = custom;
+            this.color = color;
+            this.filled = filled;
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.isEmpty() || custom == null) return;
+            float pad = Math.min(b.width(), b.height()) * 0.14f;
+            float availW = Math.max(4f, b.width() - pad * 2f);
+            float availH = Math.max(4f, b.height() - pad * 2f);
+            float aspect = custom.aspect;
+            float dw, dh;
+            if (availW / availH > aspect) {
+                dh = availH;
+                dw = dh * aspect;
+            } else {
+                dw = availW;
+                dh = dw / aspect;
+            }
+            float cx = b.exactCenterX(), cy = b.exactCenterY();
+            if (custom.kind == CustomShape.Kind.VECTOR) {
+                float strokeW = Math.max(1.5f, Math.min(b.width(), b.height()) * 0.06f);
+                drawCustomVector(canvas, custom, ToolSettings.LineStyle.SOLID, filled, color, strokeW,
+                        cx, cy, dw * 0.5f, dh * 0.5f, 0.0, true);
+            } else {
+                if (cachedStamp == null) {
+                    cachedStamp = CustomShapeLibrary.rasterToPreviewBitmap(
+                            new CustomShape.Raster(custom.width, custom.height, custom.tones, custom.alpha, true),
+                            96, true);
+                }
+                if (cachedStamp != null) {
+                    RectF dst = new RectF(cx - dw * 0.5f, cy - dh * 0.5f, cx + dw * 0.5f, cy + dh * 0.5f);
+                    Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+                    canvas.drawBitmap(cachedStamp, null, dst, p);
+                }
+            }
         }
 
         @Override public void setAlpha(int alpha) {}

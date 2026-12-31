@@ -106,6 +106,8 @@ final class DrawingPad extends View {
     /** A newly drawn shape awaiting size/position/rotation adjustment before commit, or null. */
     private FloatingShape floatingShape;
     private int shapeHandle = FloatingShape.NONE;
+    private CustomShape shapeCustom;
+    private boolean stampDragging;
     /** Ignore stray EMR pen-lift bounce taps briefly after releasing a shape handle. */
     private long shapeReleaseUntil;
     /** This gesture's shape or flat fill is laid as a watercolor wash: see {@link WatercolorWash}. */
@@ -781,7 +783,7 @@ final class DrawingPad extends View {
         if (fillGesture) { continueFillGesture(event); return true; }
         if (capturingTextPath) { handleTextPathTouch(event); return true; }
         if (textHandle != FloatingSelection.NONE) { continueTextDrag(event); return true; }
-        if (shapeStroke != null && (floatingShape == null || shapeHandle != FloatingShape.NONE)) { continueShape(event); return true; }
+        if (stampDragging || (shapeStroke != null && (floatingShape == null || shapeHandle != FloatingShape.NONE))) { continueShape(event); return true; }
         if (lassoCount > 0 || selectionHandle != FloatingSelection.NONE) { continueSelection(event); return true; }
         long inputStart = System.nanoTime();
         long eventAge = Math.max(0, SystemClock.uptimeMillis() - event.getEventTime());
@@ -1529,8 +1531,15 @@ final class DrawingPad extends View {
     private void beginShape(ToolSettings settings, int shade) {
         renderDirty();
         shapeSettings = settings;
+        shapeCustom = app.activeCustomShape;
         shapeStartX = shapeX = samplePoint[0]; shapeStartY = shapeY = samplePoint[1];
-        shapeStroke = new ShapePreview(document, settings, shade, shapeX, shapeY, app.prefs.shapeLockProportion());
+        if (shapeCustom != null && shapeCustom.kind == CustomShape.Kind.STAMP) {
+            stampDragging = true;
+            beginFastPreview();
+            drawPreviewFrame();
+            return;
+        }
+        shapeStroke = new ShapePreview(document, settings, shapeCustom, shade, shapeX, shapeY, app.prefs.shapeLockProportion());
         beginFastPreview(); drawPreviewFrame();
     }
     private void toggleShapeProportionLock() {
@@ -1559,6 +1568,12 @@ final class DrawingPad extends View {
     private void continueShape(MotionEvent event) {
         int action = event.getActionMasked(), index = event.findPointerIndex(pointer);
         if (action == MotionEvent.ACTION_CANCEL || index < 0) {
+            if (stampDragging) {
+                stampDragging = false; shapeCustom = null; pointer = -1;
+                endFastPreview(); eraseGuide(); flush(true);
+                getParent().requestDisallowInterceptTouchEvent(false);
+                return;
+            }
             if (floatingShape != null) releaseShape(); else finishStroke();
             return;
         }
@@ -1570,19 +1585,66 @@ final class DrawingPad extends View {
             if (!up) schedulePreviewFrame();
         }
         if (!up) return;
+        if (stampDragging) {
+            CustomShape stamp = shapeCustom;
+            stampDragging = false; shapeCustom = null; pointer = -1;
+            removeCallbacks(previewFrame); previewFrameScheduled = false;
+            endFastPreview(); eraseGuide();
+            getParent().requestDisallowInterceptTouchEvent(false);
+            if (stamp != null) placeCustomStamp(stamp, shapeStartX, shapeStartY, shapeX, shapeY);
+            return;
+        }
         drawPreviewFrame();
         if (floatingShape != null) { releaseShape(); return; }
-        FloatingShape floated = FloatingShape.fromDrag(shapeSettings, document.width, document.height,
+        FloatingShape floated = FloatingShape.fromDrag(shapeSettings, shapeCustom, document.width, document.height,
                 shapeStartX, shapeStartY, shapeX, shapeY, app.prefs.shapeLockProportion());
         pointer = -1; endFastPreview(); getParent().requestDisallowInterceptTouchEvent(false);
         if (floated == null) {
-            renderShape(shapeStroke.cancel(display, viewportBitmap != null)); shapeStroke = null; washing = false;
+            renderShape(shapeStroke.cancel(display, viewportBitmap != null)); shapeStroke = null; shapeCustom = null; washing = false;
             flush(true);
             return;
         }
         floatingShape = floated;
         shapeReleaseUntil = SystemClock.uptimeMillis() + 200;
         eraseGuide(); drawShapeFrame(); flush(true);
+    }
+
+    /** Places a raster Picture Stamp custom shape as a live FloatingSelection at the dragged box. */
+    private void placeCustomStamp(CustomShape stamp, float sx, float sy, float ex, float ey) {
+        if (stamp.width <= 0 || stamp.height <= 0 || stamp.tones == null || stamp.alpha == null) return;
+        boolean locked = app.prefs.shapeLockProportion();
+        float dx = ex - sx, dy = ey - sy;
+        float targetW, targetH, cx, cy;
+        if (Math.hypot(dx, dy) < 12f) {
+            // Quick tap: place at comfortable default size centered on tap.
+            float maxSide = Math.min(Math.min(document.width, document.height) * 0.35f,
+                    Math.max(160f, Math.max(stamp.width, stamp.height)));
+            float sc = maxSide / Math.max(stamp.width, stamp.height);
+            targetW = Math.max(16f, stamp.width * sc);
+            targetH = Math.max(16f, stamp.height * sc);
+            cx = Math.max(targetW * 0.5f, Math.min(document.width - targetW * 0.5f, sx));
+            cy = Math.max(targetH * 0.5f, Math.min(document.height - targetH * 0.5f, sy));
+        } else {
+            if (locked) {
+                float h = Math.max(Math.abs(dy), Math.abs(dx) / stamp.aspect);
+                float w = h * stamp.aspect;
+                ex = sx + Math.copySign(w, dx == 0f ? 1f : dx);
+                ey = sy + Math.copySign(h, dy == 0f ? 1f : dy);
+            }
+            targetW = Math.max(16f, Math.abs(ex - sx));
+            targetH = Math.max(16f, Math.abs(ey - sy));
+            cx = (sx + ex) * 0.5f;
+            cy = (sy + ey) * 0.5f;
+        }
+        FloatingSelection piece = FloatingSelection.imported(document, stamp.width, stamp.height,
+                stamp.tones, stamp.alpha, 0.0, false);
+        piece.centerX = cx;
+        piece.centerY = cy;
+        piece.lockProportion = locked;
+        piece.scaleX = targetW / stamp.width;
+        piece.scaleY = targetH / stamp.height;
+        piece.scale = piece.scaleX;
+        floatSelection(piece);
     }
     /** Renders the floating shape onto the page as one undo step. */
     private void commitShape() {
@@ -1659,6 +1721,23 @@ final class DrawingPad extends View {
         removeCallbacks(previewFrame); previewFrameScheduled = false;
         // Budget from frame start; rendering time must not add another full-frame delay.
         lastPreviewFrame = SystemClock.uptimeMillis();
+        if (stampDragging && shapeCustom != null && presented() != null) {
+            eraseGuide();
+            float ex = shapeX, ey = shapeY;
+            if (app.prefs.shapeLockProportion()) {
+                float dx = ex - shapeStartX, dy = ey - shapeStartY;
+                float h = Math.max(Math.abs(dy), Math.abs(dx) / shapeCustom.aspect);
+                float w = h * shapeCustom.aspect;
+                ex = shapeStartX + Math.copySign(w, dx == 0f ? 1f : dx);
+                ey = shapeStartY + Math.copySign(h, dy == 0f ? 1f : dy);
+            }
+            float l = Math.min(shapeStartX, ex), r = Math.max(shapeStartX, ex);
+            float t = Math.min(shapeStartY, ey), b = Math.max(shapeStartY, ey);
+            float[] box = presentedPoints(new float[]{l, t, r, t, r, b, l, b}, 4);
+            guide.addDashed(presented(), box, 4, true, dp(6), 0f, this::queueView);
+            flush(false);
+            return;
+        }
         if (shapeStroke != null && floatingShape == null) renderShape(shapeStroke.preview(shapeX, shapeY, display, viewportBitmap != null));
         else if (shapeStroke != null && shapeHandle != FloatingShape.NONE) {
             eraseGuide();
@@ -2001,6 +2080,17 @@ final class DrawingPad extends View {
 
     /** Starts capturing a freehand curve or closed lasso loop for text wrapping. */
     void beginTextPathCapture(boolean closed, java.util.function.Consumer<float[]> callback) {
+        beginLassoCapture(closed
+                ? "Draw a lasso loop around the shape to wrap text around."
+                : "Draw a curve on the canvas for the text to follow.", closed, callback);
+    }
+
+    /** Starts capturing a closed lasso loop on the canvas with a custom instruction prompt. */
+    void beginLassoCapture(String prompt, java.util.function.Consumer<float[]> callback) {
+        beginLassoCapture(prompt, true, callback);
+    }
+
+    private void beginLassoCapture(String prompt, boolean closed, java.util.function.Consumer<float[]> callback) {
         if (capturingTextPath) cancelTextPathCapture();
         dryWet();
         capturingTextPath = true;
@@ -2008,9 +2098,7 @@ final class DrawingPad extends View {
         onTextPathCaptured = callback;
         textPathCount = textPathShown = 0;
         textPathDashOffset = 0f;
-        app.message(closed
-                ? "Draw a lasso loop around the shape to wrap text around."
-                : "Draw a curve on the canvas for the text to follow.");
+        app.message(prompt);
     }
 
     void cancelTextPathCapture() {

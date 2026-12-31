@@ -372,12 +372,13 @@ final class TextRenderer {
             for (int lineIdx = 0; lineIdx < lines.length; lineIdx++) {
                 String line = lines[lineIdx];
                 float lineOffset = s.pathOffsetPx + (lines.length - 1 - lineIdx) * (lineStep / Math.max(0.2f, scale));
-                float cursor = startDist;
+                TextPath linePath = path.offset(lineOffset);
+                float cursor = s.pathStartFraction * linePath.totalLength;
                 for (int i = 0; i < line.length(); i++) {
                     float chW = p.measureText(line, i, i + 1) / Math.max(0.2f, scale);
                     float dist = cursor + chW * 0.5f;
-                    if (!path.closed && dist > path.totalLength) break;
-                    float[] sample = path.sample(dist, lineOffset);
+                    if (!linePath.closed && dist > linePath.totalLength) break;
+                    float[] sample = linePath.sampleOnPath(dist);
                     float sx = (sample[0] - minX) * fit + dx;
                     float sy = (sample[1] - minY) * fit + dy;
                     c.save();

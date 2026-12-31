@@ -26,9 +26,10 @@ with each change; when cutting a release, turn that section into
     4-direction Perspective tilt.
   - **Follow Shapes, Freehand Curves & Lasso Wrap**: Bend text along Arcs,
     Circles, Waves, Arch, Bulge, Pinch, Flag, a freehand curve you draw on the
-    canvas, or a **Lasso loop** wrapped around your artwork—with a draggable
-    **Start** handle to slide the text smoothly around the loop to the exact
-    starting point.
+    canvas, or a **Lasso loop** that shrinks to hug the selected object (just
+    like the regular Lasso) and wraps cleanly around both smooth curves and
+    sharp 90°+ corners—with a draggable **Start** handle to slide the text
+    smoothly around the object to the exact starting point.
   - **Move, Resize, Rotate & Layer Choice**: Adjust position, scale (uniform
     or unlocked, re-rendered crisply from vector outlines), and rotation on the
     canvas, recolor live from the color bar, or tap the floating **T** badge to

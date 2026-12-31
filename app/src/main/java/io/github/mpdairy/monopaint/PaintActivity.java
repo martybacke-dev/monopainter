@@ -1287,7 +1287,9 @@ public final class PaintActivity extends Activity implements ControlHost {
                 lastTextSettings = settings.copy();
                 pad.beginTextPathCapture(closedLasso, points -> {
                     TextSettings wrapped = settings.copy();
-                    wrapped.pathPoints = points;
+                    wrapped.pathPoints = closedLasso
+                            ? TextPath.shrinkLassoToObject(pad.document, points)
+                            : points;
                     wrapped.pathClosed = closedLasso;
                     wrapped.warp = closedLasso ? TextSettings.Warp.LASSO_WRAP : TextSettings.Warp.FREEHAND_PATH;
                     wrapped.pathStartFraction = 0f;

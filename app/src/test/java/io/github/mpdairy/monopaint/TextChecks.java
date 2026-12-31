@@ -6,7 +6,8 @@ public final class TextChecks {
         checkSettingsDefaultsAndCopy();
         checkOpenCurvePath();
         checkClosedLassoPathWrapAndDrag();
-        System.out.println("PASS: TextChecks (TextSettings and TextPath curve/lasso wrap verified)");
+        checkLassoShrinkAndSharpCorners();
+        System.out.println("PASS: TextChecks (TextSettings and TextPath curve/lasso shrink & sharp-corner wrap verified)");
     }
 
     private static void checkSettingsDefaultsAndCopy() {
@@ -86,6 +87,47 @@ public final class TextChecks {
         float fTop = loop.nearestFraction(200f, 95f);
         float fBottom = loop.nearestFraction(200f, 305f);
         check(Math.abs(fTop - fBottom) > 0.25f, "Dragging across lasso loop must move start fraction");
+    }
+
+    private static void checkLassoShrinkAndSharpCorners() {
+        // Paint a crisp 80x60 rectangle at (100, 100)..(180, 160) on a 300x300 document.
+        ToneDocument doc = new ToneDocument(300, 300);
+        doc.beginLayer();
+        for (int y = 100; y < 160; y++) {
+            for (int x = 100; x < 180; x++) {
+                doc.paintTone(x, y, 0);
+            }
+        }
+        doc.finish();
+
+        // Draw a loose lasso loop well outside the rectangle: (40, 40)..(260, 240).
+        float[] looseLoop = {40f, 40f, 260f, 40f, 260f, 240f, 40f, 240f};
+        float[] shrunk = TextPath.shrinkLassoToObject(doc, looseLoop);
+        check(shrunk != looseLoop, "Lasso must shrink onto the painted object");
+
+        TextPath contour = TextPath.fromRaw(shrunk, true, false);
+        check(contour != null && contour.closed, "Shrunk contour must form a valid closed TextPath");
+        check(Math.abs(contour.minX - 100f) <= 3f && Math.abs(contour.maxX - 180f) <= 3f,
+                "Shrunk contour X bounds must hug object [100..180], got [" + contour.minX + ".." + contour.maxX + "]");
+        check(Math.abs(contour.minY - 100f) <= 3f && Math.abs(contour.maxY - 160f) <= 3f,
+                "Shrunk contour Y bounds must hug object [100..160], got [" + contour.minY + ".." + contour.maxY + "]");
+
+        // Sharp 90-degree corners must stay pinned (perimeter should remain ~2*(80+60) = 280, not rounded down).
+        check(Math.abs(contour.totalLength - 280f) < 16f,
+                "Sharp 90-degree rectangle corners must be preserved, got perimeter " + contour.totalLength);
+
+        // Outward offset of 16px around the sharp rectangle must expand bounds by ~16px on every side.
+        TextPath expanded = contour.offset(16f);
+        check(Math.abs(expanded.minX - (contour.minX - 16f)) <= 2f
+                && Math.abs(expanded.maxX - (contour.maxX + 16f)) <= 2f,
+                "Offset path around 90-degree corners must stay at exact offset distance");
+
+        // L-shape with both convex 90-degree corners and a concave 90-degree inner corner must offset cleanly.
+        float[] lShape = {50f, 50f, 150f, 50f, 150f, 110f, 220f, 110f, 220f, 200f, 50f, 200f};
+        TextPath lPath = TextPath.fromRaw(lShape, true, false);
+        TextPath lOffset = lPath.offset(14f);
+        check(lOffset != null && lOffset.totalLength > lPath.totalLength,
+                "Offset around L-shape with concave and convex 90-degree corners must succeed");
     }
 
     private static void check(boolean ok, String msg) {

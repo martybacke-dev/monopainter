@@ -72,6 +72,35 @@ final class BrushSlots {
         activeSlot = -1;
     }
 
+    /** Moves visible brush slot {@code from} to {@code to}, keeping the active brush selected. */
+    boolean moveSlot(int from, int to) {
+        if (from < 0 || from >= visibleCount || to < 0 || to >= visibleCount || from == to) {
+            return false;
+        }
+        Slot moving = slots[from];
+        if (from < to) {
+            for (int i = from; i < to; i++) slots[i] = slots[i + 1];
+        } else {
+            for (int i = from; i > to; i--) slots[i] = slots[i - 1];
+        }
+        slots[to] = moving;
+        if (activeSlot >= 0) activeSlot = remapIndex(activeSlot, from, to);
+        lastActiveSlot = remapIndex(lastActiveSlot, from, to);
+        return true;
+    }
+
+    /** Moves visible brush slot {@code slotIndex} by {@code direction} (-1 up/left, +1 down/right). */
+    boolean moveSlotBy(int slotIndex, int direction) {
+        return moveSlot(slotIndex, slotIndex + direction);
+    }
+
+    private static int remapIndex(int idx, int from, int to) {
+        if (idx == from) return to;
+        if (from < to && idx > from && idx <= to) return idx - 1;
+        if (from > to && idx >= to && idx < from) return idx + 1;
+        return idx;
+    }
+
     Slot slot(int slotIndex) {
         checkSlotBounds(slotIndex);
         return slots[slotIndex];

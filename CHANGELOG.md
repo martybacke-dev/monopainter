@@ -6,6 +6,31 @@ with each change; when cutting a release, turn that section into
 
 ## 0.8 (Unreleased)
 
+- **Reorderable brush slots**:
+  - Reorder your toolbar brush slots directly from each slot's quick popover
+    (`▸` / `▾` chevron → **Move up / Move down**) or from **Settings →
+    Toolbar** right below the brush slot count control. Moving a slot preserves
+    all of its sub-brushes and keeps the active brush selected.
+
+- **Page overview reordering, multi-delete & page management**:
+  - **Drag-and-drop reordering**: Long-press any page thumbnail in the **Pages**
+    overview and drag it to a new position with a live drop indicator.
+  - **Keypad move (before / after page X)**: Tap **Move…** to enter an exact
+    destination page number on the e-ink numeric keypad and place the page
+    **After page X** (default) or **Before page X**.
+  - **Multi-select & batch delete**: Tap **Select** to check one or more pages
+    (with **Select all / Clear**), then **Delete** them together in a single
+    confirmed action (always keeping at least one page).
+  - **Duplicate & Add pages**: Duplicate any selected page or open **+ Add
+    pages…** directly from the Pages overview.
+
+- **Add multiple pages before or after the current page**:
+  - Tapping **Add page** in the top-right page controls now opens the **Add
+    pages** dialog where you can choose **After current page** (default) or
+    **Before current page**, and pick how many blank pages to insert using the
+    `−`/`+` stepper, quick-pick chips (`1`, `2`, `5`, `10`), or tapping the
+    count to enter an exact number on the numeric keypad.
+
 - **Pen-only quick brush size sliders**:
   - Added slim, vertically centered **Min** (top) and **Max** (bottom) brush
     size sliders right against the side control panel (snapping to the screen

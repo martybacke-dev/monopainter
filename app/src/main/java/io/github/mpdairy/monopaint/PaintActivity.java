@@ -739,6 +739,8 @@ public final class PaintActivity extends Activity implements ControlHost {
         else changePage(book.index() + direction);
     }
     void addPage() { pageEdit("add", () -> book.addPage()); }
+    void addPages(boolean before, int count) { pageEdit("add", () -> book.addPages(before, count)); }
+    void showAddPagesDialog() { closePagePanel(); PageDialogs.showAddPages(this); }
     /** Inserts a copy of the current page after it and turns to the copy. */
     private void duplicatePage() { pageEdit("duplicate", () -> book.duplicatePage()); }
     private void deletePage() { pageEdit("delete", () -> book.deletePage()); }
@@ -787,7 +789,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         showPagePanel(pageMenuButton, column, dp(48), 5*dp(48));
     }
     private void addPageItem(LinearLayout menu) {
-        Tooltips.set(pageMenuItem(menu, "Add page", R.drawable.ic_new, this::addPage, book.count() < DrawingBook.MAX_PAGES), "page.add");
+        Tooltips.set(pageMenuItem(menu, "Add page", R.drawable.ic_new, this::showAddPagesDialog, book.count() < DrawingBook.MAX_PAGES), "page.add");
     }
     /** Adds the actions that change the current page; deleting it, which can't be undone, asks first. */
     private void addPageChanges(LinearLayout menu) {
@@ -852,27 +854,9 @@ public final class PaintActivity extends Activity implements ControlHost {
         pagePanelBounds.setEmpty(); popupPageNumber = null; popupPrevious = null; popupNext = null;
         pad.post(pad::connectDisplay);
     }
-    /** The thumbnail grid of every page. */
+    /** The thumbnail grid of every page with reordering, multi-delete, duplicate, and add actions. */
     void showPageOverview() {
-        if (busy() || pageOverview != null) return;
-        dismissPanels(); hideGradientHint();
-        pad.suspend();
-        DrawingBook source = book;
-        PageOverview grid = new PageOverview(this, source.snapshot(), appRotation);
-        // Bound the scrolling content in app coordinates, including rotated Nomad mode.
-        grid.setLayoutParams(new FrameLayout.LayoutParams(-1, Math.max(dp(120), Math.min(dp(540), root.getHeight()-dp(180)))));
-        FrameLayout content = new FrameLayout(this); content.addView(grid);
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Pages").setView(content)
-                .setNegativeButton("Close", null).create();
-        pageOverview = dialog;
-        grid.setOnItemClickListener((parent, view, index, id) -> {
-            dialog.dismiss();
-            if (book == source && index != book.index()) changePage(index);
-        });
-        dialog.setOnDismissListener(unused -> {
-            grid.close(); if (pageOverview == dialog) pageOverview = null; pad.post(pad::connectDisplay);
-        });
-        dialog.show(); compactDialog(dialog, 600); grid.setSelection(source.index());
+        PageDialogs.showPageOverview(this);
     }
 
     // Orientation and layout
@@ -1326,6 +1310,13 @@ public final class PaintActivity extends Activity implements ControlHost {
         if (brushSlots.activeSlot() >= 0) syncActiveBrushToLibrary();
         toolbar.rebuildTools();
         saveToolState();
+    }
+    boolean moveBrushSlot(int from, int to) {
+        if (!brushSlots.moveSlot(from, to)) return false;
+        if (brushSlots.activeSlot() >= 0) syncActiveBrushToLibrary();
+        toolbar.rebuildTools();
+        saveToolState();
+        return true;
     }
     PopupWindow showBrushSlotPopover(int slotIndex, View anchor) {
         closePagePanel(); dismiss(toolPicker); closePaletteEditor();

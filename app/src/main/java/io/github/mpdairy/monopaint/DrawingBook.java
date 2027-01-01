@@ -113,12 +113,84 @@ final class DrawingBook {
         addPage(current().paperTexture());
     }
     void addPage(PaperTexture.Config paperTexture) throws IOException {
-        if (count() >= MAX_PAGES) throw new IOException("This painting has " + MAX_PAGES + " pages. Start a new painting for more pages.");
+        insertPages(pages.size(), 1, paperTexture);
+    }
+    /** Inserts {@code count} blank pages either before or after the current page, selecting the first new page. */
+    void addPages(boolean before, int count) throws IOException {
+        insertPages(before ? index : index + 1, count, current().paperTexture());
+    }
+    /** Inserts {@code count} blank pages starting at {@code position} (0..count), selecting the first new page. */
+    void insertPages(int position, int count, PaperTexture.Config paperTexture) throws IOException {
+        if (position < 0 || position > count()) throw new IllegalArgumentException("Invalid insert position: " + position);
+        if (count < 1) throw new IllegalArgumentException("Page count must be at least 1");
+        if (count() + count > MAX_PAGES) {
+            throw new IOException("This painting has " + count() + " of " + MAX_PAGES + " pages. Start a new painting for more pages.");
+        }
         clearPreloaded();
         retainCurrent();
-        ToneDocument next = new ToneDocument(width, height);
-        if (paperTexture != null && paperTexture.isActive()) next.setPaperTexture(paperTexture);
-        index = pages.size(); pages.add(null); canvasChoices.add(0); cache.put(index, next); edits++; evict();
+        ToneDocument firstNew = new ToneDocument(width, height);
+        if (paperTexture != null && paperTexture.isActive()) firstNew.setPaperTexture(paperTexture);
+        PageStore.PageRef blankRef = null;
+        if (count > 1) {
+            blankRef = store.storeDocument(firstNew.layerSnapshot());
+            long size = blankRef.length * (count - 1L);
+            for (PageStore.PageRef page : pages) if (page != null) size += page.length;
+            if (size > MAX_PACKED_BYTES) throw new IOException("This painting is full. Save it and start a new painting.");
+        }
+        shiftPages(position, count);
+        pages.add(position, null);
+        canvasChoices.add(position, 0);
+        for (int i = 1; i < count; i++) {
+            pages.add(position + i, blankRef);
+            canvasChoices.add(position + i, 0);
+        }
+        index = position;
+        cache.put(index, firstNew);
+        edits++;
+        evict();
+    }
+    /** Computes the destination 0-based index when moving page {@code from} before or after {@code anchor}. */
+    static int moveTargetIndex(int from, int anchor, boolean before) {
+        if (from == anchor) return from;
+        if (before) return from < anchor ? anchor - 1 : anchor;
+        return from < anchor ? anchor : anchor + 1;
+    }
+    /** Moves page {@code from} to position {@code to}, keeping the active page selected at its updated index. */
+    boolean movePage(int from, int to) {
+        if (from < 0 || from >= count() || to < 0 || to >= count()) {
+            throw new IllegalArgumentException("Invalid page move: " + from + " -> " + to);
+        }
+        if (from == to) return false;
+        clearPreloaded();
+        PageStore.PageRef movedRef = pages.remove(from);
+        pages.add(to, movedRef);
+        int movedChoice = canvasChoices.remove(from);
+        canvasChoices.add(to, movedChoice);
+        LinkedHashMap<Integer, ToneDocument> remappedCache = new LinkedHashMap<>(4, .75f, true);
+        for (java.util.Map.Entry<Integer, ToneDocument> entry : cache.entrySet()) {
+            remappedCache.put(remapMovedIndex(entry.getKey(), from, to), entry.getValue());
+        }
+        cache.clear();
+        cache.putAll(remappedCache);
+        remapMovedKeys(packedRevisions, from, to);
+        remapMovedKeys(savedRevisions, from, to);
+        index = remapMovedIndex(index, from, to);
+        edits++;
+        return true;
+    }
+    private static int remapMovedIndex(int idx, int from, int to) {
+        if (idx == from) return to;
+        if (from < to && idx > from && idx <= to) return idx - 1;
+        if (from > to && idx >= to && idx < from) return idx + 1;
+        return idx;
+    }
+    private static void remapMovedKeys(java.util.HashMap<Integer, Long> map, int from, int to) {
+        java.util.HashMap<Integer, Long> remapped = new java.util.HashMap<>();
+        for (java.util.Map.Entry<Integer, Long> entry : map.entrySet()) {
+            remapped.put(remapMovedIndex(entry.getKey(), from, to), entry.getValue());
+        }
+        map.clear();
+        map.putAll(remapped);
     }
     /** Inserts a copy of the current page right after it, without its undo history, and selects the copy. */
     void duplicatePage() throws IOException {
@@ -134,18 +206,112 @@ final class DrawingBook {
         pages.add(target, packed); canvasChoices.add(target, canvasChoice());
         index = target; cache.put(index, copy); packedRevisions.put(index, copy.revision()); edits++; evict();
     }
+    /** Inserts a copy of page {@code sourceIndex} right after it without changing which page is active. */
+    void duplicatePageAt(int sourceIndex) throws IOException {
+        if (sourceIndex < 0 || sourceIndex >= count()) throw new IllegalArgumentException("Invalid page");
+        if (count() >= MAX_PAGES) throw new IOException("This painting has " + MAX_PAGES + " pages. Start a new painting for more pages.");
+        clearPreloaded();
+        retainCurrent();
+        PageStore.PageRef packed = packedRefFor(sourceIndex);
+        long size = packed.length;
+        for (PageStore.PageRef page : pages) if (page != null) size += page.length;
+        if (size > MAX_PACKED_BYTES) throw new IOException("This painting is full. Save it and start a new painting.");
+        int target = sourceIndex + 1;
+        shiftPages(target, 1);
+        pages.add(target, packed);
+        canvasChoices.add(target, canvasChoices.get(sourceIndex));
+        if (index >= target) index++;
+        edits++;
+    }
+    private PageStore.PageRef packedRefFor(int pageIndex) throws IOException {
+        ToneDocument cached = cache.get(pageIndex);
+        if (cached != null) {
+            Long rev = packedRevisions.get(pageIndex);
+            if (rev != null && rev == cached.revision() && pages.get(pageIndex) != null) {
+                return pages.get(pageIndex);
+            }
+            PageStore.PageRef packed = store.storeDocument(cached.layerSnapshot());
+            pages.set(pageIndex, packed);
+            packedRevisions.put(pageIndex, cached.revision());
+            return packed;
+        }
+        return pages.get(pageIndex);
+    }
     /** Removes the current page and selects the page after it, or the one before when it was last. */
     void deletePage() throws IOException {
-        if (count() <= 1) throw new IOException("A painting keeps at least one page.");
+        deletePages(new int[]{index});
+    }
+    /** Removes one or more pages by 0-based index, keeping at least one page in the book. */
+    void deletePages(int[] indices) throws IOException {
+        if (indices == null || indices.length == 0) return;
+        int total = count();
+        boolean[] deleted = new boolean[total];
+        int deleteCount = 0;
+        for (int idx : indices) {
+            if (idx < 0 || idx >= total) throw new IllegalArgumentException("Invalid page index: " + idx);
+            if (!deleted[idx]) {
+                deleted[idx] = true;
+                deleteCount++;
+            }
+        }
+        if (deleteCount == 0) return;
+        if (deleteCount >= total) throw new IOException("A painting keeps at least one page.");
         clearPreloaded();
-        int removed = index, next = removed + 1 < count() ? removed + 1 : removed - 1;
+
+        int survivorOld;
+        if (!deleted[index]) {
+            survivorOld = index;
+        } else {
+            survivorOld = -1;
+            for (int i = index + 1; i < total; i++) {
+                if (!deleted[i]) { survivorOld = i; break; }
+            }
+            if (survivorOld < 0) {
+                for (int i = index - 1; i >= 0; i--) {
+                    if (!deleted[i]) { survivorOld = i; break; }
+                }
+            }
+        }
         // Decode the page to show before changing anything, so a damaged page leaves the book whole.
-        ToneDocument shown = cache.get(next);
-        if (shown == null) { shown = decode(pages.get(next)); packedRevisions.put(next, shown.revision()); savedRevisions.put(next, shown.revision()); }
-        cache.remove(removed); packedRevisions.remove(removed); savedRevisions.remove(removed);
-        pages.remove(removed); canvasChoices.remove(removed);
-        shiftPages(removed + 1, -1);
-        index = Math.min(next, removed); cache.put(index, shown); edits++; evict();
+        ToneDocument shown = cache.get(survivorOld);
+        if (shown == null) {
+            shown = decode(pages.get(survivorOld));
+            packedRevisions.put(survivorOld, shown.revision());
+            savedRevisions.put(survivorOld, shown.revision());
+        }
+        int[] newIndex = new int[total];
+        int nextPos = 0;
+        for (int i = 0; i < total; i++) {
+            newIndex[i] = deleted[i] ? -1 : nextPos++;
+        }
+        for (int i = total - 1; i >= 0; i--) {
+            if (deleted[i]) {
+                pages.remove(i);
+                canvasChoices.remove(i);
+            }
+        }
+        LinkedHashMap<Integer, ToneDocument> newCache = new LinkedHashMap<>(4, .75f, true);
+        for (java.util.Map.Entry<Integer, ToneDocument> entry : cache.entrySet()) {
+            int mapped = newIndex[entry.getKey()];
+            if (mapped >= 0) newCache.put(mapped, entry.getValue());
+        }
+        cache.clear();
+        cache.putAll(newCache);
+        remapSurvivingKeys(packedRevisions, newIndex);
+        remapSurvivingKeys(savedRevisions, newIndex);
+        index = newIndex[survivorOld];
+        cache.put(index, shown);
+        edits++;
+        evict();
+    }
+    private static void remapSurvivingKeys(java.util.HashMap<Integer, Long> map, int[] newIndex) {
+        java.util.HashMap<Integer, Long> remapped = new java.util.HashMap<>();
+        for (java.util.Map.Entry<Integer, Long> entry : map.entrySet()) {
+            int mapped = newIndex[entry.getKey()];
+            if (mapped >= 0) remapped.put(mapped, entry.getValue());
+        }
+        map.clear();
+        map.putAll(remapped);
     }
     /** Moves the cached documents and revisions of pages from {@code first} on by {@code by}. */
     private void shiftPages(int first, int by) {

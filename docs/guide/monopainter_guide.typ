@@ -375,6 +375,7 @@ Every brush slot button has two independent tap zones:
   [
     *Inside the Slot Popover:*
     - Tap any pinned sub-brush to switch that slot immediately.
+    - Tap the *↑ / ↓* arrows in the popover header to reorder that brush slot directly on the toolbar (preserving all its sub-brushes).
     - Tap *+ Add Brush to Slot* to pin additional favorite brushes into this slot's quick list.
     - Tap *Browse All Brushes…* to open the full 8-category *Brush Catalog* and assign any brush to the slot.
     - Editing a brush updates it globally everywhere it is referenced, so your tuned settings stay consistent across slots.
@@ -424,9 +425,11 @@ The *Airbrush, Stipple & Texture* category includes nine specialized creative br
 *Shared Texture Library (24 E-Ink Textures)*: Tap the *Texture* row in the *Texture* brush, *Tone Shader*, the *Fill (Paint Bucket)* tool, or any standard *Brush*, *Pencil*, or *Airbrush* to open a 3-column visual e-ink texture browser (*Fine Tooth*, *Linen Weave*, *Burlap Canvas*, *Diagonal Twill*, *Polka Dots*, *Bold Dots*, *Checkerboard*, *Graph Grid*, *Isometric Grid*, *Scattered Stars*, *Vertical/Horizontal Stripes*, *Brick Wall*, *Stacked Slate*, *Crackle Mosaic*, *Wood Planks*, *Tree Bark*, *Crumpled Paper*, *Rough Stucco*, *Pebbles & Gravel*, *Cloud Mottle*, *Organic Blotches*, *Bold Chevron*, and *Fine Stipple Grain*). Adjust *Scale*, *Strength/Depth*, and *Invert texture*—or choose *None (Off)* to return any brush or fill to smooth paint.
 
 === Brush Attributes & Supernote Note Pen Panels
-#idx("Brush Attributes") #idx("Brush cursor") #idx("Nib angle") #idx("Pressure response")
+#idx("Brush Attributes") #idx("Brush cursor") #idx("Nib angle") #idx("Pressure response") #idx("Quick brush size sliders")
 
 Tapping an active brush slot opens its attribute controls. Standard artist brushes display a live stroke sample, actual-size *Min/Max Footprint* diagram, size and response sliders, per-brush *Brush cursor* overrides (*Off*, *Hover only*, *While drawing*, plus *Ignore System Default*), *Copy* (to fork a custom brush into *Custom*), and *Reset* (to restore built-in defaults).
+
+*Pen-Only Quick Brush Size Sliders*: For instant size tweaks without opening a panel, slim vertically centered *Min* (top) and *Max* (bottom) sliders sit right beside the side control panel (snapping to the screen edge when the panel is hidden). They are strictly *pen-only*—fingers and resting palms pass right through to the canvas—and reveal/darken only when your stylus hovers within a few pixels. Dragging adjusts smoothly relative to your last-set size (with fine `±5 px` Min / `±10 px` Max travel over the first third, and the full range over the rest) while showing a live size preview badge beside the active brush button. Active for all brushes, the eraser, and the blending stump (single-width brushes show one slider; Fill, Shapes, and Lasso hide them). Configure visibility, *On pen hover* vs. *Always on*, and resting opacity (`15–100%`, default 25%) in *Settings → Quick brush size sliders*.
 
 #block(breakable: false, above: 6pt, below: 8pt)[
   #grid(
@@ -695,10 +698,17 @@ Monopainter rotates its own interface across all four orientations while keeping
 )
 
 === Multi-Page Sketchbooks #ic("pages", size: 11pt)
-Every `.mpaint` file is a complete multi-page sketchbook:
+#idx("Page overview") #idx("Reorder pages") #idx("Delete multiple pages") #idx("Add pages")
+Every `.mpaint` file is a complete multi-page sketchbook (up to 200 pages):
 - *Turn Pages*: Tap `<` / `>` in the header (or the compact *Pages* drawer on Nomad), or use a long one-finger horizontal swipe across the canvas. Swiping left on the *last page* automatically appends a fresh blank page!
-- *Browse All Pages*: Tap the `1 / N` indicator in the header to open a visual thumbnail grid of every page in your book.
-- *Page Actions* #ic("page", size: 11pt): Add a new blank page after the current one, *Duplicate* the current page, *Delete* a page (asks for confirmation), *Clear page* (all layers, undoable), or *Clear layer* (active layer only, undoable).
+- *Pages Overview*: Tap the `1 / N` indicator in the header—or the bottom-left `Pg N` badge on the toolbar—to open a visual thumbnail grid of every page:
+  - *Jump to a Page*: Tap any page thumbnail to open it immediately.
+  - *Drag-and-Drop Reorder*: Long-press any thumbnail and drag it to a new position with a live drop-bar indicator.
+  - *Keypad Move (`Move…`)*: Enter a specific target page number on the e-ink numeric keypad and choose *After page X* (default) or *Before page X* to reposition a page cleanly across large sketchbooks.
+  - *Multi-Select & Batch Delete (`Select`)*: Tap *Select* to check one or more pages (with *Select all / Clear*), then *Delete* them together in one confirmed step (always keeping at least one page).
+  - *Duplicate & Add Pages*: Duplicate any selected page or tap *+ Add pages…* directly from the overview.
+- *Add Pages (Before / After & Count)*: Tapping *Add page* in the top-right *Page Actions* menu #ic("page", size: 11pt) opens the *Add pages* dialog where you can insert blank pages *After current page* (default) or *Before current page*, and choose how many pages to add using the `−`/`+` stepper, quick-pick chips (`1`, `2`, `5`, `10`), or tapping the count to enter an exact number on the numeric keypad.
+- *Other Page Actions* #ic("page", size: 11pt): *Duplicate* the current page, *Delete* the current page (asks for confirmation), *Clear page* (all layers, undoable), or *Clear layer* (active layer only, undoable).
 
 // ----------------------------------------------------------------------------
 // CHAPTER 7: FILES, TIMELAPSE, EXPORT & APP SETTINGS
@@ -774,9 +784,10 @@ Open *Menu → Settings* to tailor Monopainter to your hand, eyes, and workflow.
 )
 
 - *Brush cursor & outline*: Set system default (*Off*, *Hover only*, *While drawing*) and customize outline thickness (`1–6 px`) with live dark/light contrast preview.
+- *Quick brush size sliders*: Toggle the pen-only side sliders on/off (on by default), choose *On pen hover* (default) or *Always on*, and adjust resting opacity (`15–100%`, default 25%).
 - *Screen drawing*: Choose *Fast e-ink* (native low-latency graphics) or *Standard Android* fallback.
 - *Nomad Simulation Mode* (Manta): Previews the 7.8" Nomad workspace centered on the Manta panel.
-- *Toolbar*: Set visible *Brush slots* (`2–8`), toggle individual toolbar items (including *Layers*, *Guide grid*, *Zoom*, and *Palette*) on/off, and reorder entries up/down.
+- *Toolbar*: Set visible *Brush slots* (`2–8`), reorder individual brush slots up/down, toggle toolbar items (including *Text*, *Layers*, *Guide grid*, *Zoom*, and *Palette*) on/off, and reorder toolbar entries up/down.
 
 // ============================================================================
 // PART IV — FAQ & TROUBLESHOOTING

@@ -175,7 +175,11 @@ final class AppSettingsDialog {
             content.addView(simulate);
         }
         label("Toolbar");
-        content.addView(brushSlotStepper());
+        LinearLayout brushSlotOrderList = new LinearLayout(app);
+        brushSlotOrderList.setOrientation(LinearLayout.VERTICAL);
+        content.addView(brushSlotStepper(() -> renderBrushSlotOrder(brushSlotOrderList)));
+        content.addView(brushSlotOrderList);
+        renderBrushSlotOrder(brushSlotOrderList);
         LinearLayout toolsList = new LinearLayout(app); toolsList.setOrientation(LinearLayout.VERTICAL);
         content.addView(toolsList); renderToolbarSettings(toolsList);
         content.addView(SettingsForm.hintText(app,
@@ -300,7 +304,7 @@ final class AppSettingsDialog {
         }
         SettingsForm.style(list, prefs.largeSettingsText());
     }
-    private LinearLayout brushSlotStepper() {
+    private LinearLayout brushSlotStepper(Runnable onCountChanged) {
         LinearLayout row = new LinearLayout(app);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(0, dp(4), 0, dp(6));
@@ -343,10 +347,12 @@ final class AppSettingsDialog {
         minus.setOnClickListener(v -> {
             app.setBrushSlotCount(app.brushSlots.visibleCount() - 1);
             updateButtons.run();
+            if (onCountChanged != null) onCountChanged.run();
         });
         plus.setOnClickListener(v -> {
             app.setBrushSlotCount(app.brushSlots.visibleCount() + 1);
             updateButtons.run();
+            if (onCountChanged != null) onCountChanged.run();
         });
         updateButtons.run();
 
@@ -355,6 +361,68 @@ final class AppSettingsDialog {
         row.addView(plus, new LinearLayout.LayoutParams(dp(44), dp(40)));
         Tooltips.set(row, "settings.brush_slots");
         return row;
+    }
+
+    /** Reorderable list of visible brush slots inside Settings -> Toolbar. */
+    private void renderBrushSlotOrder(LinearLayout list) {
+        list.removeAllViews();
+        int count = app.brushSlots.visibleCount();
+        for (int i = 0; i < count; i++) {
+            final int slotIndex = i;
+            BrushCatalog.BrushEntry entry = app.brushEntryForSlot(i);
+            int subCount = app.brushSlots.slot(i).brushIds().size();
+            LinearLayout row = new LinearLayout(app);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(12), dp(2), 0, dp(2));
+            list.addView(row, new LinearLayout.LayoutParams(-1, dp(48)));
+
+            android.widget.ImageView icon = new android.widget.ImageView(app);
+            icon.setImageResource(ToolIcons.of(entry));
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(24), dp(24));
+            iconParams.rightMargin = dp(10);
+            row.addView(icon, iconParams);
+
+            String slotLabel = "Slot " + (i + 1) + ": " + entry.name
+                    + (subCount > 1 ? " (+" + (subCount - 1) + ")" : "");
+            TextView name = new TextView(app);
+            name.setText(slotLabel);
+            name.setTextColor(Color.BLACK);
+            name.setTextSize(14);
+            name.setSingleLine(true);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+
+            for (int direction : new int[]{-1, 1}) {
+                ImageButton move = new ImageButton(app);
+                move.setImageResource(direction < 0 ? R.drawable.ic_move_up : R.drawable.ic_move_down);
+                move.setContentDescription("Move brush slot " + (i + 1) + (direction < 0 ? " up" : " down"));
+                Tooltips.set(move, direction < 0 ? "settings.brush_slot_move_up" : "settings.brush_slot_move_down");
+                move.setBackgroundColor(Color.WHITE);
+                move.setPadding(dp(12), dp(12), dp(12), dp(12));
+                boolean canMove = slotIndex + direction >= 0 && slotIndex + direction < count;
+                Ui.setDimmed(move, canMove, .25f);
+                row.addView(move, new LinearLayout.LayoutParams(dp(44), dp(44)));
+                move.setOnClickListener(v -> {
+                    if (app.moveBrushSlot(slotIndex, slotIndex + direction)) {
+                        renderBrushSlotOrder(list);
+                    }
+                });
+            }
+            if (i + 1 < count) {
+                View divider = new View(app);
+                divider.setBackgroundColor(0xffeeeeee);
+                LinearLayout.LayoutParams dpParams = new LinearLayout.LayoutParams(-1, dp(1));
+                dpParams.leftMargin = dp(12);
+                list.addView(divider, dpParams);
+            }
+        }
+        View bottomSep = new View(app);
+        bottomSep.setBackgroundColor(0xffcccccc);
+        LinearLayout.LayoutParams sepParams = new LinearLayout.LayoutParams(-1, dp(1));
+        sepParams.topMargin = dp(4);
+        sepParams.bottomMargin = dp(4);
+        list.addView(bottomSep, sepParams);
+        SettingsForm.style(list, prefs.largeSettingsText());
     }
     private String entryName(String key) {
         switch (key) {

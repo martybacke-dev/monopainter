@@ -35,6 +35,27 @@ final class BrushSlotPopover extends SidePanel {
         title.setTypeface(null, Typeface.BOLD);
         title.setTextSize(large ? 18 : 16);
         header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        int visibleSlots = app.brushSlots.visibleCount();
+        for (int direction : new int[]{-1, 1}) {
+            final int target = slotIndex + direction;
+            android.widget.ImageButton move = new android.widget.ImageButton(app);
+            move.setImageResource(direction < 0 ? R.drawable.ic_move_up : R.drawable.ic_move_down);
+            move.setBackgroundColor(Color.WHITE);
+            move.setPadding(app.dp(10), app.dp(10), app.dp(10), app.dp(10));
+            move.setContentDescription("Move slot " + (slotIndex + 1) + (direction < 0 ? " earlier" : " later"));
+            Tooltips.set(move, direction < 0 ? "brush_slot.move_up" : "brush_slot.move_down");
+            boolean canMove = target >= 0 && target < visibleSlots;
+            Ui.setDimmed(move, canMove, .25f);
+            move.setOnClickListener(v -> {
+                if (!canMove) return;
+                popup.dismiss();
+                if (app.moveBrushSlot(slotIndex, target)) {
+                    View newAnchor = app.toolbar.selectionButtons.get("slot:" + target);
+                    app.showBrushSlotPopover(target, newAnchor);
+                }
+            });
+            header.addView(move, new LinearLayout.LayoutParams(app.dp(40), app.dp(40)));
+        }
         header.addView(closeButton("Close brush slot"), new LinearLayout.LayoutParams(app.dp(44), app.dp(44)));
         panel.addView(header);
 

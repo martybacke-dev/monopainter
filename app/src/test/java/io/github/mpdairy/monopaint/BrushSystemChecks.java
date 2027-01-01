@@ -9,6 +9,7 @@ public final class BrushSystemChecks {
         testGlobalEditResetAndCopy();
         testLegacyMigration();
         testSlotsAndSubBrushes();
+        testSlotReordering();
         testSlotCountResizePreservesHiddenSlots();
         testDeleteFallback();
         testNewEngineExtensionsAndFixedAngle();
@@ -844,6 +845,45 @@ public final class BrushSystemChecks {
         BrushCatalog.BrushEntry washCopy = catalog.copy(BrushCatalog.ID_WC_FLAT_WASH, "Wash Copy");
         check(!inkCopy.supportsOilPaint() && !markerCopy.supportsOilPaint() && !washCopy.supportsOilPaint(),
                 "Copied inking, marker, and watercolor brushes also omit oil paint mode");
+    }
+
+    private static void testSlotReordering() throws Exception {
+        BrushCatalog catalog = new BrushCatalog();
+        BrushSlots slots = new BrushSlots(4);
+        String s0 = slots.activeBrushId(0);
+        String s1 = slots.activeBrushId(1);
+        String s2 = slots.activeBrushId(2);
+        String s3 = slots.activeBrushId(3);
+        slots.addSubBrush(0, BrushCatalog.ID_NOTE_INK_PEN);
+        slots.selectSlot(1);
+
+        check(!slots.moveSlot(0, 0), "Moving to same index is a no-op");
+        check(!slots.moveSlot(-1, 2) && !slots.moveSlot(0, 4), "Out-of-bounds slot moves return false");
+
+        // Move slot 0 (with sub-brush) to index 2: [s1, s2, s0, s3]; active was 1 -> becomes 0
+        check(slots.moveSlot(0, 2), "Move slot forward succeeds");
+        check(slots.activeBrushId(0).equals(s1) && slots.activeBrushId(1).equals(s2)
+                && slots.slot(2).brushIds().size() == 2 && slots.activeBrushId(3).equals(s3),
+                "Forward slot move preserves order and sub-brushes");
+        check(slots.activeSlot() == 0 && slots.lastActiveSlot() == 0,
+                "Active slot tracks its shifted index on forward move");
+
+        // Move active slot 0 to 3: [s2, s0, s3, s1]; active becomes 3
+        check(slots.moveSlot(0, 3), "Moving active slot succeeds");
+        check(slots.activeSlot() == 3 && slots.activeBrushId().equals(s1),
+                "Moving active slot keeps the same brush active");
+
+        // Move slot 3 up by -1 -> 2
+        check(slots.moveSlotBy(3, -1), "moveSlotBy(-1) succeeds");
+        check(slots.activeSlot() == 2 && slots.activeBrushId(2).equals(s1),
+                "moveSlotBy updates active slot");
+
+        // Verify persistence through BrushSystemCodec
+        byte[] encoded = BrushSystemCodec.encode(catalog, slots);
+        BrushSystemCodec.Decoded decoded = BrushSystemCodec.decode(encoded);
+        check(decoded.slots.activeSlot() == 2 && decoded.slots.activeBrushId(2).equals(s1)
+                && decoded.slots.slot(1).brushIds().size() == 2,
+                "Reordered brush slots persist across codec round-trip");
     }
 
     private static int sampleToneSum(ToolSettings settings, float pressure, float tiltY) {

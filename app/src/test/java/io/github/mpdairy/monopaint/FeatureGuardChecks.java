@@ -111,6 +111,10 @@ public final class FeatureGuardChecks {
                 && Files.exists(root.resolve("FloatingText.java")) && Files.exists(root.resolve("FontPickerDialog.java"))
                 && Files.exists(root.resolve("TextPanelDialog.java")),
                 "Text tool classes must exist");
+        check(Files.exists(root.resolve("PageDialogs.java")) && Files.exists(root.resolve("PageOverview.java")),
+                "Page overview and add-pages dialog classes must exist");
+        String brushSlotsSrc = new String(Files.readAllBytes(root.resolve("BrushSlots.java")), StandardCharsets.UTF_8);
+        check(brushSlotsSrc.contains("moveSlot("), "BrushSlots.java must support reordering brush slots");
         check(Files.isDirectory(Paths.get("app/src/main/assets/fonts")), "Bundled fonts directory must exist");
         String controlsSrc = new String(Files.readAllBytes(root.resolve("ToolControls.java")), StandardCharsets.UTF_8);
         for (String branch : new String[]{"case BRUSH:", "case PENCIL:", "case ERASER:", "case SOFTEN:",

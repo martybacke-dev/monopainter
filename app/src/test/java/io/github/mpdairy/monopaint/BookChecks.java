@@ -48,6 +48,8 @@ public final class BookChecks {
         packedPageReuse();
         duplicate();
         delete();
+        reorderAndMultiDelete();
+        insertBeforeAfterAndCount();
         diskOffloadAndPresets();
         System.out.println("PASS: blank pages, duplicated and deleted pages, navigation/cache, isolated clear, recent undo, immutable ZIP saves, legacy import, disk offloading, presets, and damaged-archive rejection");
     }
@@ -118,6 +120,99 @@ public final class BookChecks {
         check(BookCodec.read(new ByteArrayInputStream(saved.toByteArray())).current().tone(3,3)==255,
                 "Reused compressed snapshot stays immutable after later edits");
     }
+    private static void reorderAndMultiDelete() throws Exception {
+        // Pure moveTargetIndex math: pages [0, 1, 2, 3, 4]
+        check(DrawingBook.moveTargetIndex(0, 3, true) == 2, "Move 1 before 4 -> pos 3 (idx 2)");
+        check(DrawingBook.moveTargetIndex(2, 3, true) == 2, "Move 3 before 4 -> already there");
+        check(DrawingBook.moveTargetIndex(4, 1, true) == 1, "Move 5 before 2 -> pos 2 (idx 1)");
+        check(DrawingBook.moveTargetIndex(0, 3, false) == 3, "Move 1 after 4 -> pos 4 (idx 3)");
+        check(DrawingBook.moveTargetIndex(4, 1, false) == 2, "Move 5 after 2 -> pos 3 (idx 2)");
+        check(DrawingBook.moveTargetIndex(2, 1, false) == 2, "Move 3 after 2 -> already there");
+        check(DrawingBook.moveTargetIndex(2, 2, true) == 2 && DrawingBook.moveTargetIndex(2, 2, false) == 2,
+                "Move page relative to itself is a no-op");
+
+        DrawingBook book = new DrawingBook(new ToneDocument(41, 23));
+        for (int i = 0; i < 5; i++) {
+            if (i > 0) book.addPage();
+            mark(book.current(), i, i, 100 + i);
+            book.setCanvasChoice(i % 3);
+        }
+        // Active is 4 (tone 104). Move page 4 before page 2 (idx 1) -> [0, 4, 1, 2, 3]
+        check(book.movePage(4, 1), "Move active page backward succeeds");
+        check(book.index() == 1 && book.current().tone(4, 4) == 104 && book.canvasChoice() == 1,
+                "Active page follows its new index with tones and canvas choice");
+        // Move non-active page 0 after page 3 (idx 3) -> [4, 1, 2, 0, 3]; active (was 1) -> 0
+        check(book.movePage(0, 3), "Move non-active page past active page succeeds");
+        check(book.index() == 0 && book.current().tone(4, 4) == 104,
+                "Active index adjusts when earlier page moves past it");
+        int[] expectedTones = {104, 101, 102, 100, 103};
+        int[] expectedCoords = {4, 1, 2, 0, 3};
+        for (int i = 0; i < 5; i++) {
+            book.select(i);
+            check(book.current().tone(expectedCoords[i], expectedCoords[i]) == expectedTones[i],
+                    "Reordered page " + i + " has expected artwork");
+        }
+        // Duplicate non-active page 1 (tone 101) while active is 4 (tone 103)
+        book.select(4);
+        book.duplicatePageAt(1);
+        check(book.count() == 6 && book.index() == 5 && book.current().tone(3, 3) == 103,
+                "duplicatePageAt keeps active page selected at shifted index");
+        book.select(2);
+        check(book.current().tone(1, 1) == 101, "Duplicated page has source page tones");
+
+        // Multi-delete: delete pages 0, 2, 5 while active is 2 -> remaining are old 1(101), 3(102), 4(100)
+        book.select(2);
+        book.deletePages(new int[]{0, 2, 5});
+        check(book.count() == 3 && book.index() == 1 && book.current().tone(2, 2) == 102,
+                "Multi-delete selects nearest surviving page after deleted active page");
+        book.select(0); check(book.current().tone(1, 1) == 101, "Surviving page 0 intact");
+        book.select(2); check(book.current().tone(0, 0) == 100, "Surviving page 2 intact");
+
+        try {
+            book.deletePages(new int[]{0, 1, 2});
+            throw new AssertionError("Allowed deleting all pages");
+        } catch (IOException expected) { }
+        check(book.count() == 3, "Failed delete-all preserves book");
+    }
+
+    private static void insertBeforeAfterAndCount() throws Exception {
+        DrawingBook book = new DrawingBook(new ToneDocument(37, 29));
+        mark(book.current(), 1, 1, 80);
+        book.addPage();
+        mark(book.current(), 2, 2, 90);
+        // Book is [P0(80), P1(90)], select P0
+        book.select(0);
+        // Add 2 pages AFTER current (default): [P0(80), New1, New2, P1(90)], active = 1 (New1)
+        book.addPages(false, 2);
+        check(book.count() == 4 && book.index() == 1 && book.current().tone(1, 1) == 255,
+                "Add 2 pages after current selects first inserted blank page");
+        book.select(0); check(book.current().tone(1, 1) == 80, "Original page 0 stays before inserted pages");
+        book.select(3); check(book.current().tone(2, 2) == 90, "Original page 1 shifts after inserted pages");
+
+        // Add 3 pages BEFORE current (page 3): [P0, New1, New2, B1, B2, B3, P1(90)], active = 3 (B1)
+        book.addPages(true, 3);
+        check(book.count() == 7 && book.index() == 3 && book.current().tone(2, 2) == 255,
+                "Add 3 pages before current selects first inserted blank page");
+        book.select(6); check(book.current().tone(2, 2) == 90, "Original page shifts right by 3");
+
+        // Verify ZIP save/load round-trip with shared blank refs
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        BookCodec.write(out, book.snapshot());
+        DrawingBook restored = BookCodec.read(new ByteArrayInputStream(out.toByteArray()));
+        check(restored.count() == 7 && restored.index() == 6 && restored.current().tone(2, 2) == 90,
+                "Multi-inserted pages survive ZIP round-trip");
+
+        // Respect MAX_PAGES limit
+        DrawingBook nearlyFull = new DrawingBook(new ToneDocument(4, 4));
+        nearlyFull.addPages(false, DrawingBook.MAX_PAGES - 2);
+        check(nearlyFull.count() == DrawingBook.MAX_PAGES - 1, "Can insert up to MAX_PAGES - 1");
+        try {
+            nearlyFull.addPages(false, 2);
+            throw new AssertionError("Allowed exceeding MAX_PAGES");
+        } catch (IOException expected) { }
+        check(nearlyFull.count() == DrawingBook.MAX_PAGES - 1, "Failed insert preserves book");
+    }
+
     private static void diskOffloadAndPresets() throws Exception {
         java.util.List<PagePresets.Preset> manta=PagePresets.forScreen(1920,2560);
         check(manta.size()>=3,"Manta has screen, intermediate, and largest presets");

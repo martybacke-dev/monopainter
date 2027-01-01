@@ -375,7 +375,7 @@ Every brush slot button has two independent tap zones:
   [
     *Inside the Slot Popover:*
     - Tap any pinned sub-brush to switch that slot immediately.
-    - Tap the *↑ / ↓* arrows in the popover header to reorder that brush slot directly on the toolbar (preserving all its sub-brushes).
+    - Use each sub-brush's *↑ / ↓* arrows to reorder the brushes *within* that slot, or tap the *↑ / ↓* arrows in the popover header to reorder the slot itself on the toolbar.
     - Tap *+ Add Brush to Slot* to pin additional favorite brushes into this slot's quick list.
     - Tap *Browse All Brushes…* to open the full 8-category *Brush Catalog* and assign any brush to the slot.
     - Editing a brush updates it globally everywhere it is referenced, so your tuned settings stay consistent across slots.

@@ -6,11 +6,13 @@ with each change; when cutting a release, turn that section into
 
 ## 0.8 (Unreleased)
 
-- **Reorderable brush slots**:
+- **Reorderable brush slots & sub-brushes**:
   - Reorder your toolbar brush slots directly from each slot's quick popover
-    (`▸` / `▾` chevron → **Move up / Move down**) or from **Settings →
-    Toolbar** right below the brush slot count control. Moving a slot preserves
-    all of its sub-brushes and keeps the active brush selected.
+    (`▸` / `▾` chevron → header **↑ / ↓**) or from **Settings → Toolbar** right
+    below the brush slot count control. Moving a slot preserves all of its
+    sub-brushes and keeps the active brush selected.
+  - Reorder the brushes **within any brush slot** using the per-brush **↑ / ↓**
+    arrows right inside that slot's quick popover.
 
 - **Page overview reordering, multi-delete & page management**:
   - **Drag-and-drop reordering**: Long-press any page thumbnail in the **Pages**

@@ -153,6 +153,24 @@ final class BrushSlots {
         else if (entryIndex < s.activeIndex) s.activeIndex--;
     }
 
+    /** Moves sub-brush {@code from} to {@code to} within {@code slotIndex}, keeping the active brush selected. */
+    boolean moveSubBrush(int slotIndex, int from, int to) {
+        Slot s = slot(slotIndex);
+        int count = s.brushIds.size();
+        if (from < 0 || from >= count || to < 0 || to >= count || from == to) {
+            return false;
+        }
+        String moving = s.brushIds.remove(from);
+        s.brushIds.add(to, moving);
+        s.activeIndex = remapIndex(s.activeIndex, from, to);
+        return true;
+    }
+
+    /** Moves sub-brush {@code entryIndex} within {@code slotIndex} by {@code direction} (-1 up, +1 down). */
+    boolean moveSubBrushBy(int slotIndex, int entryIndex, int direction) {
+        return moveSubBrush(slotIndex, entryIndex, entryIndex + direction);
+    }
+
     void onBrushDeleted(String deletedId, String fallbackId) {
         checkValidId(fallbackId);
         for (int i = 0; i < MAX_SLOTS; i++) {

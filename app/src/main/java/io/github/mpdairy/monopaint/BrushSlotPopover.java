@@ -18,7 +18,7 @@ final class BrushSlotPopover extends SidePanel {
     private final int slotIndex;
 
     BrushSlotPopover(PaintActivity app, View anchor, int slotIndex) {
-        super(app, anchor, app.prefs.largeSettingsText() ? 320 : 280);
+        super(app, anchor, app.prefs.largeSettingsText() ? 360 : 320);
         this.slotIndex = slotIndex;
         render();
     }
@@ -108,6 +108,28 @@ final class BrushSlotPopover extends SidePanel {
             row.addView(textCol, new LinearLayout.LayoutParams(0, -2, 1));
 
             if (canRemove) {
+                for (int direction : new int[]{-1, 1}) {
+                    final int targetIndex = entryIndex + direction;
+                    boolean canMove = targetIndex >= 0 && targetIndex < ids.size();
+                    android.widget.ImageButton move = new android.widget.ImageButton(app);
+                    move.setImageResource(direction < 0 ? R.drawable.ic_move_up : R.drawable.ic_move_down);
+                    move.setBackgroundColor(Color.WHITE);
+                    move.setPadding(app.dp(8), app.dp(8), app.dp(8), app.dp(8));
+                    move.setContentDescription("Move " + entry.name + (direction < 0 ? " up" : " down")
+                            + " in slot " + (slotIndex + 1));
+                    Tooltips.set(move, direction < 0 ? "brush_slot.sub_move_up" : "brush_slot.sub_move_down");
+                    Ui.setDimmed(move, canMove, .25f);
+                    move.setOnClickListener(v -> {
+                        if (!canMove) return;
+                        if (app.brushSlots.moveSubBrushBy(slotIndex, entryIndex, direction)) {
+                            app.saveToolState();
+                            app.toolbar.refreshToolSelection();
+                            render();
+                        }
+                    });
+                    row.addView(move, new LinearLayout.LayoutParams(app.dp(34), app.dp(34)));
+                }
+
                 Button remove = new Button(app);
                 remove.setText("×");
                 remove.setTextColor(Color.BLACK);
@@ -125,7 +147,7 @@ final class BrushSlotPopover extends SidePanel {
                     app.toolbar.refreshToolSelection();
                     render();
                 });
-                row.addView(remove, new LinearLayout.LayoutParams(app.dp(36), app.dp(36)));
+                row.addView(remove, new LinearLayout.LayoutParams(app.dp(34), app.dp(34)));
             }
 
             LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);

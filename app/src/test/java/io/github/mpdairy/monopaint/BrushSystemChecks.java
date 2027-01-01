@@ -884,6 +884,31 @@ public final class BrushSystemChecks {
         check(decoded.slots.activeSlot() == 2 && decoded.slots.activeBrushId(2).equals(s1)
                 && decoded.slots.slot(1).brushIds().size() == 2,
                 "Reordered brush slots persist across codec round-trip");
+
+        // Sub-brush reordering within any slot
+        BrushSlots sub = new BrushSlots(4);
+        String b0 = sub.activeBrushId(1);
+        sub.addSubBrush(1, BrushCatalog.ID_NOTE_INK_PEN);
+        sub.addSubBrush(1, BrushCatalog.ID_NOTE_MARKER);
+        // Slot 1 now has [b0, INK_PEN, MARKER], activeIndex = 2 (MARKER)
+        check(!sub.moveSubBrush(1, 0, 0) && !sub.moveSubBrush(1, -1, 1) && !sub.moveSubBrush(1, 0, 3),
+                "Invalid or no-op sub-brush moves return false");
+        check(sub.moveSubBrushBy(1, 2, -1), "Move active sub-brush up succeeds");
+        check(sub.slot(1).activeIndex == 1 && sub.activeBrushId(1).equals(BrushCatalog.ID_NOTE_MARKER)
+                && sub.slot(1).brushIds().get(0).equals(b0)
+                && sub.slot(1).brushIds().get(1).equals(BrushCatalog.ID_NOTE_MARKER)
+                && sub.slot(1).brushIds().get(2).equals(BrushCatalog.ID_NOTE_INK_PEN),
+                "Active sub-brush tracks its new position when moved up");
+        // Move non-active sub-brush 0 past active index 1 -> to index 2: [MARKER, INK_PEN, b0], activeIndex -> 0
+        check(sub.moveSubBrush(1, 0, 2), "Move non-active sub-brush past active succeeds");
+        check(sub.slot(1).activeIndex == 0 && sub.activeBrushId(1).equals(BrushCatalog.ID_NOTE_MARKER)
+                && sub.slot(1).brushIds().get(2).equals(b0),
+                "Active sub-brush index adjusts when another sub-brush moves past it");
+        BrushSystemCodec.Decoded subDecoded = BrushSystemCodec.decode(BrushSystemCodec.encode(catalog, sub));
+        check(subDecoded.slots.slot(1).activeIndex == 0
+                && subDecoded.slots.slot(1).brushIds().get(0).equals(BrushCatalog.ID_NOTE_MARKER)
+                && subDecoded.slots.slot(1).brushIds().get(2).equals(b0),
+                "Reordered sub-brushes persist across codec round-trip");
     }
 
     private static int sampleToneSum(ToolSettings settings, float pressure, float tiltY) {

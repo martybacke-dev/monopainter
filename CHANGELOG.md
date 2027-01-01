@@ -6,6 +6,16 @@ with each change; when cutting a release, turn that section into
 
 ## 0.8 (Unreleased)
 
+- **Lasso clipboard indicator & one-tap cross-page Paste**:
+  - Copying a **Lasso** selection now displays a small clipboard badge and
+    edge arrow (`▸` / `▾`) on the **Lasso** toolbar button so you can see at a
+    glance when something is ready to paste on another layer, page, or painting.
+  - Tap the Lasso button's arrow from *any* tool (or tap the selected Lasso
+    button again) to open the **Clipboard** popup with a live thumbnail preview,
+    pixel dimensions, one-tap **Paste**, and **Clear**.
+  - Tapping outside a pasted selection while another drawing tool is active now
+    cleanly places it without leaving an accidental dot on the canvas.
+
 - **Predictable minimum/maximum brush size limits**:
   - Adjusting a brush's **Maximum** size (in Brush Attributes, the quick
     brush-size sliders, the 3-finger gesture, or the numeric keypad) now stops

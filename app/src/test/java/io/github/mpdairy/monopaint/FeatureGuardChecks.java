@@ -101,6 +101,7 @@ public final class FeatureGuardChecks {
         }
         check(toolbarSrc.contains("refreshLayers()"), "Toolbar.java must maintain the active layer indicator");
         check(toolbarSrc.contains("refreshGrid()"), "Toolbar.java must maintain the guide grid control");
+        check(toolbarSrc.contains("refreshLasso()"), "Toolbar.java must maintain the Lasso clipboard indicator");
         check(Files.exists(Paths.get("app/src/main/res/drawable/ic_grid.xml")), "Drawable ic_grid.xml must exist");
         check(Files.exists(root.resolve("DrawingGuide.java")) && Files.exists(root.resolve("StrokeGuide.java"))
                 && Files.exists(root.resolve("DrawingGuideRenderer.java")) && Files.exists(root.resolve("GridPanel.java")),

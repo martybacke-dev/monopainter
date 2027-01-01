@@ -8,6 +8,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.res.Configuration;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Matrix;
@@ -28,6 +29,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupWindow;
 import android.widget.ScrollView;
@@ -1373,19 +1375,79 @@ public final class PaintActivity extends Activity implements ControlHost {
         closePagePanel(); dismiss(toolPicker); closePaletteEditor();
         BrushSelectionDialog.show(this, slotIndex, addSubBrush);
     }
-    /** Opens Lasso paste action beside the Lasso toolbar button when something is copied. */
+    /** Opens Lasso clipboard actions beside the Lasso toolbar button when something is copied. */
     void showLassoActions() {
         closePagePanel(); dismiss(toolPicker); closePaletteEditor();
-        if (!pad.hasClipboard()) return;
+        SelectionClipboard clip = pad.clipboard();
+        if (clip == null) return;
         View anchor = toolbar.selectionButtons.get("tool:LASSO");
-        SidePanel panel = new SidePanel(this, anchor == null ? toolbar.toolRail : anchor, 220);
-        LinearLayout row = new LinearLayout(this); row.setGravity(Gravity.CENTER_VERTICAL);
-        Button paste = new Button(this); paste.setAllCaps(false); paste.setBackgroundColor(Color.WHITE);
-        paste.setText("Paste"); paste.setContentDescription("Paste copied selection");
+        SidePanel panel = new SidePanel(this, anchor == null ? toolbar.toolRail : anchor, 240);
+        // Header row: title + close button
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView title = new TextView(this);
+        title.setText("Clipboard");
+        title.setTextColor(Color.BLACK);
+        title.setTextSize(15);
+        title.setTypeface(null, Typeface.BOLD);
+        title.setPadding(dp(12), dp(8), dp(8), dp(8));
+        header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+        header.addView(panel.closeButton("Close clipboard actions"), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        panel.panel.addView(header);
+
+        // Thumbnail preview of the copied selection
+        int[] outSize = new int[2];
+        int[] pixels = clip.renderPreviewPixels(dp(200), dp(120), outSize);
+        Bitmap previewBmp = Bitmap.createBitmap(pixels, outSize[0], outSize[1], Bitmap.Config.ARGB_8888);
+        FrameLayout previewFrame = new FrameLayout(this);
+        previewFrame.setBackground(Ui.outline(1, 0xffaaaaaa, dp(4)));
+        previewFrame.setPadding(dp(6), dp(6), dp(6), dp(6));
+        ImageView preview = new ImageView(this);
+        preview.setImageBitmap(previewBmp);
+        preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        preview.setContentDescription("Copied selection preview, " + clip.width + " by " + clip.height + " pixels");
+        FrameLayout.LayoutParams imgLp = new FrameLayout.LayoutParams(outSize[0], outSize[1], Gravity.CENTER);
+        previewFrame.addView(preview, imgLp);
+        LinearLayout.LayoutParams frameLp = new LinearLayout.LayoutParams(-1, Math.max(dp(56), outSize[1] + dp(16)));
+        frameLp.setMargins(dp(10), dp(2), dp(10), dp(4));
+        panel.panel.addView(previewFrame, frameLp);
+
+        TextView dims = new TextView(this);
+        dims.setText(clip.width + " × " + clip.height + " px");
+        dims.setTextColor(0xff555555);
+        dims.setTextSize(12);
+        dims.setGravity(Gravity.CENTER_HORIZONTAL);
+        dims.setPadding(dp(10), 0, dp(10), dp(6));
+        panel.panel.addView(dims);
+
+        // Action row: Paste + Clear
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setPadding(dp(10), dp(2), dp(10), dp(10));
+        Button paste = new Button(this);
+        paste.setAllCaps(false);
+        paste.setText("Paste");
+        paste.setTextColor(Color.BLACK);
+        paste.setBackground(Ui.outline(dp(2), Color.BLACK, dp(4)));
+        paste.setContentDescription("Paste copied selection onto this page");
         paste.setOnClickListener(v -> { panel.popup.dismiss(); pad.pasteSelection(); });
-        row.addView(paste, new LinearLayout.LayoutParams(0, dp(48), 1));
-        row.addView(panel.closeButton("Close lasso actions"), new LinearLayout.LayoutParams(dp(48), dp(48)));
-        panel.panel.addView(row);
+        LinearLayout.LayoutParams pasteLp = new LinearLayout.LayoutParams(0, dp(46), 1.4f);
+        pasteLp.rightMargin = dp(8);
+        actions.addView(paste, pasteLp);
+
+        Button clear = new Button(this);
+        clear.setAllCaps(false);
+        clear.setText("Clear");
+        clear.setTextColor(Color.BLACK);
+        clear.setBackground(Ui.outline(1, 0xff888888, dp(4)));
+        clear.setContentDescription("Clear copied selection from clipboard");
+        clear.setOnClickListener(v -> {
+            panel.popup.dismiss();
+            pad.clearClipboard();
+            message("Clipboard cleared.");
+        });
+        actions.addView(clear, new LinearLayout.LayoutParams(0, dp(46), 1f));
+        panel.panel.addView(actions);
         panel.show();
     }
     private FontCatalog fontCatalog;

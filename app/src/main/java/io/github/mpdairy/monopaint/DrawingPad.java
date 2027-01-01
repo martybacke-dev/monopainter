@@ -835,6 +835,7 @@ final class DrawingPad extends View {
             if (handle == FloatingSelection.PASTE) { pasteSelection(); return false; }
             if (handle != FloatingSelection.NONE) { grabSelection(event, index, handle); return true; }
             placeSelection();
+            if (app.library == null || !app.library.current().tool.selects) return false;
         }
         if (floatingText != null) {
             return handleFloatingTextPenDown(event, index);
@@ -1779,6 +1780,8 @@ final class DrawingPad extends View {
     boolean hasSelection() { return selection != null; }
     /** Whether a copied selection is ready to paste. */
     boolean hasClipboard() { return clipboard != null; }
+    /** The active copied selection clipboard, or null when empty. */
+    SelectionClipboard clipboard() { return clipboard; }
     /** How many view pixels a page pixel spans. */
     private float pageScale() { return pageToView.mapRadius(1); }
     /** The visible page rectangle in page coordinates, inset for handle badges. */
@@ -2010,7 +2013,19 @@ final class DrawingPad extends View {
             eraseGuide(); drawSelectionFrame(); flush(true);
             startSelectionMarch();
         }
+        if (app.toolbar != null) app.toolbar.refreshLasso();
         app.message("Copied.");
+    }
+    /** Clears the copied selection clipboard and updates the Lasso toolbar indicator. */
+    void clearClipboard() {
+        if (clipboard == null) return;
+        clipboard = null;
+        if (selection != null) {
+            stopSelectionMarch(true);
+            eraseGuide(); drawSelectionFrame(); flush(true);
+            startSelectionMarch();
+        }
+        if (app.toolbar != null) app.toolbar.refreshLasso();
     }
     /** Pastes the copied selection as a new floating selection with full transform controls. */
     void pasteSelection() {

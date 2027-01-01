@@ -121,6 +121,45 @@ final class SelectionClipboard {
         return pasted;
     }
 
+    /**
+     * Renders a dithered preview of this clipboard's pixels fitted into {@code maxWidth × maxHeight}
+     * over white paper, using box-averaging when downscaling so thin strokes remain visible.
+     * Writes the resulting dimensions into {@code outSize[0]} (width) and {@code outSize[1]} (height).
+     */
+    int[] renderPreviewPixels(int maxWidth, int maxHeight, int[] outSize) {
+        if (maxWidth <= 0 || maxHeight <= 0) throw new IllegalArgumentException("Invalid preview bounds");
+        float scale = Math.min(4f, Math.min((float) maxWidth / width, (float) maxHeight / height));
+        int outW = Math.max(1, Math.min(maxWidth, Math.round(width * scale)));
+        int outH = Math.max(1, Math.min(maxHeight, Math.round(height * scale)));
+        outSize[0] = outW;
+        outSize[1] = outH;
+        int[] pixels = new int[outW * outH];
+        for (int y = 0; y < outH; y++) {
+            int sy0 = y * height / outH;
+            int sy1 = Math.max(sy0 + 1, Math.min(height, (y + 1) * height / outH));
+            for (int x = 0; x < outW; x++) {
+                int sx0 = x * width / outW;
+                int sx1 = Math.max(sx0 + 1, Math.min(width, (x + 1) * width / outW));
+                long sumGray = 0;
+                int count = 0;
+                for (int sy = sy0; sy < sy1; sy++) {
+                    int row = sy * width;
+                    for (int sx = sx0; sx < sx1; sx++) {
+                        int i = row + sx;
+                        int a = alpha[i] & 255;
+                        int t = tones[i] & 255;
+                        int gray = a == 0 ? 255 : (255 * (255 - a) + t * a + 127) / 255;
+                        sumGray += gray;
+                        count++;
+                    }
+                }
+                int avg = count > 0 ? (int) ((sumGray + count / 2) / count) : 255;
+                pixels[y * outW + x] = DotPattern.pixel(Math.max(0, Math.min(255, avg)), x, y);
+            }
+        }
+        return pixels;
+    }
+
     private static float clamp(float value, float min, float max) {
         return Math.max(min, Math.min(max, value));
     }

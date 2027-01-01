@@ -5,7 +5,7 @@ import java.util.Arrays;
 public final class SelectionChecks {
     public static void main(String[] args) {
         liftAndMove(); unmovedPlacesNothing(); loopShape(); quarterTurn(); scaleHoldsCorner(); handles();
-        deleteSelection(); fillSelection(); maskSelection(); fillPastedDoesNotMutateClipboard(); copyAndPaste(); multiPasteRepeatsTransform(); pasteAcrossPages();
+        deleteSelection(); fillSelection(); maskSelection(); fillPastedDoesNotMutateClipboard(); copyAndPaste(); multiPasteRepeatsTransform(); pasteAcrossPages(); clipboardPreview();
         importAsLayer(); importOntoLayer(); emptyLoop(); importedGrays();
         contoursRect(); contoursTriangle(); contoursIslands(); contoursTransformed();
         freestyleResizeAndLockToggle();
@@ -430,6 +430,22 @@ public final class SelectionChecks {
         check(firstPaste.fill(200), "Pasted selection can be filled");
         FloatingSelection secondPaste = clipboard.paste(doc, 10, 10, 60, 50);
         check((secondPaste.tones[0] & 255) == 40, "Filling a pasted selection does not alter clipboard pixels");
+    }
+    private static void clipboardPreview() {
+        ToneDocument doc = square();
+        FloatingSelection lifted = FloatingSelection.lift(doc, box(10, 10, 70, 60), 4);
+        SelectionClipboard clipboard = SelectionClipboard.copy(lifted, doc);
+        int[] outSize = new int[2];
+        int[] pixels = clipboard.renderPreviewPixels(100, 60, outSize);
+        check(outSize[0] > 0 && outSize[0] <= 100 && outSize[1] > 0 && outSize[1] <= 60,
+                "Preview fits within requested bounds");
+        check(pixels.length == outSize[0] * outSize[1], "Preview pixel array matches output dimensions");
+        boolean hasInk = false;
+        for (int p : pixels) {
+            check(p == 0xffffffff || p == 0xff000000, "Preview pixels are calibrated binary e-ink dots");
+            if (p == 0xff000000) hasInk = true;
+        }
+        check(hasInk, "Preview renders dark ink from copied selection");
     }
     private static void check(boolean condition, String message) { if (!condition) throw new AssertionError(message); }
 }

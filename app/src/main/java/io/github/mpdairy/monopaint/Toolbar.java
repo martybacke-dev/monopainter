@@ -38,7 +38,7 @@ final class Toolbar {
     final TextView sidePageLabel;
     /** Selectable buttons by key: {@code slot:<index>} for brush slots, {@code tool:<TOOL>} for utility tools. */
     final Map<String, ToolButton> selectionButtons = new LinkedHashMap<>();
-    ToolButton textButton, layersButton, gridButton, zoomButton;
+    ToolButton textButton, layersButton, gridButton, zoomButton, lassoButton;
     LinearLayout sidebarPalette;
     final ArrayList<PaletteSwatch> sidebarSwatches = new ArrayList<>();
     /** Progress text for long operations such as fills. */
@@ -268,7 +268,15 @@ final class Toolbar {
             app.selectUtilityTool(tool);
         });
         Tooltips.set(button, toolTooltipKey(tool));
+        if (tool == ToolSettings.Tool.LASSO) {
+            lassoButton = button;
+            button.arrowBottom = landscape();
+            button.overlay = (canvas, btn) -> {
+                if (app.pad != null && app.pad.hasClipboard()) drawClipboardBadge(canvas, btn);
+            };
+        }
         presentTool(button, remembered);
+        if (tool == ToolSettings.Tool.LASSO) refreshLasso();
     }
     private static String toolTooltipKey(ToolSettings.Tool tool) {
         switch (tool) {
@@ -332,7 +340,35 @@ final class Toolbar {
             button.iconOnly(unchosenShapes ? R.drawable.ic_shapes : ToolIcons.of(settings));
         }
         button.setContentDescription(unchosenShapes ? "Shapes. Tap to choose a shape."
-                : settings.description() + ". Tap to select; tap again for settings.");
+                : settings.tool == ToolSettings.Tool.LASSO
+                        ? lassoDescription(app.pad != null && app.pad.hasClipboard())
+                        : settings.description() + ". Tap to select; tap again for settings.");
+    }
+
+    /** Updates the Lasso button's clipboard indicator badge and one-tap paste chevron. */
+    void refreshLasso() {
+        if (lassoButton == null) return;
+        boolean hasClip = app.pad != null && app.pad.hasClipboard();
+        boolean landscape = landscape();
+        Runnable change = () -> {
+            lassoButton.arrowBottom = landscape;
+            lassoButton.settingsArrow = hasClip ? app.getDrawable(R.drawable.ic_chevron) : null;
+            lassoButton.arrowAction = hasClip ? app::showLassoActions : null;
+            lassoButton.iconOffset = hasClip ? (landscape ? 0 : -6) : -4;
+            lassoButton.setContentDescription(lassoDescription(hasClip));
+        };
+        if (lassoButton.getWidth() > 0 && app.selectionFeedback != null) {
+            app.selectionFeedback.update(lassoButton, change);
+        } else {
+            change.run();
+            lassoButton.invalidate();
+        }
+    }
+
+    private static String lassoDescription(boolean hasClipboard) {
+        return hasClipboard
+                ? "Lasso, selection copied to clipboard. Tap to select; tap arrow or tap again to paste or clear."
+                : "Lasso. Tap to select.";
     }
 
     /** Static background for a toolbar control; the outline shows selection only without fast feedback. */
@@ -409,6 +445,28 @@ final class Toolbar {
     /** The padlock in the Zoom button's corner; open when pinch and pan are allowed. */
     private static void drawLock(Canvas canvas, ToolButton button, boolean locked) {
         drawCornerLock(canvas, button, button.getWidth() - dp(button, 16), dp(button, 4), locked);
+    }
+    /** Small clipboard badge in the Lasso button's top-left corner while a copied selection is ready to paste. */
+    private static void drawClipboardBadge(Canvas canvas, ToolButton button) {
+        Paint paint = new Paint();
+        float left = dp(button, 4), top = dp(button, 4);
+        float w = dp(button, 12), h = dp(button, 15);
+        paint.setColor(Color.WHITE);
+        canvas.drawRect(left - dp(button, 2), top - dp(button, 1), left + w + dp(button, 2), top + h + dp(button, 2), paint);
+        // Board outline
+        paint.setColor(Color.BLACK);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(dp(button, 1.8f));
+        paint.setAntiAlias(true);
+        canvas.drawRoundRect(left, top + dp(button, 2.5f), left + w, top + h, dp(button, 1.5f), dp(button, 1.5f), paint);
+        // Clip tab at top center
+        paint.setStyle(Paint.Style.FILL);
+        canvas.drawRoundRect(left + dp(button, 3), top, left + w - dp(button, 3), top + dp(button, 4.5f), dp(button, 1), dp(button, 1), paint);
+        // Content lines
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(dp(button, 1.4f));
+        canvas.drawLine(left + dp(button, 3), top + dp(button, 8), left + w - dp(button, 3), top + dp(button, 8), paint);
+        canvas.drawLine(left + dp(button, 3), top + dp(button, 11.5f), left + w - dp(button, 3), top + dp(button, 11.5f), paint);
     }
     /** The guided-drawing padlock in the Grid button's top-left corner; closed when guided drawing is active. */
     private static void drawGridLock(Canvas canvas, ToolButton button, boolean locked) {

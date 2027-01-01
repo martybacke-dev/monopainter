@@ -145,6 +145,8 @@ public final class FeatureGuardChecks {
                 "TimelapseRecorder and TimelapseEncoder must exist");
         check(Files.exists(root.resolve("TextureLibrary.java")) && Files.exists(root.resolve("TexturePickerDialog.java")),
                 "TextureLibrary and TexturePickerDialog must exist");
+        check(Files.exists(root.resolve("BrushSizeSliders.java")) && Files.exists(root.resolve("BrushSizeSliderView.java")),
+                "BrushSizeSliders and BrushSizeSliderView must exist");
         check(Files.exists(Paths.get("app/src/main/res/drawable/ic_timelapse.xml")), "Drawable ic_timelapse.xml must exist");
     }
 

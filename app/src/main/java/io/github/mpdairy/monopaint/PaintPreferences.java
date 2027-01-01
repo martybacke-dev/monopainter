@@ -64,6 +64,19 @@ final class PaintPreferences {
     void setBrushCursorThickness(int px) {
         store.edit().putInt("brush_cursor_thickness", BrushCursor.clampThickness(px)).apply();
     }
+    /** Whether the pen-only quick brush-size sliders beside the side panel are active. */
+    boolean brushSizeSlidersEnabled() { return flag("brush_size_sliders_enabled", BrushSizeSliders.DEFAULT_ENABLED); }
+    void setBrushSizeSlidersEnabled(boolean value) { setFlag("brush_size_sliders_enabled", value); }
+    /** Whether the quick brush-size sliders appear only when the pen is within hover range. */
+    boolean brushSizeSlidersHoverOnly() { return flag("brush_size_sliders_hover_only", BrushSizeSliders.DEFAULT_HOVER_ONLY); }
+    void setBrushSizeSlidersHoverOnly(boolean value) { setFlag("brush_size_sliders_hover_only", value); }
+    /** Resting opacity of the quick brush-size sliders (15-100%, default 25% faint). */
+    int brushSizeSlidersOpacity() {
+        return BrushSizeSliders.clampOpacity(store.getInt("brush_size_sliders_opacity", BrushSizeSliders.DEFAULT_OPACITY));
+    }
+    void setBrushSizeSlidersOpacity(int percent) {
+        store.edit().putInt("brush_size_sliders_opacity", BrushSizeSliders.clampOpacity(percent)).apply();
+    }
     /** Default paper texture for new blank drawings; None by default. */
     PaperTexture.Config defaultPaperTexture() {
         String name = store.getString("paper_texture", PaperTexture.Type.NONE.name());

@@ -293,6 +293,7 @@ final class Toolbar {
             ToolButton button = selectionButtons.get("tool:" + tool);
             if (button != null) presentTool(button, library().builtin(tool));
         }
+        if (app.brushSizeSliders != null) app.brushSizeSliders.syncFromTool();
         String selected = selectedKey();
         for (Map.Entry<String, ToolButton> entry : selectionButtons.entrySet())
             entry.getValue().mark(entry.getKey().equals(selected));

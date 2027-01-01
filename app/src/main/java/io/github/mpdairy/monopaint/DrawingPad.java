@@ -899,6 +899,7 @@ final class DrawingPad extends View {
                 app.prefs.smoothEdges() || app.isActiveSmoothBrush(),
                 settings.tool.flowing ? (settings.holdsInk() ? paint.brushInk : null) : watercolor ? paint.brushLoad : null,
                 calligraphy, downX, downY, app.activeDryMode(), app.isActiveTiltPencil());
+        if (app.brushSizeSliders != null) app.brushSizeSliders.onStrokeActiveChanged(true);
         strokeGuide.begin(document.guide(), document.width, document.height,
                 samplePoint[0], samplePoint[1], dp(8) / pageScale());
         if (settings.effectiveCursorMode(app.prefs.brushCursorMode()) == ToolSettings.CursorMode.DRAWING) {
@@ -1510,6 +1511,7 @@ final class DrawingPad extends View {
         strokeGuide.finish((gx, gy, gp, gtx, gty) -> stroke.sample(gx, gy, gp, gtx, gty));
         boolean changed = stroke.finish(); stroke = null; pointer = -1;
         lastStrokeEndedMs = SystemClock.uptimeMillis();
+        if (app.brushSizeSliders != null) app.brushSizeSliders.onStrokeActiveChanged(false);
         if (cursorStrokeActive) {
             brushCursor.erase(presented(), this::queueView);
             cursorStrokeActive = false;

@@ -107,6 +107,7 @@ public final class PaintActivity extends Activity implements ControlHost {
     View canvasSpacer;
     TextView rotationBadge, timelapseBadge;
     LinearLayout guideEditBanner;
+    BrushSizeSliderView brushSizeSliders;
     TimelapseRecorder timelapse;
     QuarterTurnLayout paletteFrame, orientationFrame;
     PanelPreviewLayout previewFrame;
@@ -269,6 +270,8 @@ public final class PaintActivity extends Activity implements ControlHost {
         android.widget.FrameLayout.LayoutParams editParams = new android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         editParams.setMargins(dp(12), dp(12), dp(12), dp(12));
         canvasFrame.addView(guideEditBanner, editParams);
+        brushSizeSliders = new BrushSizeSliderView(this);
+        canvasFrame.addView(brushSizeSliders, new android.widget.FrameLayout.LayoutParams(dp(110), dp(360), Gravity.TOP | Gravity.START));
         canvasSpacer = new View(this);
         canvasSpacer.setClickable(false);
         canvasSpacer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -280,7 +283,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         stage.addView(root, new android.widget.FrameLayout.LayoutParams(-1, -1));
         orientationFrame = new QuarterTurnLayout(this);
         orientationFrame.addView(stage);
-        orientationFrame.afterLayout = () -> { positionRotationBadge(); positionTimelapseBadge(); positionGuideEditBanner(); pad.disconnectDisplay(); pad.updateViewport(); pad.post(pad::connectDisplay); };
+        orientationFrame.afterLayout = () -> { positionRotationBadge(); positionTimelapseBadge(); positionGuideEditBanner(); positionBrushSizeSliders(); pad.disconnectDisplay(); pad.updateViewport(); pad.post(pad::connectDisplay); };
         previewFrame = new PanelPreviewLayout(this);
         previewFrame.addView(orientationFrame);
         previewFrame.setRotationHint(rotateButton, menuButton, dp(48), dp(8));
@@ -347,6 +350,28 @@ public final class PaintActivity extends Activity implements ControlHost {
         bp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         bp.setMargins(leftInset + m, topInset + m, rightInset + m, m);
         guideEditBanner.setLayoutParams(bp);
+    }
+    /** Places the pen-only brush-size sliders right against the side panel, or at the screen edge when hidden. */
+    void positionBrushSizeSliders() {
+        if (brushSizeSliders == null || canvasFrame == null) return;
+        boolean colors = fullscreen == null || fullscreen.colorsVisible();
+        boolean tools = fullscreen == null || fullscreen.toolsVisible();
+        int topInset = landscape ? (tools ? dp(64) : 0) : (colors ? dp(48) : 0);
+        int leftInset = landscape ? (colors && !toolboxRight ? dp(48) : 0) : (tools && !toolboxRight ? dp(64) : 0);
+        int rightInset = landscape ? (colors && toolboxRight ? dp(48) : 0) : (tools && toolboxRight ? dp(64) : 0);
+        int frameH = canvasFrame.getHeight();
+        int availH = frameH > 0 ? Math.max(dp(240), frameH - topInset) : dp(640);
+        int sliderH = Math.max(dp(260), Math.min(dp(560), Math.round(availH * 0.50f)));
+        sliderH = Math.min(sliderH, Math.max(dp(180), availH - dp(16)));
+        int topMargin = topInset + Math.max(0, (availH - sliderH) / 2);
+        android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) brushSizeSliders.getLayoutParams();
+        lp.width = dp(110);
+        lp.height = sliderH;
+        lp.gravity = Gravity.TOP | (toolboxRight ? Gravity.END : Gravity.START);
+        lp.setMargins(leftInset, topMargin, rightInset, 0);
+        brushSizeSliders.setAlignEnd(toolboxRight);
+        brushSizeSliders.setLayoutParams(lp);
+        brushSizeSliders.syncFromTool();
     }
 
     /** Starts timelapse recording with the chosen mode and appearance. */
@@ -875,6 +900,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         else body.addView(toolbar.sidePanel, right ? body.getChildCount() : 0, new LinearLayout.LayoutParams(dp(64), -1));
         canvasSpacer.setLayoutParams(new LinearLayout.LayoutParams(landscape ? -1 : 0, landscape ? 0 : -1, 1));
         positionRotationBadge();
+        positionBrushSizeSliders();
         arrangeHeader(right);
         toolbar.rebuildTools();
         fullscreen.applyVisibility();
@@ -991,6 +1017,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         finally { physicalPenEvent = previous; }
     }
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (brushSizeSliders != null) brushSizeSliders.onGlobalHover(event);
         MotionEvent previous = physicalPenEvent; physicalPenEvent = event;
         try { return super.dispatchGenericMotionEvent(event); }
         finally { physicalPenEvent = previous; }
@@ -1004,6 +1031,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         if (tooltips != null) tooltips.dismiss();
         closePagePanel(); closePaletteEditor(); setPickingShade(false);
         dismiss(filePopup); dismiss(layersPopup); dismiss(gridPopup); dismiss(toolPicker);
+        if (brushSizeSliders != null) brushSizeSliders.updateVisibility();
     }
     /** Whether a panel or prompt covers the canvas, so direct presentation must pause. */
     boolean canvasCovered() {
@@ -1214,6 +1242,64 @@ public final class PaintActivity extends Activity implements ControlHost {
         ToolSettings current = library.current();
         ToolSettings changed = BrushSizeGesture.applySizeAndAngle(current, target, value, applySize, angle, applyAngle);
         if (changed != current) editActiveBrush(changed);
+    }
+    /** Applies a live brush-size change from {@link BrushSizeSliderView} without disk churn. */
+    void previewQuickBrushSize(BrushSizeSliders.Slider slider, int value) {
+        if (slider == BrushSizeSliders.Slider.NONE || library == null) return;
+        int active = brushSlots == null ? -1 : brushSlots.activeSlot();
+        if (slider == BrushSizeSliders.Slider.SINGLE && active >= 0) {
+            BrushCatalog.BrushEntry entry = brushEntryForSlot(active);
+            if (entry != null && entry.noteProfile != null) {
+                if (entry.noteProfile.setActiveStepIndex(value)) {
+                    ToolSettings updated = entry.noteProfile.toToolSettings()
+                            .cursor(entry.settings.cursorMode, entry.settings.ignoreSystemCursor);
+                    brushCatalog.edit(entry.id, updated);
+                    library.edit(entry.settings);
+                }
+                return;
+            }
+            if (entry != null && entry.technicalPencil) {
+                int px = BrushCatalog.technicalWidthPx(value);
+                if (px != entry.settings.maximum) {
+                    ToolSettings updated = entry.settings.size(px).minimum(px).options(px, true, false);
+                    brushCatalog.edit(entry.id, updated);
+                    library.edit(entry.settings);
+                }
+                return;
+            }
+            if (entry != null && entry.technicalFineliner) {
+                int px = BrushCatalog.finelinerWidthPx(value);
+                if (px != entry.settings.maximum) {
+                    ToolSettings updated = entry.settings.size(px).minimum(px);
+                    brushCatalog.edit(entry.id, updated);
+                    library.edit(entry.settings);
+                }
+                return;
+            }
+        }
+        ToolSettings current = library.current();
+        ToolSettings updated;
+        if (slider == BrushSizeSliders.Slider.MIN) {
+            updated = BrushSizeSliders.applyMin(current, value);
+        } else if (slider == BrushSizeSliders.Slider.MAX) {
+            updated = BrushSizeSliders.applyMax(current, value);
+        } else {
+            updated = BrushSizeSliders.applySingleWidth(current, value);
+        }
+        if (updated != null && updated != current) {
+            if (active >= 0) {
+                BrushCatalog.BrushEntry entry = brushEntryForSlot(active);
+                brushCatalog.edit(entry.id, updated);
+                library.edit(entry.settings);
+            } else {
+                library.edit(updated);
+            }
+        }
+    }
+    /** Persists brush size and refreshes toolbar captions after a quick-slider drag completes. */
+    void finishQuickBrushSizeDrag() {
+        saveToolState();
+        toolbar.refreshToolSelection();
     }
     void deleteCustomBrush(String brushId) {
         brushCatalog.delete(brushId);

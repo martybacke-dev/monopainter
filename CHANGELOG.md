@@ -6,6 +6,21 @@ with each change; when cutting a release, turn that section into
 
 ## 0.8 (Unreleased)
 
+- **Pen-only quick brush size sliders**:
+  - Added slim, vertically centered **Min** (top) and **Max** (bottom) brush
+    size sliders right against the side control panel (snapping to the screen
+    edge whenever the side panel is hidden).
+  - Strictly **pen-only**: fingers and resting palms pass right through to the
+    canvas without moving the sliders.
+  - Active for all brushes, the eraser, and the blending stump (single-width
+    brushes show one slider; Fill, Shapes, and Lasso hide the sliders).
+    Dragging down reduces size; dragging up increases size with a live size
+    readout beside the thumb.
+  - Configurable in **Settings → Quick brush size sliders**: toggle active/off
+    (on by default), choose **On pen hover** (default) or **Always on**, and
+    adjust resting opacity (faint 25% by default; darkens to crisp solid black
+    when the pen hovers over or drags a slider).
+
 - **Custom Shapes tab, Lasso capture, PNG/GIF, `.zip` & Supernote `.snstk` stickers**:
   - Added a **Built-in | Custom** tab bar to the **Shapes** panel.
   - **Add from Canvas (`+ Lasso`)**: Lasso any artwork across all visible

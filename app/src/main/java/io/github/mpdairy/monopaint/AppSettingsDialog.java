@@ -164,6 +164,7 @@ final class AppSettingsDialog {
             cursorPreview.invalidate();
             Ui.setDimmed(resetCursorThickness, false, 0.35f);
         });
+        quickBrushSizeSlidersSection();
         if (Device.supernote()) screenDrawing();
         CheckBox simulate = new CheckBox(app);
         if (app.canSimulate()) {
@@ -187,6 +188,61 @@ final class AppSettingsDialog {
         manualRotation.setOnClickListener(v -> { dialog.dismiss(); app.requestQuarter(app.landscape ? 0 : 3); });
     }
     private int dp(float value) { return app.dp(value); }
+    /** Pen-only min/max brush-size sliders beside the side panel. */
+    private void quickBrushSizeSlidersSection() {
+        label("Quick brush size sliders");
+        CheckBox enabled = new CheckBox(app);
+        enabled.setText("Show pen-only size sliders");
+        enabled.setContentDescription("Show pen-only brush size sliders");
+        enabled.setChecked(prefs.brushSizeSlidersEnabled());
+        Tooltips.set(enabled, "settings.size_sliders_enabled");
+        content.addView(enabled);
+
+        RadioGroup activation = SettingsForm.pair(app, "On pen hover", "Always on",
+                !prefs.brushSizeSlidersHoverOnly(), alwaysOn -> {
+                    prefs.setBrushSizeSlidersHoverOnly(!alwaysOn);
+                    if (app.brushSizeSliders != null) app.brushSizeSliders.refreshSettings();
+                });
+        activation.getChildAt(0).setContentDescription("Show size sliders only on pen hover");
+        activation.getChildAt(1).setContentDescription("Always show size sliders");
+        Tooltips.set(activation.getChildAt(0), "settings.size_sliders_hover");
+        Tooltips.set(activation.getChildAt(1), "settings.size_sliders_always");
+        content.addView(activation);
+
+        int currentOpacity = prefs.brushSizeSlidersOpacity();
+        TextView opacityLabel = new TextView(app);
+        opacityLabel.setText("Slider opacity\n" + BrushSizeSliders.opacityDescription(currentOpacity));
+        SeekBar opacityBar = new SeekBar(app);
+        opacityBar.setContentDescription("Brush size slider opacity");
+        opacityBar.setMax(BrushSizeSliders.MAX_OPACITY - BrushSizeSliders.MIN_OPACITY);
+        opacityBar.setProgress(currentOpacity - BrushSizeSliders.MIN_OPACITY);
+        SettingsForm.sliderRow(content, opacityLabel, opacityBar, prefs.largeSettingsText());
+        View opacityRow = content.getChildAt(content.getChildCount() - 1);
+        Tooltips.set(opacityRow, "settings.size_sliders_opacity");
+        Tooltips.set(opacityBar, "settings.size_sliders_opacity");
+        Ui.onProgress(opacityBar, progress -> {
+            int pct = BrushSizeSliders.MIN_OPACITY + progress;
+            prefs.setBrushSizeSlidersOpacity(pct);
+            opacityLabel.setText("Slider opacity\n" + BrushSizeSliders.opacityDescription(pct));
+            if (app.brushSizeSliders != null) app.brushSizeSliders.refreshSettings();
+        });
+
+        Runnable syncEnabled = () -> {
+            boolean on = prefs.brushSizeSlidersEnabled();
+            Ui.setDimmed(activation, on, 0.35f);
+            Ui.setDimmed(opacityRow, on, 0.35f);
+            opacityBar.setEnabled(on);
+            for (int i = 0; i < activation.getChildCount(); i++) activation.getChildAt(i).setEnabled(on);
+        };
+        syncEnabled.run();
+        enabled.setOnCheckedChangeListener((button, checked) -> {
+            prefs.setBrushSizeSlidersEnabled(checked);
+            syncEnabled.run();
+            if (app.brushSizeSliders != null) app.brushSizeSliders.refreshSettings();
+        });
+        content.addView(SettingsForm.hintText(app,
+                "Minimal pen-only min/max sliders along the side panel for brushes, eraser, and blending stump. Ignores fingers."));
+    }
     /** Fast e-ink or Android drawing, with the firmware build so a report can name it. */
     private void screenDrawing() {
         label("Screen drawing");

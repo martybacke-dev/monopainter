@@ -50,6 +50,7 @@ final class FullscreenController {
                 app.positionRotationBadge();
                 app.positionTimelapseBadge();
                 app.positionGuideEditBanner();
+                app.positionBrushSizeSliders();
                 if(!hidingTools.isEmpty()) app.pad.eraseFastInk(hidingTools);
                 if(!hidingColors.isEmpty()) app.pad.eraseFastInk(hidingColors);
                 app.pad.invalidate();

@@ -15,4 +15,7 @@ When the user approves a User's Guide update:
 
 ## Queued Items
 
-*(None — all recent changes are incorporated in the current User's Guide.)*
+- **Per-page remembered brush, settings, color, and wetness** (`01663b7`):
+  - While a painting is open, each page remembers the last-used brush (or utility tool), brush settings (including Supernote Note pen presets), color, transparent/opaque mode, watercolor mode, canvas wetness, erase mode, and masking fluid mode, restoring them automatically when returning to that page.
+  - Reordering, duplicating, inserting, or deleting pages keeps remembered tool states aligned with their pages; untouched or newly added pages keep the current brush/color until you leave them.
+  - Session-only: opening or creating another painting wipes all per-page remembered tool states.

@@ -694,11 +694,55 @@ public final class PaintActivity extends Activity implements ControlHost {
         if (replacement == null) { pad.replace(null); return; }
         pad.finishStroke(); book = replacement; pad.showPage(book.current()); updatePages(); pad.post(fullscreen::pageChanged);
     }
+    void rememberCurrentPageTools() {
+        if (book == null || library == null || brushCatalog == null || brushSlots == null) return;
+        book.setToolState(PageToolState.capture(paint, library, brushCatalog, brushSlots));
+    }
+    void restoreCurrentPageTools() {
+        if (book == null || library == null || brushCatalog == null || brushSlots == null) return;
+        PageToolState saved = book.toolState();
+        if (saved == null) return;
+        setPickingShade(false);
+        saved.restoreTools(library, brushCatalog, brushSlots);
+        boolean nextErase = saved.eraseMode && library.current().supportsEraseMode();
+        if (shadePicker != null && (paint.gray != saved.gray || paint.eraseMode != nextErase || paint.maskingFluid != saved.maskingFluid)) {
+            updateColorBar(() -> {
+                paint.gray = saved.gray;
+                paint.eraseMode = nextErase;
+                paint.maskingFluid = saved.maskingFluid;
+            });
+        } else {
+            paint.gray = saved.gray;
+            paint.eraseMode = nextErase;
+            paint.maskingFluid = saved.maskingFluid;
+        }
+        if (wetnessBar != null) {
+            wetnessBar.applyRestored(saved.wetness, saved.wetCanvas);
+        } else {
+            paint.wetness = saved.wetness;
+            paint.wetCanvas = saved.wetCanvas;
+        }
+        paint.transparentPaint = saved.transparentPaint;
+        paint.watercolor = saved.watercolor;
+        loadInk(paint.gray);
+        if (maskButton != null) {
+            maskButton.mark(paint.maskingFluid);
+            maskButton.setContentDescription(paint.maskingFluid
+                    ? "Masking fluid. Erase to rub it off; hold to peel it all off."
+                    : "Masking fluid. Hold to peel it all off.");
+        }
+        refreshPaintModes();
+        if (toolbar != null) toolbar.refreshToolSelection();
+        else refreshEraseControl();
+        if (paletteEditor != null) paletteEditor.colorChanged(paint.gray);
+        saveToolState();
+    }
     void changePage(int index) {
         if (busy() || index < 0 || index >= book.count()) return;
         int previous = book.index();
         pad.finishStroke(); pad.dryWet();
-        try { book.select(index); pad.showPage(book.current()); updatePages(); recovery(); fullscreen.pageChanged(); }
+        if (index != previous) rememberCurrentPageTools();
+        try { book.select(index); pad.showPage(book.current()); if (index != previous) restoreCurrentPageTools(); updatePages(); recovery(); fullscreen.pageChanged(); }
         catch (java.io.IOException error) { message("Could not open page: " + error.getMessage()); return; }
         int dir = Integer.compare(index, previous);
         if (dir != 0) schedulePreload(index + dir);
@@ -751,7 +795,8 @@ public final class PaintActivity extends Activity implements ControlHost {
     private void pageEdit(String verb, BookEdit edit) {
         if (busy()) return;
         pad.finishStroke(); pad.dryWet();
-        try { edit.run(); pad.showPage(book.current()); updatePages(); recovery(); fullscreen.pageChanged(); }
+        rememberCurrentPageTools();
+        try { edit.run(); pad.showPage(book.current()); restoreCurrentPageTools(); updatePages(); recovery(); fullscreen.pageChanged(); }
         catch (java.io.IOException error) { message("Could not " + verb + " page: " + error.getMessage()); }
     }
     /** The compact layout's Pages box: the page row with Add page, above the other page actions. */

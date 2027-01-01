@@ -223,6 +223,7 @@ final class PageDialogs {
             }
             app.pad.finishStroke();
             app.pad.dryWet();
+            if (srcIndex == source.index()) app.rememberCurrentPageTools();
             try {
                 source.duplicatePageAt(srcIndex);
                 grid.onPageDuplicated(srcIndex, source.snapshot());
@@ -258,12 +259,14 @@ final class PageDialogs {
                         if (app.book != source) return;
                         app.pad.finishStroke();
                         app.pad.dryWet();
+                        app.rememberCurrentPageTools();
                         try {
                             source.deletePages(targets);
                             grid.onPagesDeleted(targets, source.snapshot());
                             if (grid.isSelectionMode() && source.count() <= 1) {
                                 grid.setSelectionMode(false);
                             }
+                            app.restoreCurrentPageTools();
                             commitBookVisuals.run();
                             refreshControls.run();
                         } catch (IOException error) {
@@ -296,9 +299,11 @@ final class PageDialogs {
                     int insertPos = before ? source.index() : source.index() + 1;
                     app.pad.finishStroke();
                     app.pad.dryWet();
+                    app.rememberCurrentPageTools();
                     try {
                         source.addPages(before, count);
                         grid.onPagesInserted(insertPos, count, source.snapshot());
+                        app.restoreCurrentPageTools();
                         commitBookVisuals.run();
                         refreshControls.run();
                     } catch (IOException error) {

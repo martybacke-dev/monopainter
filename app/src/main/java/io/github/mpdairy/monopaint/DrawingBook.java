@@ -24,17 +24,22 @@ final class DrawingBook {
     private int preloadedIndex = -1;
     private ToneDocument preloaded;
     private final ArrayList<Integer> canvasChoices = new ArrayList<>();
+    /** Session-only per-page brush, settings, color, and wetness state; never persisted to disk. */
+    private final ArrayList<PageToolState> pageToolStates = new ArrayList<>();
 
     int canvasChoice() { return canvasChoices.get(index); }
     void setCanvasChoice(int choice) {
         if (choice < 0 || choice > 2) throw new IllegalArgumentException("Invalid canvas choice");
         if (canvasChoices.set(index, choice) != choice) edits++;
     }
+    PageToolState toolState() { return pageToolStates.get(index); }
+    PageToolState toolStateAt(int pageIndex) { return pageToolStates.get(pageIndex); }
+    void setToolState(PageToolState state) { pageToolStates.set(index, state); }
 
     DrawingBook(ToneDocument first) { this(first, PageStore.getDefault()); }
     DrawingBook(ToneDocument first, PageStore store) {
         this.store = store == null ? PageStore.MEMORY : store;
-        width = first.width; height = first.height; pages.add(null); canvasChoices.add(0); cache.put(0, first);
+        width = first.width; height = first.height; pages.add(null); canvasChoices.add(0); pageToolStates.add(null); cache.put(0, first);
         savedRevisions.put(0, first.revision());
     }
     DrawingBook(int width, int height, ArrayList<byte[]> pages, int index) throws IOException {
@@ -47,7 +52,7 @@ final class DrawingBook {
         ToneDocument.validateSize(width, height); this.width = width; this.height = height;
         this.store = store == null ? PageStore.MEMORY : store;
         if (pages.isEmpty() || pages.size() > MAX_PAGES || index < 0 || index >= pages.size()) throw new IOException("Invalid page list");
-        this.pages.addAll(pages); for (int i = 0; i < pages.size(); i++) canvasChoices.add(0);
+        this.pages.addAll(pages); for (int i = 0; i < pages.size(); i++) { canvasChoices.add(0); pageToolStates.add(null); }
         this.index = index; cache.put(index, decoded == null ? decode(pages.get(index)) : decoded);
         packedRevisions.put(index, current().revision()); savedRevisions.put(index, current().revision());
     }
@@ -140,9 +145,11 @@ final class DrawingBook {
         shiftPages(position, count);
         pages.add(position, null);
         canvasChoices.add(position, 0);
+        pageToolStates.add(position, null);
         for (int i = 1; i < count; i++) {
             pages.add(position + i, blankRef);
             canvasChoices.add(position + i, 0);
+            pageToolStates.add(position + i, null);
         }
         index = position;
         cache.put(index, firstNew);
@@ -166,6 +173,8 @@ final class DrawingBook {
         pages.add(to, movedRef);
         int movedChoice = canvasChoices.remove(from);
         canvasChoices.add(to, movedChoice);
+        PageToolState movedTools = pageToolStates.remove(from);
+        pageToolStates.add(to, movedTools);
         LinkedHashMap<Integer, ToneDocument> remappedCache = new LinkedHashMap<>(4, .75f, true);
         for (java.util.Map.Entry<Integer, ToneDocument> entry : cache.entrySet()) {
             remappedCache.put(remapMovedIndex(entry.getKey(), from, to), entry.getValue());
@@ -203,7 +212,7 @@ final class DrawingBook {
         ToneDocument copy = decode(packed);
         int target = index + 1;
         shiftPages(target, 1);
-        pages.add(target, packed); canvasChoices.add(target, canvasChoice());
+        pages.add(target, packed); canvasChoices.add(target, canvasChoice()); pageToolStates.add(target, pageToolStates.get(index));
         index = target; cache.put(index, copy); packedRevisions.put(index, copy.revision()); edits++; evict();
     }
     /** Inserts a copy of page {@code sourceIndex} right after it without changing which page is active. */
@@ -220,6 +229,7 @@ final class DrawingBook {
         shiftPages(target, 1);
         pages.add(target, packed);
         canvasChoices.add(target, canvasChoices.get(sourceIndex));
+        pageToolStates.add(target, pageToolStates.get(sourceIndex));
         if (index >= target) index++;
         edits++;
     }
@@ -288,6 +298,7 @@ final class DrawingBook {
             if (deleted[i]) {
                 pages.remove(i);
                 canvasChoices.remove(i);
+                pageToolStates.remove(i);
             }
         }
         LinkedHashMap<Integer, ToneDocument> newCache = new LinkedHashMap<>(4, .75f, true);

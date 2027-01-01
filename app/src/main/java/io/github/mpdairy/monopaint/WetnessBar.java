@@ -39,6 +39,20 @@ final class WetnessBar extends View {
         if (!paint.wetCanvas) app.pad.dryWet();
         app.refreshPaintModes();
     }
+    /** Updates the bar and wetness state when restoring a page's remembered settings. */
+    void applyRestored(int amount, boolean wetCanvas) {
+        final int clamped = Math.max(0, Math.min(100, amount));
+        PaintState paint = app.paint;
+        if (paint.wetness != clamped || paint.wetCanvas != wetCanvas) {
+            app.selectionFeedback.update(this, () -> {
+                paint.wetness = clamped;
+                paint.wetCanvas = wetCanvas;
+                describe();
+            });
+        }
+        if (app.pad != null && app.pad.wet != null) app.pad.wet.setWetness(paint.wetness);
+        if (app.pad != null && !paint.wetCanvas) app.pad.dryWet();
+    }
     private void step(int direction) { select(wetness() + 5*direction); app.saveToolState(); }
 
     @Override protected void onDraw(Canvas canvas) {

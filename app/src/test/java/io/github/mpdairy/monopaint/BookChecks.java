@@ -51,7 +51,8 @@ public final class BookChecks {
         reorderAndMultiDelete();
         insertBeforeAfterAndCount();
         diskOffloadAndPresets();
-        System.out.println("PASS: blank pages, duplicated and deleted pages, navigation/cache, isolated clear, recent undo, immutable ZIP saves, legacy import, disk offloading, presets, and damaged-archive rejection");
+        perPageToolState();
+        System.out.println("PASS: blank pages, duplicated and deleted pages, navigation/cache, isolated clear, recent undo, immutable ZIP saves, legacy import, disk offloading, presets, per-page tool state, and damaged-archive rejection");
     }
     private static void duplicate() throws Exception {
         DrawingBook book=new DrawingBook(new ToneDocument(41,23));
@@ -258,6 +259,116 @@ public final class BookChecks {
         } finally {
             deleteTree(dir);
         }
+    }
+    private static void perPageToolState() throws Exception {
+        DrawingBook book = new DrawingBook(new ToneDocument(24, 24));
+        check(!book.unsaved(), "Fresh book starts saved");
+        PaintState paint = new PaintState();
+        ToolLibrary library = new ToolLibrary();
+        BrushCatalog catalog = new BrushCatalog();
+        BrushSlots slots = new BrushSlots(6);
+
+        // Page 0: Round brush size 22, gray 40, opaque, dry (wetness 0).
+        slots.selectSlot(0);
+        BrushCatalog.BrushEntry round = catalog.require(slots.activeBrushId(0));
+        catalog.edit(round.id, round.settings.size(22).minimum(4));
+        library.edit(round.settings);
+        paint.gray = 40;
+        paint.transparentPaint = false;
+        paint.watercolor = false;
+        paint.wetCanvas = false;
+        paint.wetness = 0;
+        paint.eraseMode = false;
+        paint.maskingFluid = false;
+        book.setToolState(PageToolState.capture(paint, library, catalog, slots));
+        check(!book.unsaved(), "Remembering per-page tool state does not mark book unsaved");
+
+        // Page 1: Same Round brush at size 84, gray 190, transparent + watercolor, wet (wetness 80).
+        book.addPage();
+        check(book.toolState() == null, "New blank page has no saved tool state yet");
+        catalog.edit(round.id, round.settings.size(84).minimum(12));
+        library.edit(round.settings);
+        paint.gray = 190;
+        paint.transparentPaint = true;
+        paint.watercolor = true;
+        paint.wetCanvas = true;
+        paint.wetness = 80;
+        book.setToolState(PageToolState.capture(paint, library, catalog, slots));
+
+        // Page 2: Utility tool (Eraser) with size 44 and maskingFluid = true.
+        book.addPage();
+        slots.clearActiveSlot();
+        library.select(ToolSettings.Tool.ERASER);
+        library.edit(library.current().size(44));
+        paint.gray = 120;
+        paint.transparentPaint = false;
+        paint.watercolor = false;
+        paint.wetCanvas = false;
+        paint.wetness = 15;
+        paint.maskingFluid = true;
+        book.setToolState(PageToolState.capture(paint, library, catalog, slots));
+
+        // Switch back to Page 0 -> restores Round brush size 22, gray 40, opaque, wetness 0.
+        book.select(0);
+        book.toolState().restore(paint, library, catalog, slots);
+        check(slots.activeSlot() == 0 && BrushCatalog.ID_ROUND_BRUSH.equals(slots.activeBrushId()), "Page 0 brush restored");
+        check(library.current().maximum == 22 && library.current().minimum == 4, "Page 0 brush settings restored");
+        check(paint.gray == 40 && !paint.transparentPaint && !paint.watercolor && !paint.wetCanvas && paint.wetness == 0 && !paint.maskingFluid,
+                "Page 0 color, opaque, and wetness restored");
+
+        // Switch to Page 1 -> restores Round brush size 84, gray 190, transparent watercolor, wetness 80.
+        book.select(1);
+        book.toolState().restore(paint, library, catalog, slots);
+        check(slots.activeSlot() == 0 && library.current().maximum == 84 && library.current().minimum == 12, "Page 1 brush settings restored");
+        check(paint.gray == 190 && paint.transparentPaint && paint.watercolor && paint.wetCanvas && paint.wetness == 80,
+                "Page 1 color, transparency, watercolor, and wetness restored");
+
+        // Switch to Page 2 -> restores utility tool Eraser size 44, wetness 15, maskingFluid.
+        book.select(2);
+        book.toolState().restore(paint, library, catalog, slots);
+        check(slots.activeSlot() == -1 && library.current().tool == ToolSettings.Tool.ERASER && library.current().maximum == 44,
+                "Page 2 utility tool restored");
+        check(paint.wetness == 15 && paint.maskingFluid, "Page 2 wetness and masking restored");
+
+        // Move page 0 to index 2 -> page 0's state moves with it.
+        check(book.movePage(0, 2), "Move page succeeds");
+        check(book.toolStateAt(2) != null && book.toolStateAt(2).gray == 40, "Moved page carries its tool state");
+        check(book.toolStateAt(0) != null && book.toolStateAt(0).gray == 190, "Shifted page keeps its tool state");
+
+        // Duplicate page 0 -> copy inherits page 0's tool state.
+        book.duplicatePageAt(0);
+        check(book.toolStateAt(1) != null && book.toolStateAt(1).gray == 190 && book.toolStateAt(1).wetness == 80,
+                "Duplicated page inherits source tool state");
+
+        // Delete page 1 -> remaining states stay aligned.
+        book.deletePages(new int[]{1});
+        check(book.count() == 3 && book.toolStateAt(2).gray == 40, "Delete keeps remaining page tool states aligned");
+
+        // Save/reopen wipes per-page tool states (session-only).
+        ByteArrayOutputStream saved = new ByteArrayOutputStream();
+        BookCodec.write(saved, book.snapshot());
+        DrawingBook reopened = BookCodec.read(new ByteArrayInputStream(saved.toByteArray()));
+        for (int i = 0; i < reopened.count(); i++) {
+            check(reopened.toolStateAt(i) == null, "Reopened painting starts with wiped per-page tool states");
+        }
+
+        // Max-capacity 200-page test.
+        DrawingBook maxBook = new DrawingBook(new ToneDocument(4, 4));
+        maxBook.insertPages(1, DrawingBook.MAX_PAGES - 1, null);
+        check(maxBook.count() == DrawingBook.MAX_PAGES, "Max-capacity book created");
+        for (int i = 0; i < DrawingBook.MAX_PAGES; i++) {
+            maxBook.select(i);
+            paint.gray = i;
+            paint.wetness = i % 101;
+            paint.transparentPaint = (i % 2 == 0);
+            maxBook.setToolState(PageToolState.capture(paint, library, catalog, slots));
+        }
+        maxBook.select(0);
+        maxBook.toolState().restore(paint, library, catalog, slots);
+        check(paint.gray == 0 && paint.wetness == 0 && paint.transparentPaint, "Page 0 intact at 200-page capacity");
+        maxBook.select(199);
+        maxBook.toolState().restore(paint, library, catalog, slots);
+        check(paint.gray == 199 && paint.wetness == 98 && !paint.transparentPaint, "Page 199 intact at 200-page capacity");
     }
     private static void deleteTree(File f) {
         File[] children=f.listFiles();

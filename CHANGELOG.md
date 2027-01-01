@@ -6,6 +6,15 @@ with each change; when cutting a release, turn that section into
 
 ## 0.8 (Unreleased)
 
+- **Per-page remembered brush, color & wetness**:
+  - While a painting is open, each page remembers the brush (or utility tool),
+    brush settings, color, transparent/opaque mode, watercolor mode, and canvas
+    wetness last used on that page, restoring them automatically whenever you
+    return to it.
+  - Reordering, duplicating, inserting, or deleting pages keeps every page's
+    remembered settings aligned with its page, and opening or creating another
+    painting starts fresh without carrying over old per-page settings.
+
 - **Reorderable brush slots & sub-brushes**:
   - Reorder your toolbar brush slots directly from each slot's quick popover
     (`▸` / `▾` chevron → header **↑ / ↓**) or from **Settings → Toolbar** right

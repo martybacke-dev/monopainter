@@ -159,11 +159,12 @@ final class BrushSizeSliders {
         return updated.minimum(newMin);
     }
 
-    /** Applies a new maximum size to {@code base}, clamping minimum down if max drops below min. */
+    /** Applies a new maximum size to {@code base}, clamping at current minimum so minimum never changes. */
     static ToolSettings applyMax(ToolSettings base, int value) {
         if (base == null) return null;
         int limit = ToolSettings.sizeLimit(base.head);
-        int newMax = Math.max(2, Math.min(limit, value));
+        int floor = Math.max(2, base.minimum);
+        int newMax = Math.max(floor, Math.min(limit, value));
         if (newMax == base.maximum) return base;
         return base.size(newMax);
     }

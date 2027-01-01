@@ -71,16 +71,18 @@ public final class BrushSizeGestureChecks {
         check(g.onPenMove(540f, 4f), "value changed right");
         check(g.currentValue() == 30, "min increased to 30");
 
-        // Drag far right -> clamped to maximum (60), never exceeding maximum
-        check(g.onPenMove(900f, 4f), "clamped to max");
-        check(g.currentValue() == 60, "min clamped at maximum 60");
+        // Drag far right -> allowed past current maximum (60) up to brush limit (128)
+        check(g.onPenMove(1000f, 4f), "clamped to brush limit");
+        check(g.currentValue() == 128, "min clamped at brush limit 128");
 
         // Drag far left -> clamped to 1
         check(g.onPenMove(100f, 4f), "clamped to 1");
         check(g.currentValue() == 1, "min clamped at 1");
 
         ToolSettings applied = BrushSizeGesture.applyValue(brush, g.target(), 35);
-        check(applied.minimum == 35 && applied.maximum == 60, "only minimum changed");
+        check(applied.minimum == 35 && applied.maximum == 60, "only minimum changed when <= max");
+        ToolSettings raised = BrushSizeGesture.applyValue(brush, g.target(), 80);
+        check(raised.minimum == 80 && raised.maximum == 80, "raising minimum past max raises max to match");
     }
 
     private static void threeFingerHoldAdjustsMaximumOnly() {

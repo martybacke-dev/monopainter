@@ -119,8 +119,17 @@ public final class BrushSizeSlidersChecks {
         ToolSettings base = ToolSettings.defaults(ToolSettings.Tool.BRUSH).size(40).minimum(10);
         ToolSettings raisedMin = BrushSizeSliders.applyMin(base, 60);
         check(raisedMin.minimum == 60 && raisedMin.maximum == 60, "Raising min past max should push max up");
-        ToolSettings loweredMax = BrushSizeSliders.applyMax(raisedMin, 20);
-        check(loweredMax.maximum == 20 && loweredMax.minimum == 20, "Lowering max below min should pull min down");
+        ToolSettings loweredMin = BrushSizeSliders.applyMin(raisedMin, 30);
+        check(loweredMin.minimum == 30 && loweredMin.maximum == 60, "Lowering min should leave max unchanged");
+        ToolSettings loweredMaxAboveMin = BrushSizeSliders.applyMax(loweredMin, 45);
+        check(loweredMaxAboveMin.maximum == 45 && loweredMaxAboveMin.minimum == 30, "Lowering max above min changes max only");
+        ToolSettings loweredMaxBelowMin = BrushSizeSliders.applyMax(loweredMaxAboveMin, 20);
+        check(loweredMaxBelowMin.maximum == 30 && loweredMaxBelowMin.minimum == 30,
+                "Lowering max below min must clamp max at min and never change min");
+        ToolSettings minOne = ToolSettings.defaults(ToolSettings.Tool.BRUSH).size(20).minimum(1);
+        ToolSettings maxAtFloor = BrushSizeSliders.applyMax(minOne, 1);
+        check(maxAtFloor.maximum == 2 && maxAtFloor.minimum == 1,
+                "Lowering max when min is 1 clamps max at 2 and preserves min 1");
         ToolSettings single = BrushSizeSliders.applySingleWidth(base, 16);
         check(single.minimum == 16 && single.maximum == 16, "Single width sets both min and max");
     }

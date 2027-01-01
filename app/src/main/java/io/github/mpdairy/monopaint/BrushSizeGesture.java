@@ -148,8 +148,11 @@ final class BrushSizeGesture {
         int limit = ToolSettings.sizeLimit(base.head);
         switch (target) {
             case MINIMUM: {
-                int v = clamp(value, 1, base.maximum);
-                return v == base.minimum ? base : base.minimum(v);
+                int v = clamp(value, 1, limit);
+                int newMax = Math.max(2, Math.max(base.maximum, v));
+                if (v == base.minimum && newMax == base.maximum) return base;
+                ToolSettings updated = newMax != base.maximum ? base.size(newMax) : base;
+                return updated.minimum(v);
             }
             case MAXIMUM: {
                 int v = clamp(value, Math.max(2, base.minimum), limit);
@@ -547,7 +550,7 @@ final class BrushSizeGesture {
             switch (resolved) {
                 case MINIMUM:
                     this.minValue = 1;
-                    this.maxValue = settings.maximum;
+                    this.maxValue = limit;
                     this.initialValue = settings.minimum;
                     break;
                 case MAXIMUM:

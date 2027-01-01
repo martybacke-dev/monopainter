@@ -6,6 +6,14 @@ with each change; when cutting a release, turn that section into
 
 ## 0.8 (Unreleased)
 
+- **Predictable minimum/maximum brush size limits**:
+  - Adjusting a brush's **Maximum** size (in Brush Attributes, the quick
+    brush-size sliders, the 3-finger gesture, or the numeric keypad) now stops
+    at the current **Minimum** size instead of pulling the minimum size down
+    with it.
+  - Increasing a brush's **Minimum** size past the current **Maximum** size
+    automatically raises the maximum size to match across all size controls.
+
 - **Per-page remembered brush, color & wetness**:
   - While a painting is open, each page remembers the brush (or utility tool),
     brush settings, color, transparent/opaque mode, watercolor mode, and canvas

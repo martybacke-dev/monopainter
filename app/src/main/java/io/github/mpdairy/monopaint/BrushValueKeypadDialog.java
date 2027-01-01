@@ -43,7 +43,7 @@ final class BrushValueKeypadDialog {
             switch (target) {
                 case MINIMUM:
                     minPx = 1;
-                    maxPx = current.maximum;
+                    maxPx = limit;
                     initialPx = current.minimum;
                     break;
                 case MAXIMUM:

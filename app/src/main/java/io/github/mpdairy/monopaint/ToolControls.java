@@ -632,12 +632,12 @@ final class ToolControls {
                 : "Drag to size · adjust handles · tap outside to finish");
     }
 
-    /** Linked minimum/maximum size sliders. */
+    /** Linked minimum/maximum size sliders: raising min past max raises max; lowering max stops at min. */
     private static void sizes(SettingsForm form, String dimension, int limit) {
         tagSlider(form.slider("Minimum " + dimension, s -> "Min " + dimension + "\n" + s.minimum + " px",
-                s -> 1, s -> s.maximum, s -> s.minimum, ToolSettings::minimum), "tool_setting.min_size");
+                s -> 1, s -> limit, s -> s.minimum, BrushSizeSliders::applyMin), "tool_setting.min_size");
         tagSlider(form.slider("Maximum " + dimension, s -> "Max " + dimension + "\n" + s.maximum + " px",
-                s -> 2, s -> limit, s -> s.maximum, ToolSettings::size), "tool_setting.max_size");
+                s -> 2, s -> limit, s -> s.maximum, BrushSizeSliders::applyMax), "tool_setting.max_size");
     }
     private static void tagSlider(SeekBar bar, String key) {
         Tooltips.set(bar, key);

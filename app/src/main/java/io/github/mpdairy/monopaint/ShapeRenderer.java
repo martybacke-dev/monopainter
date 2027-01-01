@@ -39,10 +39,10 @@ final class ShapeRenderer {
     static void drawCustomVector(Canvas canvas, CustomShape custom, ToolSettings.LineStyle style,
                                  boolean filled, int argb, float strokeWidth,
                                  float cx, float cy, float halfW, float halfH, double angle, boolean iconMode) {
-        if (custom == null || custom.contours == null || custom.contours.length == 0) return;
+        if (custom == null || !custom.hasVectorGeometry()) return;
         float w = Math.max(1f, halfW * 2f);
         float h = Math.max(1f, halfH * 2f);
-        Path path = CustomShapeLibrary.buildNormalizedPath(custom.contours, w, h);
+        Path path = CustomShapeLibrary.buildNormalizedPath(custom, w, h);
         canvas.save();
         canvas.translate(cx, cy);
         if (angle != 0.0) canvas.rotate((float) Math.toDegrees(angle));

@@ -6,6 +6,31 @@ with each change; when cutting a release, turn that section into
 
 ## 0.8 (Unreleased)
 
+- **Smooth Bézier custom shapes, native SVG import, named groups & bulk management**:
+  - **High-precision vector tracing & `.snstk` sticker import**: Supernote
+    `.snstk` imports now decode the high-resolution vector stroke trails
+    (`STICKERTRAILS`) when present instead of only the 96×96 preview bitmap,
+    and vector tracing now uses sub-pixel contour extraction with smooth cubic
+    Bézier curves so enlarged shapes stay crisp and smooth at any size.
+  - **Native SVG vector import**: Import `.svg` files directly as custom vector
+    shapes (`+ Import → SVG vector (.svg)`) with full mathematical curve
+    precision and zero rasterization loss.
+  - **Named groups, auto-splitting & search**: Imported `.snstk` sticker packs
+    are placed into their own named group tab (all stickers from the pack stay
+    together in one tab), while other custom shapes automatically split into a
+    new group once a group exceeds 50 shapes. Use the search bar in the Custom
+    tab to filter shapes by name, or long-press any group tab to rename or
+    delete it.
+  - **Bulk Select & Select All**: Tap **Select** in the Custom shapes tab to
+    multi-select shapes—use **Select All** to select every visible shape in the
+    current tab (then uncheck any you want to keep), and **Delete**, **Move**,
+    or **Export** them in one step.
+  - **Grouped & portable exports**: **Export** now lets you export *all* custom
+    shapes regardless of source as a lossless Monopainter `.zip` pack
+    (preserving group tabs when transferring to another Supernote), a **Portable
+    SVG & PNG (.zip)** archive organized into folders by group for Inkscape,
+    Illustrator, and other apps, or a Supernote `.snstk` sticker pack.
+
 - **Lasso clipboard indicator & one-tap cross-page Paste**:
   - Copying a **Lasso** selection now displays a small clipboard badge and
     edge arrow (`▸` / `▾`) on the **Lasso** toolbar button so you can see at a

@@ -24,6 +24,10 @@ final class ToolSettingsPanel extends SidePanel {
     private final int slotIndex;
     private final ToolSettings.Tool tool;
     private boolean customShapesTab;
+    private String activeCustomGroup;
+    private String customSearchQuery = "";
+    private boolean customSelectMode;
+    private final java.util.LinkedHashSet<String> selectedCustomIds = new java.util.LinkedHashSet<>();
     private final java.util.List<TextView> invertedTexts = new java.util.ArrayList<>();
     private final java.util.List<TextView> compactLabels = new java.util.ArrayList<>();
     private ImageView previewView;
@@ -35,6 +39,9 @@ final class ToolSettingsPanel extends SidePanel {
         isBrushSlot = slotIndex >= 0;
         tool = app.library.current().tool;
         customShapesTab = app.activeCustomShape != null;
+        if (app.activeCustomShape != null) {
+            activeCustomGroup = CustomShape.normalizeGroup(app.activeCustomShape.group);
+        }
         popup.setOnDismissListener(() -> {
             if (app.toolPicker == popup) app.toolPicker = null;
             if (app.toolbar != null) app.toolbar.refreshToolSelection();
@@ -399,111 +406,283 @@ final class ToolSettingsPanel extends SidePanel {
     }
 
     private void renderCustomShapesTab(CustomShape activeCustom) {
-        // Action row: + Lasso | + Import | Export
+        // Action row: + Lasso | + Import | Export | Select
         LinearLayout actions = new LinearLayout(app);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setPadding(app.dp(2), 0, app.dp(2), app.dp(6));
         Button lassoBtn = shapeTabButton("+ Lasso", false, () -> CustomShapeDialog.startLassoCapture(app));
         lassoBtn.setContentDescription("Lasso artwork on canvas to add custom shape");
         Button importBtn = shapeTabButton("+ Import", false, () -> CustomShapeDialog.showImportChooser(app));
-        importBtn.setContentDescription("Import PNG, GIF, zip pack, or Supernote stickers");
+        importBtn.setContentDescription("Import PNG, GIF, SVG, zip pack, or Supernote stickers");
         Button exportBtn = shapeTabButton("Export", false, () -> CustomShapeDialog.showExportDialog(app));
-        exportBtn.setContentDescription("Export custom shapes to zip or Supernote stickers");
+        exportBtn.setContentDescription("Export custom shapes to zip, portable SVG/PNG, or Supernote stickers");
+        Button selectBtn = shapeTabButton(customSelectMode ? "Done" : "Select", customSelectMode, () -> {
+            customSelectMode = !customSelectMode;
+            if (!customSelectMode) selectedCustomIds.clear();
+            render();
+        });
+        selectBtn.setContentDescription("Select multiple custom shapes to delete, move, or export");
 
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(0, app.dp(38), 1f);
         alp.setMargins(app.dp(2), 0, app.dp(2), 0);
         actions.addView(lassoBtn, alp);
         actions.addView(importBtn, alp);
         actions.addView(exportBtn, alp);
+        actions.addView(selectBtn, alp);
         panel.addView(actions);
 
-        java.util.List<CustomShape> list = app.customShapes != null
+        java.util.List<CustomShape> allShapes = app.customShapes != null
                 ? app.customShapes.all() : java.util.Collections.emptyList();
-        if (list.isEmpty()) {
+        if (allShapes.isEmpty()) {
+            customSelectMode = false;
+            selectedCustomIds.clear();
             TextView empty = SettingsForm.hintText(app,
-                    "No custom shapes yet. Tap + Lasso to capture artwork from the canvas, or + Import to load PNG, GIF, .zip, or Supernote .snstk stickers.");
+                    "No custom shapes yet. Tap + Lasso to capture artwork from the canvas, or + Import to load PNG, GIF, SVG, .zip, or Supernote .snstk stickers.");
             empty.setPadding(app.dp(6), app.dp(18), app.dp(6), app.dp(18));
             panel.addView(empty);
             return;
         }
 
-        // Scrollable 5-column grid of custom shapes (tap to select, long-press to rename/delete)
-        LinearLayout grid = new LinearLayout(app);
-        grid.setOrientation(LinearLayout.VERTICAL);
-        final int cols = 5;
-        int rows = (list.size() + cols - 1) / cols;
-        for (int r = 0; r < rows; r++) {
-            LinearLayout row = new LinearLayout(app);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            for (int c = 0; c < cols; c++) {
-                int idx = r * cols + c;
-                if (idx < list.size()) {
-                    final CustomShape cs = list.get(idx);
-                    boolean active = activeCustom != null && activeCustom.id.equals(cs.id);
-                    LinearLayout cell = new LinearLayout(app);
-                    cell.setOrientation(LinearLayout.VERTICAL);
-                    cell.setGravity(Gravity.CENTER_HORIZONTAL);
-                    cell.setPadding(app.dp(3), app.dp(4), app.dp(3), app.dp(3));
-                    cell.setBackground(Ui.outline(
-                            active ? Color.BLACK : Color.WHITE,
-                            app.dp(active ? 2 : 1),
-                            active ? Color.BLACK : 0xffcccccc,
-                            app.dp(6)));
-
-                    ImageView icon = new ImageView(app);
-                    icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                    boolean fillIcon = cs.kind == CustomShape.Kind.VECTOR;
-                    int tint = (active && cs.kind == CustomShape.Kind.VECTOR) ? Color.WHITE : Color.BLACK;
-                    if (active && cs.kind == CustomShape.Kind.STAMP) {
-                        icon.setBackgroundColor(Color.WHITE);
+        // Group tabs strip (named .snstk groups + auto-split General groups)
+        java.util.List<String> groups = app.customShapes.groups();
+        if (activeCustomGroup == null || !groups.contains(activeCustomGroup)) {
+            activeCustomGroup = groups.get(0);
+        }
+        if (groups.size() > 1 || !CustomShape.DEFAULT_GROUP.equals(groups.get(0))) {
+            android.widget.HorizontalScrollView groupScroll = new android.widget.HorizontalScrollView(app);
+            groupScroll.setHorizontalScrollBarEnabled(false);
+            LinearLayout groupRow = new LinearLayout(app);
+            groupRow.setOrientation(LinearLayout.HORIZONTAL);
+            groupRow.setPadding(app.dp(2), 0, app.dp(2), app.dp(6));
+            for (final String g : groups) {
+                boolean active = g.equals(activeCustomGroup);
+                int cnt = app.customShapes.countInGroup(g);
+                Button gBtn = shapeTabButton(g + " (" + cnt + ")", active, () -> {
+                    if (!g.equals(activeCustomGroup)) {
+                        activeCustomGroup = g;
+                        selectedCustomIds.clear();
+                        render();
                     }
-                    icon.setImageDrawable(ShapeRenderer.customShapeIconDrawable(cs, tint, fillIcon));
-                    cell.addView(icon, new LinearLayout.LayoutParams(app.dp(44), app.dp(44)));
-
-                    TextView label = new TextView(app);
-                    label.setText(cs.name);
-                    label.setSingleLine(true);
-                    label.setEllipsize(android.text.TextUtils.TruncateAt.END);
-                    label.setTextSize(11f);
-                    label.setGravity(Gravity.CENTER);
-                    label.setTextColor(active ? Color.WHITE : Color.BLACK);
-                    compactLabels.add(label);
-                    if (active) invertedTexts.add(label);
-                    cell.addView(label, new LinearLayout.LayoutParams(-1, -2));
-
-                    cell.setContentDescription(cs.name + " custom shape");
-                    cell.setOnClickListener(v -> {
-                        app.activeCustomShape = cs;
-                        app.prefs.setShapeChosen();
-                        variantChosen();
+                });
+                gBtn.setTextSize(12f);
+                gBtn.setPadding(app.dp(10), 0, app.dp(10), 0);
+                gBtn.setOnLongClickListener(v -> {
+                    CustomShapeDialog.showGroupManageDialog(app, g, () -> {
+                        selectedCustomIds.clear();
+                        render();
                     });
-                    cell.setOnLongClickListener(v -> {
-                        CustomShapeDialog.showManageDialog(app, cs, this::render);
-                        return true;
-                    });
+                    return true;
+                });
+                LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(-2, app.dp(34));
+                glp.setMargins(app.dp(2), 0, app.dp(2), 0);
+                groupRow.addView(gBtn, glp);
+            }
+            groupScroll.addView(groupRow);
+            panel.addView(groupScroll, new LinearLayout.LayoutParams(-1, -2));
+        }
 
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
-                    lp.setMargins(app.dp(2), app.dp(2), app.dp(2), app.dp(2));
-                    row.addView(cell, lp);
-                } else {
-                    View spacer = new View(app);
-                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, app.dp(60), 1f);
-                    lp.setMargins(app.dp(2), app.dp(2), app.dp(2), app.dp(2));
-                    row.addView(spacer, lp);
+        final java.util.List<CustomShape> groupList = app.customShapes.inGroup(activeCustomGroup);
+
+        // Compact search bar (stays focused while updating only gridHost)
+        LinearLayout searchRow = new LinearLayout(app);
+        searchRow.setOrientation(LinearLayout.HORIZONTAL);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        searchRow.setPadding(app.dp(2), 0, app.dp(2), app.dp(4));
+
+        android.widget.EditText searchInput = new android.widget.EditText(app);
+        searchInput.setSingleLine(true);
+        searchInput.setTextSize(13f);
+        searchInput.setTextColor(Color.BLACK);
+        searchInput.setHintTextColor(0xff777777);
+        searchInput.setHint("Search " + activeCustomGroup + "\u2026");
+        searchInput.setText(customSearchQuery);
+        searchInput.setSelection(customSearchQuery.length());
+        searchInput.setPadding(app.dp(8), app.dp(4), app.dp(8), app.dp(4));
+        searchInput.setBackground(Ui.outline(Color.WHITE, app.dp(1), 0xff888888, app.dp(6)));
+        searchRow.addView(searchInput, new LinearLayout.LayoutParams(0, app.dp(36), 1f));
+
+        Button clearSearch = shapeStepButton("\u00d7", "Clear search", () -> {
+            if (!searchInput.getText().toString().isEmpty()) searchInput.setText("");
+        });
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(app.dp(36), app.dp(36));
+        clp.setMargins(app.dp(4), 0, 0, 0);
+        searchRow.addView(clearSearch, clp);
+        panel.addView(searchRow);
+
+        // Dynamic container for bulk toolbar + filtered shape grid (avoids losing search focus)
+        LinearLayout gridHost = new LinearLayout(app);
+        gridHost.setOrientation(LinearLayout.VERTICAL);
+        panel.addView(gridHost, new LinearLayout.LayoutParams(-1, -2));
+
+        Runnable[] rebuildGrid = {null};
+        rebuildGrid[0] = () -> {
+            gridHost.removeAllViews();
+            String q = customSearchQuery != null ? customSearchQuery.trim().toLowerCase(java.util.Locale.ROOT) : "";
+            java.util.List<CustomShape> visible = new java.util.ArrayList<>();
+            for (CustomShape cs : groupList) {
+                if (q.isEmpty() || cs.name.toLowerCase(java.util.Locale.ROOT).contains(q)) {
+                    visible.add(cs);
                 }
             }
-            grid.addView(row);
-        }
 
-        if (rows > 4) {
-            android.widget.ScrollView scroller = new android.widget.ScrollView(app);
-            scroller.addView(grid);
-            panel.addView(scroller, new LinearLayout.LayoutParams(-1, app.dp(252)));
-        } else {
-            panel.addView(grid);
-        }
+            if (customSelectMode) {
+                LinearLayout bulk = new LinearLayout(app);
+                bulk.setOrientation(LinearLayout.HORIZONTAL);
+                bulk.setPadding(app.dp(2), 0, app.dp(2), app.dp(6));
 
-        TextView manageHint = SettingsForm.hintText(app, "Long-press a custom shape to rename or delete it.");
+                Button selAllBtn = shapeTabButton("Select All", false, () -> {
+                    for (CustomShape cs : visible) selectedCustomIds.add(cs.id);
+                    rebuildGrid[0].run();
+                });
+                Button clearSelBtn = shapeTabButton("Clear", false, () -> {
+                    selectedCustomIds.clear();
+                    rebuildGrid[0].run();
+                });
+                int selCount = selectedCustomIds.size();
+                Button moveBtn = shapeTabButton("Move", false, () -> {
+                    if (selectedCustomIds.isEmpty()) { app.message("Select shapes first"); return; }
+                    CustomShapeDialog.showMoveToGroupDialog(app, new java.util.LinkedHashSet<>(selectedCustomIds), () -> {
+                        selectedCustomIds.clear();
+                        render();
+                    });
+                });
+                Button expSelBtn = shapeTabButton("Export", false, () -> {
+                    if (selectedCustomIds.isEmpty()) { app.message("Select shapes first"); return; }
+                    CustomShapeDialog.showExportDialog(app, new java.util.LinkedHashSet<>(selectedCustomIds));
+                });
+                Button delBtn = shapeTabButton(selCount > 0 ? "Delete (" + selCount + ")" : "Delete", selCount > 0, () -> {
+                    if (selectedCustomIds.isEmpty()) { app.message("Select shapes to delete"); return; }
+                    final int n = selectedCustomIds.size();
+                    app.showDialog(new android.app.AlertDialog.Builder(app)
+                            .setTitle("Delete " + n + (n == 1 ? " custom shape?" : " custom shapes?"))
+                            .setMessage("This cannot be undone.")
+                            .setPositiveButton("Delete", (d, w) -> {
+                                if (app.activeCustomShape != null && selectedCustomIds.contains(app.activeCustomShape.id)) {
+                                    app.activeCustomShape = null;
+                                }
+                                app.customShapes.deleteAll(selectedCustomIds);
+                                selectedCustomIds.clear();
+                                app.toolbar.refreshToolSelection();
+                                app.message("Deleted " + n + (n == 1 ? " shape" : " shapes"));
+                                render();
+                            })
+                            .setNegativeButton("Cancel", null));
+                });
+
+                LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, app.dp(34), 1f);
+                blp.setMargins(app.dp(2), 0, app.dp(2), 0);
+                for (Button b : new Button[]{selAllBtn, clearSelBtn, moveBtn, expSelBtn, delBtn}) {
+                    b.setTextSize(11f);
+                    b.setPadding(app.dp(2), 0, app.dp(2), 0);
+                    bulk.addView(b, blp);
+                }
+                gridHost.addView(bulk);
+            }
+
+            if (visible.isEmpty()) {
+                TextView none = SettingsForm.hintText(app, "No matching shapes in \"" + activeCustomGroup + "\".");
+                none.setPadding(app.dp(6), app.dp(14), app.dp(6), app.dp(14));
+                gridHost.addView(none);
+                return;
+            }
+
+            LinearLayout grid = new LinearLayout(app);
+            grid.setOrientation(LinearLayout.VERTICAL);
+            final int cols = 5;
+            int rows = (visible.size() + cols - 1) / cols;
+            for (int r = 0; r < rows; r++) {
+                LinearLayout row = new LinearLayout(app);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                for (int c = 0; c < cols; c++) {
+                    int idx = r * cols + c;
+                    if (idx < visible.size()) {
+                        final CustomShape cs = visible.get(idx);
+                        boolean active = customSelectMode
+                                ? selectedCustomIds.contains(cs.id)
+                                : (activeCustom != null && activeCustom.id.equals(cs.id));
+                        LinearLayout cell = new LinearLayout(app);
+                        cell.setOrientation(LinearLayout.VERTICAL);
+                        cell.setGravity(Gravity.CENTER_HORIZONTAL);
+                        cell.setPadding(app.dp(3), app.dp(4), app.dp(3), app.dp(3));
+                        cell.setBackground(Ui.outline(
+                                active ? Color.BLACK : Color.WHITE,
+                                app.dp(active ? 2 : 1),
+                                active ? Color.BLACK : 0xffcccccc,
+                                app.dp(6)));
+
+                        ImageView icon = new ImageView(app);
+                        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                        boolean fillIcon = cs.kind == CustomShape.Kind.VECTOR;
+                        int tint = (active && cs.kind == CustomShape.Kind.VECTOR) ? Color.WHITE : Color.BLACK;
+                        if (active && cs.kind == CustomShape.Kind.STAMP) {
+                            icon.setBackgroundColor(Color.WHITE);
+                        }
+                        icon.setImageDrawable(ShapeRenderer.customShapeIconDrawable(cs, tint, fillIcon));
+                        cell.addView(icon, new LinearLayout.LayoutParams(app.dp(44), app.dp(44)));
+
+                        TextView label = new TextView(app);
+                        label.setText((customSelectMode && active ? "\u2713 " : "") + cs.name);
+                        label.setSingleLine(true);
+                        label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                        label.setTextSize(11f);
+                        label.setGravity(Gravity.CENTER);
+                        label.setTextColor(active ? Color.WHITE : Color.BLACK);
+                        compactLabels.add(label);
+                        if (active) invertedTexts.add(label);
+                        cell.addView(label, new LinearLayout.LayoutParams(-1, -2));
+
+                        cell.setContentDescription(cs.name + " custom shape");
+                        cell.setOnClickListener(v -> {
+                            if (customSelectMode) {
+                                if (!selectedCustomIds.remove(cs.id)) selectedCustomIds.add(cs.id);
+                                rebuildGrid[0].run();
+                            } else {
+                                app.activeCustomShape = cs;
+                                app.prefs.setShapeChosen();
+                                variantChosen();
+                            }
+                        });
+                        cell.setOnLongClickListener(v -> {
+                            CustomShapeDialog.showManageDialog(app, cs, this::render);
+                            return true;
+                        });
+
+                        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1f);
+                        lp.setMargins(app.dp(2), app.dp(2), app.dp(2), app.dp(2));
+                        row.addView(cell, lp);
+                    } else {
+                        View spacer = new View(app);
+                        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, app.dp(60), 1f);
+                        lp.setMargins(app.dp(2), app.dp(2), app.dp(2), app.dp(2));
+                        row.addView(spacer, lp);
+                    }
+                }
+                grid.addView(row);
+            }
+
+            if (rows > 4) {
+                android.widget.ScrollView scroller = new android.widget.ScrollView(app);
+                scroller.addView(grid);
+                gridHost.addView(scroller, new LinearLayout.LayoutParams(-1, app.dp(252)));
+            } else {
+                gridHost.addView(grid);
+            }
+        };
+
+        searchInput.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            @Override public void afterTextChanged(android.text.Editable s) {
+                customSearchQuery = s != null ? s.toString() : "";
+                rebuildGrid[0].run();
+            }
+        });
+        rebuildGrid[0].run();
+
+        TextView manageHint = SettingsForm.hintText(app,
+                customSelectMode
+                        ? "Tap shapes to select, or tap Select All to select this tab then uncheck any to keep."
+                        : "Long-press a shape or group tab to rename, move, or delete.");
         manageHint.setPadding(app.dp(2), app.dp(4), app.dp(2), 0);
         panel.addView(manageHint);
     }

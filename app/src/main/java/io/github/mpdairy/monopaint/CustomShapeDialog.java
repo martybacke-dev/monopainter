@@ -27,16 +27,19 @@ import java.io.InputStream;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
  * Dialogs for creating, importing, exporting, and managing {@link CustomShape} items:
- * canvas lasso capture (all visible layers, white-to-transparent), PNG/GIF import,
- * Monopainter {@code .zip} packs, and Supernote {@code .snstk} sticker packs.
+ * canvas lasso capture, PNG/GIF import, native SVG import, Monopainter {@code .zip} packs
+ * (preserving groups), portable SVG/PNG {@code .zip} archives, and Supernote {@code .snstk}
+ * sticker packs.
  */
 final class CustomShapeDialog {
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
@@ -60,7 +63,7 @@ final class CustomShapeDialog {
         });
     }
 
-    /** Opens the Add/Import preview dialog with live Vector vs. Picture Stamp toggle and white removal. */
+    /** Opens the Add/Import preview dialog with live Bézier Vector vs. Picture Stamp toggle and white removal. */
     static void showAddPreviewDialog(PaintActivity app, CustomShape.Raster rawRaster,
                                      String defaultName, boolean defaultRemoveWhite) {
         if (rawRaster == null) {
@@ -82,7 +85,6 @@ final class CustomShapeDialog {
         modeHint.setPadding(0, app.dp(6), 0, app.dp(4));
         content.addView(modeHint);
 
-        // Name input
         EditText nameInput = new EditText(app);
         nameInput.setSingleLine(true);
         nameInput.setHint("Shape name");
@@ -90,13 +92,11 @@ final class CustomShapeDialog {
                 ? defaultName.trim() : app.customShapes.nextDefaultName());
         content.addView(nameInput, new LinearLayout.LayoutParams(-1, -2));
 
-        // Remove white background toggle
         CheckBox removeWhite = new CheckBox(app);
         removeWhite.setText("Remove white background (transparent)");
         removeWhite.setChecked(defaultRemoveWhite);
         content.addView(removeWhite);
 
-        // Dual mode radio: Vector Shape vs Picture Stamp
         CustomShape.Raster initialProcessed = defaultRemoveWhite
                 ? CustomShape.removeWhiteBackground(rawRaster) : rawRaster;
         if (initialProcessed == null) initialProcessed = rawRaster;
@@ -105,7 +105,7 @@ final class CustomShapeDialog {
         RadioGroup kindGroup = new RadioGroup(app);
         RadioButton rbVector = new RadioButton(app);
         rbVector.setId(View.generateViewId());
-        rbVector.setText("Vector shape (scales crisply, outline/fill/color)");
+        rbVector.setText("Vector shape (smooth Bézier curves, outline/fill/color)");
         RadioButton rbStamp = new RadioButton(app);
         rbStamp.setId(View.generateViewId());
         rbStamp.setText("Picture stamp (preserves shading & detail)");
@@ -115,7 +115,7 @@ final class CustomShapeDialog {
         content.addView(kindGroup);
 
         final CustomShape.Raster[] processedHolder = {initialProcessed};
-        final float[][][] tracedHolder = {null};
+        final String[] tracedPathHolder = {null};
         final Bitmap[] prevBmp = {null};
 
         Runnable refreshPreview = () -> {
@@ -123,7 +123,7 @@ final class CustomShapeDialog {
                     ? CustomShape.removeWhiteBackground(rawRaster) : rawRaster;
             if (cur == null) {
                 processedHolder[0] = null;
-                tracedHolder[0] = null;
+                tracedPathHolder[0] = null;
                 preview.setImageDrawable(null);
                 modeHint.setText("No visible pixels remain after removing white.");
                 return;
@@ -131,20 +131,21 @@ final class CustomShapeDialog {
             processedHolder[0] = cur;
             boolean wantVector = kindGroup.getCheckedRadioButtonId() == rbVector.getId();
             if (wantVector) {
-                float[][] contours = CustomShape.traceVector(cur);
-                tracedHolder[0] = contours;
-                if (contours.length == 0) {
+                String pathData = CustomShape.traceVectorPath(cur);
+                tracedPathHolder[0] = pathData;
+                if (pathData == null || pathData.isEmpty()) {
                     preview.setImageDrawable(null);
                     modeHint.setText("Could not trace vector outline; try Picture stamp.");
                 } else {
                     float asp = (float) cur.width / Math.max(1, cur.height);
-                    CustomShape temp = CustomShape.vector("preview", "Preview", asp, contours);
+                    CustomShape temp = CustomShape.vectorPath("preview", "Preview", CustomShape.DEFAULT_GROUP, asp, pathData);
                     preview.setImageDrawable(ShapeRenderer.customShapeIconDrawable(temp, Color.BLACK, true));
-                    modeHint.setText("Vector (" + contours.length + (contours.length == 1 ? " contour" : " contours")
-                            + ") · Scales to any size with outline, fill, and color.");
+                    int contours = CustomShape.countPathContours(pathData);
+                    modeHint.setText("Vector (" + contours + (contours == 1 ? " contour" : " contours")
+                            + ") · Scales smoothly to any size with outline, fill, and color.");
                 }
             } else {
-                tracedHolder[0] = null;
+                tracedPathHolder[0] = null;
                 Bitmap next = CustomShapeLibrary.rasterToPreviewBitmap(cur, 320, true);
                 preview.setImageBitmap(next);
                 if (prevBmp[0] != null && prevBmp[0] != next) prevBmp[0].recycle();
@@ -170,20 +171,21 @@ final class CustomShapeDialog {
                     }
                     String name = nameInput.getText().toString().trim();
                     if (name.isEmpty()) name = app.customShapes.nextDefaultName();
+                    String group = app.customShapes.targetGroupForAutoAdd();
                     boolean wantVector = kindGroup.getCheckedRadioButtonId() == rbVector.getId();
                     CustomShape created;
                     if (wantVector) {
-                        float[][] contours = tracedHolder[0] != null ? tracedHolder[0] : CustomShape.traceVector(cur);
-                        if (contours.length == 0) {
+                        String pathData = tracedPathHolder[0] != null ? tracedPathHolder[0] : CustomShape.traceVectorPath(cur);
+                        if (pathData == null || pathData.isEmpty()) {
                             app.message("No vector contours found; saved as picture stamp instead");
-                            created = CustomShape.stamp(CustomShapeLibrary.newId(), name,
+                            created = CustomShape.stamp(CustomShapeLibrary.newId(), name, group,
                                     cur.width, cur.height, cur.tones, cur.alpha);
                         } else {
                             float asp = (float) cur.width / Math.max(1, cur.height);
-                            created = CustomShape.vector(CustomShapeLibrary.newId(), name, asp, contours);
+                            created = CustomShape.vectorPath(CustomShapeLibrary.newId(), name, group, asp, pathData);
                         }
                     } else {
-                        created = CustomShape.stamp(CustomShapeLibrary.newId(), name,
+                        created = CustomShape.stamp(CustomShapeLibrary.newId(), name, group,
                                 cur.width, cur.height, cur.tones, cur.alpha);
                     }
                     try {
@@ -200,10 +202,67 @@ final class CustomShapeDialog {
                 .setNegativeButton("Cancel", null));
     }
 
-    /** Shows the Import chooser: PNG/GIF image, Monopainter .zip pack, or Supernote .snstk sticker pack. */
+    /** Opens the preview dialog for a natively parsed SVG vector shape (zero tracing loss). */
+    private static void showSvgPreviewDialog(PaintActivity app, SvgCodec.ParsedSvg svg, String defaultName) {
+        if (svg == null || svg.pathData == null || svg.pathData.isEmpty()) {
+            app.message("No vector paths found in SVG");
+            return;
+        }
+        int pad = app.dp(16);
+        LinearLayout content = new LinearLayout(app);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(pad, app.dp(8), pad, app.dp(8));
+
+        CustomShape previewShape = CustomShape.vectorPath("preview", "Preview",
+                CustomShape.DEFAULT_GROUP, svg.aspect, svg.pathData);
+        ImageView preview = new ImageView(app);
+        preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        preview.setPadding(app.dp(8), app.dp(8), app.dp(8), app.dp(8));
+        preview.setBackground(Ui.outline(Color.WHITE, app.dp(1), 0xffcccccc, app.dp(8)));
+        preview.setImageDrawable(ShapeRenderer.customShapeIconDrawable(previewShape, Color.BLACK, true));
+        content.addView(preview, new LinearLayout.LayoutParams(-1, app.dp(180)));
+
+        int contours = CustomShape.countPathContours(svg.pathData);
+        TextView hint = SettingsForm.hintText(app, "Native SVG vector (" + contours
+                + (contours == 1 ? " path" : " paths") + ") · Full mathematical precision at any size.");
+        hint.setPadding(0, app.dp(6), 0, app.dp(6));
+        content.addView(hint);
+
+        EditText nameInput = new EditText(app);
+        nameInput.setSingleLine(true);
+        nameInput.setHint("Shape name");
+        nameInput.setText(defaultName != null && !defaultName.trim().isEmpty()
+                ? defaultName.trim() : app.customShapes.nextDefaultName());
+        content.addView(nameInput, new LinearLayout.LayoutParams(-1, -2));
+
+        app.showDialog(new AlertDialog.Builder(app)
+                .setTitle("Import SVG vector")
+                .setView(content)
+                .setPositiveButton("Save", (d, w) -> {
+                    String name = nameInput.getText().toString().trim();
+                    if (name.isEmpty()) name = app.customShapes.nextDefaultName();
+                    String group = app.customShapes.targetGroupForAutoAdd();
+                    CustomShape created = CustomShape.vectorPath(
+                            CustomShapeLibrary.newId(), name, group, svg.aspect, svg.pathData);
+                    try {
+                        app.customShapes.add(created);
+                        app.activeCustomShape = created;
+                        app.prefs.setShapeChosen();
+                        app.toolbar.refreshToolSelection();
+                        app.message("Saved SVG \"" + created.name + "\"");
+                        app.showToolSettings();
+                    } catch (IOException e) {
+                        app.message("Could not save SVG shape");
+                    }
+                })
+                .setNegativeButton("Cancel", null));
+    }
+
+    /** Shows the Import chooser: PNG/GIF, SVG vector, Monopainter .zip pack, or Supernote .snstk pack. */
     static void showImportChooser(PaintActivity app) {
         String[] options = {
                 "PNG or GIF image",
+                "SVG vector (.svg)",
                 "Monopainter shape pack (.zip)",
                 "Supernote stickers (.snstk)",
                 "Browse all files\u2026"
@@ -214,9 +273,12 @@ final class CustomShapeDialog {
                     if (which == 0) {
                         browseImages(app);
                     } else if (which == 1) {
+                        pickLocalFile(app, CustomShapeLibrary.zipExportDir(app), ".svg",
+                                "SVG vector shapes (.svg)");
+                    } else if (which == 2) {
                         pickLocalFile(app, CustomShapeLibrary.zipExportDir(app), ".zip",
                                 "Monopainter shape packs (.zip)");
-                    } else if (which == 2) {
+                    } else if (which == 3) {
                         pickLocalFile(app, CustomShapeLibrary.snstkDir(), ".snstk",
                                 "Supernote sticker packs (.snstk)");
                     } else {
@@ -271,7 +333,7 @@ final class CustomShapeDialog {
                 .setNegativeButton("Cancel", null));
     }
 
-    /** Imports a file from local storage (PNG, GIF, .zip, or .snstk). */
+    /** Imports a file from local storage (PNG, GIF, SVG, .zip, or .snstk). */
     static void importFile(PaintActivity app, File file) {
         if (file == null || !file.exists()) {
             app.message("File not found");
@@ -283,6 +345,8 @@ final class CustomShapeDialog {
             importSnstkAsync(app, stripExt(name), () -> new FileInputStream(file));
         } else if (lower.endsWith(".zip")) {
             importZipAsync(app, () -> new FileInputStream(file));
+        } else if (lower.endsWith(".svg")) {
+            importSvgAsync(app, stripExt(name), () -> CustomShapeLibrary.decodeSvgFile(file));
         } else {
             importImageAsync(app, stripExt(name), () -> CustomShapeLibrary.decodeImageFile(file));
         }
@@ -296,6 +360,8 @@ final class CustomShapeDialog {
             importSnstkAsync(app, stripExt(name), () -> app.getContentResolver().openInputStream(uri));
         } else if (lower.endsWith(".zip")) {
             importZipAsync(app, () -> app.getContentResolver().openInputStream(uri));
+        } else if (lower.endsWith(".svg")) {
+            importSvgAsync(app, stripExt(name), () -> CustomShapeLibrary.decodeSvgUri(app, uri));
         } else {
             importImageAsync(app, stripExt(name), () -> CustomShapeLibrary.decodeImageUri(app, uri));
         }
@@ -303,6 +369,24 @@ final class CustomShapeDialog {
 
     private interface StreamSupplier { InputStream open() throws IOException; }
     private interface RasterSupplier { CustomShape.Raster load() throws IOException; }
+    private interface SvgSupplier { SvgCodec.ParsedSvg load() throws IOException; }
+
+    private static void importSvgAsync(PaintActivity app, String baseName, SvgSupplier loader) {
+        app.message("Reading SVG\u2026");
+        WORKER.execute(() -> {
+            SvgCodec.ParsedSvg svg = null;
+            try { svg = loader.load(); } catch (IOException | RuntimeException ignored) { }
+            SvgCodec.ParsedSvg result = svg;
+            app.runOnUiThread(() -> {
+                if (app.destroyed) return;
+                if (result == null || result.pathData == null || result.pathData.isEmpty()) {
+                    app.message("Could not parse SVG vector paths");
+                    return;
+                }
+                showSvgPreviewDialog(app, result, baseName);
+            });
+        });
+    }
 
     private static void importImageAsync(PaintActivity app, String baseName, RasterSupplier loader) {
         app.message("Loading image\u2026");
@@ -313,7 +397,7 @@ final class CustomShapeDialog {
             app.runOnUiThread(() -> {
                 if (app.destroyed) return;
                 if (result == null) {
-                    app.message("Could not decode image (PNG or GIF expected)");
+                    app.message("Could not decode image (PNG, GIF, or SVG expected)");
                     return;
                 }
                 showAddPreviewDialog(app, result, baseName, !result.hadTransparency);
@@ -371,7 +455,7 @@ final class CustomShapeDialog {
         });
     }
 
-    /** Multi-sticker selector for Supernote .snstk packs (such as Font Awesome with 200+ icons). */
+    /** Multi-sticker selector for Supernote .snstk packs, placing all imported stickers into one named group tab. */
     private static void showSnstkBatchPicker(PaintActivity app, String packName,
                                              List<SnstkCodec.StickerEntry> entries) {
         int pad = app.dp(14);
@@ -379,16 +463,20 @@ final class CustomShapeDialog {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(pad, app.dp(8), pad, app.dp(4));
 
-        TextView summary = SettingsForm.hintText(app, entries.size() + " stickers found. Select stickers to import:");
+        TextView summary = SettingsForm.hintText(app, entries.size() + " stickers found. Group tab name:");
         content.addView(summary);
 
-        // Search box
+        EditText groupInput = new EditText(app);
+        groupInput.setSingleLine(true);
+        groupInput.setHint("Group tab name");
+        groupInput.setText(packName != null && !packName.trim().isEmpty() ? packName.trim() : "Stickers");
+        content.addView(groupInput, new LinearLayout.LayoutParams(-1, -2));
+
         EditText filterInput = new EditText(app);
         filterInput.setSingleLine(true);
-        filterInput.setHint("Filter by name\u2026");
+        filterInput.setHint("Filter stickers by name\u2026");
         content.addView(filterInput, new LinearLayout.LayoutParams(-1, -2));
 
-        // Select All / None + Vector/Stamp toggle
         LinearLayout controls = new LinearLayout(app);
         controls.setGravity(Gravity.CENTER_VERTICAL);
         Button selectAll = new Button(app);
@@ -400,19 +488,18 @@ final class CustomShapeDialog {
         content.addView(controls);
 
         CheckBox asVector = new CheckBox(app);
-        asVector.setText("Convert monochrome stickers to scalable vectors");
+        asVector.setText("Convert monochrome stickers to smooth Bézier vectors");
         asVector.setChecked(true);
         content.addView(asVector);
 
         boolean[] checked = new boolean[entries.size()];
-        // Default: select all for small packs (<= 24), none for huge packs (e.g. 244 Font Awesome) so user picks quickly.
         if (entries.size() <= 24) Arrays.fill(checked, true);
 
         LinearLayout listLayout = new LinearLayout(app);
         listLayout.setOrientation(LinearLayout.VERTICAL);
         ScrollView listScroll = new ScrollView(app);
         listScroll.addView(listLayout);
-        content.addView(listScroll, new LinearLayout.LayoutParams(-1, app.dp(300)));
+        content.addView(listScroll, new LinearLayout.LayoutParams(-1, app.dp(270)));
 
         Runnable[] rebuild = {null};
         rebuild[0] = () -> {
@@ -486,21 +573,26 @@ final class CustomShapeDialog {
                         app.message("No stickers selected");
                         return;
                     }
+                    String targetGroup = groupInput.getText().toString().trim();
+                    if (targetGroup.isEmpty()) targetGroup = packName != null && !packName.trim().isEmpty()
+                            ? packName.trim() : "Stickers";
+                    final String groupName = targetGroup;
                     boolean vectorize = asVector.isChecked();
-                    app.message("Importing " + chosen.size() + " stickers\u2026");
+                    app.message("Tracing " + chosen.size() + " stickers\u2026");
                     WORKER.execute(() -> {
                         List<CustomShape> batch = new ArrayList<>();
                         for (SnstkCodec.StickerEntry e : chosen) {
                             CustomShape.Raster r = e.raster;
                             if (vectorize && CustomShape.recommendKind(r) == CustomShape.Kind.VECTOR) {
-                                float[][] contours = CustomShape.traceVector(r);
-                                if (contours.length > 0) {
+                                String pathData = CustomShape.traceVectorPath(r);
+                                if (pathData != null && !pathData.isEmpty()) {
                                     float asp = (float) r.width / Math.max(1, r.height);
-                                    batch.add(CustomShape.vector(CustomShapeLibrary.newId(), e.name, asp, contours));
+                                    batch.add(CustomShape.vectorPath(
+                                            CustomShapeLibrary.newId(), e.name, groupName, asp, pathData));
                                     continue;
                                 }
                             }
-                            batch.add(CustomShape.stamp(CustomShapeLibrary.newId(), e.name,
+                            batch.add(CustomShape.stamp(CustomShapeLibrary.newId(), e.name, groupName,
                                     r.width, r.height, r.tones, r.alpha));
                         }
                         boolean ok = false;
@@ -518,7 +610,8 @@ final class CustomShapeDialog {
                                     app.prefs.setShapeChosen();
                                     app.toolbar.refreshToolSelection();
                                 }
-                                app.message("Imported " + count + (count == 1 ? " sticker" : " stickers"));
+                                app.message("Imported " + count + (count == 1 ? " sticker" : " stickers")
+                                        + " into \"" + groupName + "\"");
                                 app.showToolSettings();
                             } else {
                                 app.message("Could not save imported stickers");
@@ -529,13 +622,20 @@ final class CustomShapeDialog {
                 .setNegativeButton("Cancel", null));
     }
 
-    /** Export dialog: Monopainter .zip pack or Supernote .snstk sticker pack, All or Selected shapes. */
+    /** Export dialog: Monopainter .zip (with groups), Portable SVG/PNG .zip, or Supernote .snstk. */
     static void showExportDialog(PaintActivity app) {
+        showExportDialog(app, null);
+    }
+
+    /** Export dialog with optional pre-selected shape IDs (from bulk Select mode). */
+    static void showExportDialog(PaintActivity app, Set<String> preselectedIds) {
         List<CustomShape> all = app.customShapes.all();
         if (all.isEmpty()) {
             app.message("No custom shapes to export");
             return;
         }
+        boolean hasPreselection = preselectedIds != null && !preselectedIds.isEmpty();
+
         int pad = app.dp(16);
         LinearLayout content = new LinearLayout(app);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -547,11 +647,15 @@ final class CustomShapeDialog {
         RadioGroup fmtGroup = new RadioGroup(app);
         RadioButton rbZip = new RadioButton(app);
         rbZip.setId(View.generateViewId());
-        rbZip.setText("Monopainter pack (.zip) \u2014 lossless for Manta \u2194 Nomad");
+        rbZip.setText("Monopainter pack (.zip) \u2014 lossless with groups for Manta \u2194 Nomad");
+        RadioButton rbPortable = new RadioButton(app);
+        rbPortable.setId(View.generateViewId());
+        rbPortable.setText("Portable SVG & PNG (.zip) \u2014 for Inkscape, Illustrator & other apps");
         RadioButton rbSnstk = new RadioButton(app);
         rbSnstk.setId(View.generateViewId());
         rbSnstk.setText("Supernote stickers (.snstk) \u2014 saved to EXPORT/");
         fmtGroup.addView(rbZip);
+        fmtGroup.addView(rbPortable);
         fmtGroup.addView(rbSnstk);
         fmtGroup.check(rbZip.getId());
         content.addView(fmtGroup);
@@ -564,24 +668,35 @@ final class CustomShapeDialog {
         content.addView(fileInput, new LinearLayout.LayoutParams(-1, -2));
 
         CheckBox exportAllBox = new CheckBox(app);
-        exportAllBox.setText("Export all (" + all.size() + " shapes)");
-        exportAllBox.setChecked(true);
+        exportAllBox.setText("Export ALL custom shapes (" + all.size() + " shapes across "
+                + app.customShapes.groups().size() + (app.customShapes.groups().size() == 1 ? " group)" : " groups)"));
+        exportAllBox.setChecked(!hasPreselection);
         content.addView(exportAllBox);
 
         boolean[] selected = new boolean[all.size()];
-        Arrays.fill(selected, true);
+        for (int i = 0; i < all.size(); i++) {
+            selected[i] = !hasPreselection || preselectedIds.contains(all.get(i).id);
+        }
 
         LinearLayout checklist = new LinearLayout(app);
         checklist.setOrientation(LinearLayout.VERTICAL);
-        checklist.setVisibility(View.GONE);
-        for (int i = 0; i < all.size(); i++) {
-            final int idx = i;
-            CustomShape s = all.get(i);
-            CheckBox cb = new CheckBox(app);
-            cb.setText(s.name + (s.kind == CustomShape.Kind.VECTOR ? " (Vector)" : " (Stamp)"));
-            cb.setChecked(true);
-            cb.setOnCheckedChangeListener((b, c) -> selected[idx] = c);
-            checklist.addView(cb);
+        checklist.setVisibility(hasPreselection ? View.VISIBLE : View.GONE);
+        if (all.size() <= 120) {
+            for (int i = 0; i < all.size(); i++) {
+                final int idx = i;
+                CustomShape s = all.get(i);
+                CheckBox cb = new CheckBox(app);
+                cb.setText("[" + s.group + "] " + s.name
+                        + (s.kind == CustomShape.Kind.VECTOR ? " (Vector)" : " (Stamp)"));
+                cb.setChecked(selected[i]);
+                cb.setOnCheckedChangeListener((b, c) -> selected[idx] = c);
+                checklist.addView(cb);
+            }
+        } else {
+            int selCount = 0;
+            for (boolean b : selected) if (b) selCount++;
+            checklist.addView(SettingsForm.hintText(app,
+                    selCount + " selected shapes will be exported. Use Select mode in the Custom tab to pick specific shapes."));
         }
         content.addView(checklist);
         exportAllBox.setOnCheckedChangeListener((b, c) -> checklist.setVisibility(c ? View.GONE : View.VISIBLE));
@@ -602,7 +717,9 @@ final class CustomShapeDialog {
                         app.message("Select at least one shape to export");
                         return;
                     }
-                    boolean asSnstk = fmtGroup.getCheckedRadioButtonId() == rbSnstk.getId();
+                    int checkedId = fmtGroup.getCheckedRadioButtonId();
+                    boolean asSnstk = checkedId == rbSnstk.getId();
+                    boolean asPortable = checkedId == rbPortable.getId();
                     String rawName = fileInput.getText().toString().trim();
                     if (rawName.isEmpty()) rawName = "Monopainter_Shapes_" + stamp;
                     rawName = rawName.replaceAll("[\\\\/:*?\"<>|]", "_");
@@ -616,6 +733,7 @@ final class CustomShapeDialog {
                         boolean ok = false;
                         try (FileOutputStream fos = new FileOutputStream(target)) {
                             if (asSnstk) app.customShapes.exportSnstk(chosen, fos);
+                            else if (asPortable) app.customShapes.exportPortableZip(chosen, fos);
                             else app.customShapes.exportZip(chosen, fos);
                             ok = true;
                         } catch (IOException ignored) { }
@@ -633,9 +751,9 @@ final class CustomShapeDialog {
                 .setNegativeButton("Cancel", null));
     }
 
-    /** Long-press menu to rename or delete a custom shape. */
+    /** Long-press menu to rename, move to group, or delete a single custom shape. */
     static void showManageDialog(PaintActivity app, CustomShape shape, Runnable onChanged) {
-        String[] actions = {"Rename", "Delete"};
+        String[] actions = {"Rename", "Move to group\u2026", "Delete"};
         app.showDialog(new AlertDialog.Builder(app)
                 .setTitle(shape.name)
                 .setItems(actions, (d, which) -> {
@@ -653,6 +771,8 @@ final class CustomShapeDialog {
                                     }
                                 })
                                 .setNegativeButton("Cancel", null));
+                    } else if (which == 1) {
+                        showMoveToGroupDialog(app, Collections.singleton(shape.id), onChanged);
                     } else {
                         app.showDialog(new AlertDialog.Builder(app)
                                 .setTitle("Delete \"" + shape.name + "\"?")
@@ -662,6 +782,84 @@ final class CustomShapeDialog {
                                     }
                                     app.customShapes.delete(shape.id);
                                     app.toolbar.refreshToolSelection();
+                                    if (onChanged != null) onChanged.run();
+                                })
+                                .setNegativeButton("Cancel", null));
+                    }
+                })
+                .setNegativeButton("Cancel", null));
+    }
+
+    /** Moves one or more custom shapes into an existing or newly created group. */
+    static void showMoveToGroupDialog(PaintActivity app, Set<String> ids, Runnable onChanged) {
+        if (ids == null || ids.isEmpty()) return;
+        List<String> groups = app.customShapes.groups();
+        String[] labels = new String[groups.size() + 1];
+        for (int i = 0; i < groups.size(); i++) labels[i] = groups.get(i);
+        labels[groups.size()] = "+ New group\u2026";
+        app.showDialog(new AlertDialog.Builder(app)
+                .setTitle("Move " + ids.size() + (ids.size() == 1 ? " shape" : " shapes") + " to group")
+                .setItems(labels, (d, which) -> {
+                    if (which < groups.size()) {
+                        int moved = app.customShapes.moveToGroup(ids, groups.get(which));
+                        app.message(moved > 0 ? "Moved to \"" + groups.get(which) + "\"" : "Already in that group");
+                        if (onChanged != null) onChanged.run();
+                    } else {
+                        EditText input = new EditText(app);
+                        input.setSingleLine(true);
+                        input.setHint("New group name");
+                        app.showDialog(new AlertDialog.Builder(app)
+                                .setTitle("New group")
+                                .setView(input)
+                                .setPositiveButton("Move", (d2, w2) -> {
+                                    String g = input.getText().toString().trim();
+                                    if (!g.isEmpty()) {
+                                        app.customShapes.moveToGroup(ids, g);
+                                        app.message("Moved to \"" + g + "\"");
+                                        if (onChanged != null) onChanged.run();
+                                    }
+                                })
+                                .setNegativeButton("Cancel", null));
+                    }
+                })
+                .setNegativeButton("Cancel", null));
+    }
+
+    /** Long-press menu on a group tab to rename or delete the entire group. */
+    static void showGroupManageDialog(PaintActivity app, String groupName, Runnable onChanged) {
+        int count = app.customShapes.countInGroup(groupName);
+        String[] actions = {"Rename group", "Delete group (" + count + (count == 1 ? " shape)" : " shapes)")};
+        app.showDialog(new AlertDialog.Builder(app)
+                .setTitle("Group: " + groupName)
+                .setItems(actions, (d, which) -> {
+                    if (which == 0) {
+                        EditText input = new EditText(app);
+                        input.setSingleLine(true);
+                        input.setText(groupName);
+                        app.showDialog(new AlertDialog.Builder(app)
+                                .setTitle("Rename group")
+                                .setView(input)
+                                .setPositiveButton("Rename", (d2, w2) -> {
+                                    String next = input.getText().toString().trim();
+                                    if (!next.isEmpty() && app.customShapes.renameGroup(groupName, next)) {
+                                        app.message("Renamed group to \"" + next + "\"");
+                                        if (onChanged != null) onChanged.run();
+                                    }
+                                })
+                                .setNegativeButton("Cancel", null));
+                    } else {
+                        app.showDialog(new AlertDialog.Builder(app)
+                                .setTitle("Delete \"" + groupName + "\"?")
+                                .setMessage("This will permanently delete all " + count
+                                        + (count == 1 ? " shape" : " shapes") + " in this group.")
+                                .setPositiveButton("Delete all", (d2, w2) -> {
+                                    if (app.activeCustomShape != null
+                                            && CustomShape.normalizeGroup(app.activeCustomShape.group).equals(groupName)) {
+                                        app.activeCustomShape = null;
+                                    }
+                                    app.customShapes.deleteGroup(groupName);
+                                    app.toolbar.refreshToolSelection();
+                                    app.message("Deleted group \"" + groupName + "\"");
                                     if (onChanged != null) onChanged.run();
                                 })
                                 .setNegativeButton("Cancel", null));

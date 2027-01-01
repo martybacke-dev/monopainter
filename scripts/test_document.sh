@@ -68,7 +68,7 @@ java -cp "$test_classes" io.github.mpdairy.monopaint.TimelapseChecks
 javac -d "$test_classes" -cp "$test_classes" app/src/main/java/io/github/mpdairy/monopaint/{TextSettings,TextPath}.java app/src/test/java/io/github/mpdairy/monopaint/TextChecks.java
 java -cp "$test_classes" io.github.mpdairy.monopaint.TextChecks
 
-javac -d "$test_classes" -cp "$test_classes" app/src/main/java/io/github/mpdairy/monopaint/{CustomShape,SnstkCodec}.java app/src/test/java/io/github/mpdairy/monopaint/CustomShapeChecks.java
+javac -d "$test_classes" -cp "$test_classes" app/src/main/java/io/github/mpdairy/monopaint/{CustomShape,SnstkCodec,SvgCodec}.java app/src/test/java/io/github/mpdairy/monopaint/CustomShapeChecks.java
 java -cp "$test_classes" io.github.mpdairy.monopaint.CustomShapeChecks
 
 javac -d "$test_classes" -cp "$test_classes" app/src/test/java/io/github/mpdairy/monopaint/FeatureGuardChecks.java

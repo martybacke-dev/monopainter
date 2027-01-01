@@ -12,8 +12,10 @@ public final class CustomShapeChecks {
         checkLassoLiftAndWhiteRemoval();
         checkRecommendKind();
         checkVectorTraceWithHoleAndRoundTrip();
+        checkBezierCircleTraceAndSerialization();
+        checkSvgImportAndExportRoundTrip();
         checkSnstkRoundTrip();
-        System.out.println("PASS: CustomShapeChecks (lasso lift, white-to-transparent, dual-mode detection, vector hole tracing & .snstk round-trip verified)");
+        System.out.println("PASS: CustomShapeChecks (lasso lift, white-to-transparent, dual-mode, Bézier tracing, SVG codec & .snstk round-trip verified)");
     }
 
     private static void checkLassoLiftAndWhiteRemoval() {
@@ -101,6 +103,56 @@ public final class CustomShapeChecks {
         float[][] parsed = CustomShape.parseContours(serialized);
         check(parsed.length == contours.length, "Serialized contours must round-trip count");
         check(parsed[0].length == contours[0].length, "Serialized contour vertex count must match");
+    }
+
+    private static void checkBezierCircleTraceAndSerialization() {
+        // Small 64x64 circle (simulating a tiny 96x96 sticker icon) must trace into smooth cubic Bézier curves.
+        int w = 64, h = 64;
+        byte[] tones = new byte[w * h];
+        byte[] alpha = new byte[w * h];
+        Arrays.fill(tones, (byte) 255);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                double dist = Math.hypot(x - 31.5, y - 31.5);
+                if (dist <= 24.0) {
+                    tones[y * w + x] = 0;
+                    alpha[y * w + x] = (byte) 255;
+                }
+            }
+        }
+        CustomShape.Raster circle = CustomShape.cropToOpaque(new CustomShape.Raster(w, h, tones, alpha, true));
+        String pathData = CustomShape.traceVectorPath(circle);
+        check(pathData != null && pathData.startsWith("M") && pathData.contains("C") && pathData.endsWith("Z"),
+                "Circle trace must produce smooth cubic Bézier path (M...C...Z), got: " + pathData);
+        check(CustomShape.countPathContours(pathData) == 1, "Solid circle must have 1 contour");
+
+        CustomShape shape = CustomShape.vectorPath("cs_test", "Circle", "Font Awesome", 1f, pathData);
+        String ser = CustomShape.serializeVector(shape);
+        check(CustomShape.isPathSerialized(ser), "Bézier shape must serialize with #PATH header");
+        check(pathData.equals(CustomShape.parsePathSerialized(ser)), "Serialized #PATH must round-trip identically");
+    }
+
+    private static void checkSvgImportAndExportRoundTrip() throws Exception {
+        String svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 200 100\">"
+                + "<g transform=\"translate(10,5)\">"
+                + "<rect x=\"0\" y=\"0\" width=\"80\" height=\"80\" rx=\"10\"/>"
+                + "<circle cx=\"140\" cy=\"40\" r=\"35\"/>"
+                + "<path d=\"M10 10 Q40 0 70 10 A20,20 0 0190,30 Z\"/>"
+                + "</g></svg>";
+        SvgCodec.ParsedSvg parsed = SvgCodec.parse(svg);
+        check(parsed != null && parsed.pathData != null && !parsed.pathData.isEmpty(),
+                "SvgCodec.parse must decode rect, circle, path, and group transforms");
+        check(parsed.pathData.contains("C"), "SVG arcs, rounded rects, and circles must produce cubic Béziers");
+        check(parsed.aspect > 1.5f && parsed.aspect < 2.5f,
+                "Parsed SVG aspect ratio should be ~2.0, got " + parsed.aspect);
+
+        CustomShape shape = CustomShape.vectorPath("cs_svg", "Icon", "Icons", parsed.aspect, parsed.pathData);
+        String exported = SvgCodec.toSvg(shape);
+        check(exported != null && exported.contains("<svg") && exported.contains("fill-rule=\"evenodd\""),
+                "SvgCodec.toSvg must produce a valid standalone SVG");
+        SvgCodec.ParsedSvg reParsed = SvgCodec.parse(exported);
+        check(reParsed != null && CustomShape.countPathContours(reParsed.pathData) == CustomShape.countPathContours(parsed.pathData),
+                "Exported SVG must round-trip contour count");
     }
 
     private static void checkSnstkRoundTrip() throws Exception {

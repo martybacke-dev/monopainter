@@ -81,7 +81,11 @@ final class SnstkCodec {
         return out;
     }
 
-    /** Decodes a single Supernote {@code .sticker} binary payload via its {@code STICKERBITMAP}. */
+    /**
+     * Decodes a single Supernote {@code .sticker} binary payload.
+     * Prefers the high-resolution {@code STICKERTRAILS} vector stroke records (rendered at up to
+     * 512px) when present and valid, falling back seamlessly to the 96x96 {@code STICKERBITMAP}.
+     */
     static CustomShape.Raster decodeSticker(byte[] data) {
         if (data == null || data.length < 32) return null;
         int footerOff = readLeInt(data, data.length - 4);
@@ -91,6 +95,17 @@ final class SnstkCodec {
         String footer = new String(data, footerOff + 4, footerLen, StandardCharsets.UTF_8);
         Map<String, String> tags = parseTags(footer);
 
+        CustomShape.Raster bitmapRaster = decodeStickerBitmap(data, tags);
+
+        int trailsOff = parseInt(tags.get("STICKERTRAILS"), -1);
+        if (trailsOff >= 24 && trailsOff + 4 <= data.length - 4) {
+            CustomShape.Raster trailsRaster = decodeStickerTrails(data, trailsOff, bitmapRaster);
+            if (trailsRaster != null) return trailsRaster;
+        }
+        return bitmapRaster;
+    }
+
+    private static CustomShape.Raster decodeStickerBitmap(byte[] data, Map<String, String> tags) {
         int bmpOff = parseInt(tags.get("STICKERBITMAP"), -1);
         int rectOff = parseInt(tags.get("STICKERRECT"), -1);
         if (bmpOff < 24 || bmpOff + 4 > data.length - 4) return null;
@@ -129,6 +144,195 @@ final class SnstkCodec {
             }
         }
         return CustomShape.cropToOpaque(new CustomShape.Raster(w, h, tones, alpha, true));
+    }
+
+    private static final class TrailStroke {
+        final int[] xs, ys;
+        final int tone;
+        final float radiusEmr;
+        TrailStroke(int[] xs, int[] ys, int tone, float radiusEmr) {
+            this.xs = xs;
+            this.ys = ys;
+            this.tone = tone;
+            this.radiusEmr = radiusEmr;
+        }
+    }
+
+    /**
+     * Parses Supernote {@code STICKERTRAILS} EMR stroke records and renders them into a crisp
+     * anti-aliased high-resolution raster (up to 512px) for high-precision vector tracing.
+     */
+    private static CustomShape.Raster decodeStickerTrails(byte[] data, int trailsOff,
+                                                          CustomShape.Raster referenceBitmap) {
+        int blockLen = readLeInt(data, trailsOff);
+        int pos = trailsOff + 4;
+        int end = pos + blockLen;
+        if (blockLen < 8 || end > data.length - 4) return null;
+
+        int strokeCount = readLeInt(data, pos);
+        pos += 4;
+        if (strokeCount <= 0 || strokeCount > 50000) return null;
+
+        List<TrailStroke> strokes = new ArrayList<>(Math.min(strokeCount, 1024));
+        int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE;
+        int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
+        float maxRadius = 0f;
+
+        for (int s = 0; s < strokeCount; s++) {
+            if (pos + 4 > end) break;
+            int strokeLen = readLeInt(data, pos);
+            pos += 4;
+            if (strokeLen <= 0 || pos + strokeLen > end) break;
+            int sStart = pos;
+            pos += strokeLen;
+
+            TrailStroke ts = parseSingleTrailStroke(data, sStart, strokeLen);
+            if (ts == null) continue;
+            strokes.add(ts);
+            if (ts.radiusEmr > maxRadius) maxRadius = ts.radiusEmr;
+            for (int i = 0; i < ts.xs.length; i++) {
+                int x = ts.xs[i], y = ts.ys[i];
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
+        if (strokes.isEmpty()) return null;
+
+        float padEmr = Math.max(8f, maxRadius * 1.5f);
+        float spanX = (maxX - minX) + padEmr * 2f;
+        float spanY = (maxY - minY) + padEmr * 2f;
+        if (spanX < 120f && spanY < 120f && referenceBitmap != null) {
+            return null; // Not higher resolution than STICKERBITMAP
+        }
+
+        final int targetMax = 512;
+        float scale = targetMax / Math.max(spanX, spanY);
+        int w = Math.max(16, Math.min(targetMax, Math.round(spanX * scale)));
+        int h = Math.max(16, Math.min(targetMax, Math.round(spanY * scale)));
+
+        // Sanity-check aspect ratio against STICKERBITMAP if available.
+        if (referenceBitmap != null && referenceBitmap.width > 4 && referenceBitmap.height > 4) {
+            float refAsp = (float) referenceBitmap.width / referenceBitmap.height;
+            float trAsp = (float) w / h;
+            if (trAsp / refAsp > 2.2f || refAsp / trAsp > 2.2f) return null;
+        }
+
+        byte[] tones = new byte[w * h];
+        byte[] alpha = new byte[w * h];
+        Arrays.fill(tones, (byte) 255);
+
+        float ox = minX - padEmr;
+        float oy = minY - padEmr;
+        for (TrailStroke ts : strokes) {
+            float r = Math.max(1.1f, ts.radiusEmr * scale);
+            int n = ts.xs.length;
+            if (n == 1) {
+                paintCapsule(tones, alpha, w, h,
+                        (ts.xs[0] - ox) * scale, (ts.ys[0] - oy) * scale,
+                        (ts.xs[0] - ox) * scale, (ts.ys[0] - oy) * scale, r, ts.tone);
+            } else {
+                for (int i = 0; i < n - 1; i++) {
+                    paintCapsule(tones, alpha, w, h,
+                            (ts.xs[i] - ox) * scale, (ts.ys[i] - oy) * scale,
+                            (ts.xs[i + 1] - ox) * scale, (ts.ys[i + 1] - oy) * scale, r, ts.tone);
+                }
+            }
+        }
+        return CustomShape.cropToOpaque(new CustomShape.Raster(w, h, tones, alpha, true));
+    }
+
+    private static TrailStroke parseSingleTrailStroke(byte[] data, int off, int len) {
+        if (len < 240) return null;
+        int penColor = readLeInt(data, off + 4);
+        int thickness = readLeInt(data, off + 8);
+        int tone = penColorToTone(penColor);
+        float radiusEmr = Math.max(4f, Math.min(200f, (thickness > 0 ? thickness : 120) * 0.085f));
+
+        // Standard SN_FILE_VER_20260016 point-count offset is 212; also probe nearby aligned offsets.
+        int ptsOff = findTrailPointsOffset(data, off, len);
+        if (ptsOff < 0) return null;
+
+        int n = readLeInt(data, off + ptsOff);
+        if (n <= 0 || n > 100000) return null;
+        int[] xs = new int[n];
+        int[] ys = new int[n];
+        int p = off + ptsOff + 4;
+        for (int i = 0; i < n; i++) {
+            xs[i] = readLeInt(data, p);
+            ys[i] = readLeInt(data, p + 4);
+            p += 8;
+        }
+        return new TrailStroke(xs, ys, tone, radiusEmr);
+    }
+
+    /**
+     * Locates the EMR points array inside a stroke record by verifying the 4 consecutive length-prefixed
+     * arrays: {@code n} points (8B each), {@code n} pressures (2B), {@code n} timestamps (4B), {@code n} flags (1B).
+     */
+    private static int findTrailPointsOffset(byte[] data, int off, int len) {
+        if (matchesTrailArrays(data, off, len, 212)) return 212;
+        for (int cand = 160; cand <= Math.min(280, len - 24); cand += 4) {
+            if (cand != 212 && matchesTrailArrays(data, off, len, cand)) return cand;
+        }
+        return -1;
+    }
+
+    private static boolean matchesTrailArrays(byte[] data, int off, int len, int cand) {
+        if (cand < 0 || cand + 16 > len) return false;
+        int n = readLeInt(data, off + cand);
+        if (n <= 0 || n > 100000) return false;
+        long pOff = cand + 4L + (long) n * 8L;
+        long tOff = pOff + 4L + (long) n * 2L;
+        long fOff = tOff + 4L + (long) n * 4L;
+        long endOff = fOff + 4L + n;
+        if (endOff > len) return false;
+        return readLeInt(data, off + (int) pOff) == n
+                && readLeInt(data, off + (int) tOff) == n
+                && readLeInt(data, off + (int) fOff) == n;
+    }
+
+    private static int penColorToTone(int penColor) {
+        if (penColor <= 40) return 0;
+        if (penColor <= 175) return 136;
+        if (penColor <= 225) return 196;
+        return 255;
+    }
+
+    /** Renders an anti-aliased capsule segment into {@code (tones, alpha)}. */
+    private static void paintCapsule(byte[] tones, byte[] alpha, int w, int h,
+                                     float x0, float y0, float x1, float y1, float r, int tone) {
+        int left = Math.max(0, (int) Math.floor(Math.min(x0, x1) - r - 1f));
+        int right = Math.min(w - 1, (int) Math.ceil(Math.max(x0, x1) + r + 1f));
+        int top = Math.max(0, (int) Math.floor(Math.min(y0, y1) - r - 1f));
+        int bottom = Math.min(h - 1, (int) Math.ceil(Math.max(y0, y1) + r + 1f));
+        float dx = x1 - x0, dy = y1 - y0;
+        float lenSq = dx * dx + dy * dy;
+
+        for (int y = top; y <= bottom; y++) {
+            float py = y + 0.5f;
+            int row = y * w;
+            for (int x = left; x <= right; x++) {
+                float px = x + 0.5f;
+                float dist;
+                if (lenSq < 1e-6f) {
+                    dist = (float) Math.hypot(px - x0, py - y0);
+                } else {
+                    float t = Math.max(0f, Math.min(1f, ((px - x0) * dx + (py - y0) * dy) / lenSq));
+                    dist = (float) Math.hypot(px - (x0 + t * dx), py - (y0 + t * dy));
+                }
+                float cov = Math.max(0f, Math.min(1f, r + 0.5f - dist));
+                if (cov <= 0f) continue;
+                int a = Math.round(cov * 255f);
+                int idx = row + x;
+                int prevA = alpha[idx] & 0xFF;
+                if (a >= prevA) {
+                    alpha[idx] = (byte) a;
+                    tones[idx] = (byte) tone;
+                }
+            }
+        }
     }
 
     /** Encodes a list of stickers into a Supernote {@code .snstk} ZIP archive. */

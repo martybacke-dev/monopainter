@@ -22,7 +22,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -35,11 +37,13 @@ import org.json.JSONObject;
 
 /**
  * Manages persisted {@link CustomShape} entries in app-private storage ({@code files/custom_shapes/}),
- * lossless {@code .zip} export/import packs for Manta ↔ Nomad transfer, Supernote {@code .snstk}
- * sticker pack export/import, and PNG/GIF image decoding.
+ * named groups &amp; automatic 50-item splitting for non-sticker additions, lossless {@code .zip}
+ * packs (preserving groups for Manta ↔ Nomad transfer), portable SVG/PNG {@code .zip} archives,
+ * Supernote {@code .snstk} sticker packs, and PNG/GIF/SVG imports.
  */
 final class CustomShapeLibrary {
     static final int MAX_STAMP_DIM = 1200;
+    static final int AUTO_SPLIT_LIMIT = 50;
     private static final String INDEX_FILE = "index.json";
     private static final String MANIFEST_FILE = "manifest.json";
 
@@ -70,6 +74,60 @@ final class CustomShapeLibrary {
     List<CustomShape> all() { return Collections.unmodifiableList(shapes); }
     int count() { return shapes.size(); }
 
+    /** Ordered list of distinct group names currently in the library. */
+    List<String> groups() {
+        LinkedHashSet<String> set = new LinkedHashSet<>();
+        for (CustomShape s : shapes) set.add(CustomShape.normalizeGroup(s.group));
+        return new ArrayList<>(set);
+    }
+
+    /** Returns all shapes belonging to {@code group}. */
+    List<CustomShape> inGroup(String group) {
+        String target = CustomShape.normalizeGroup(group);
+        List<CustomShape> out = new ArrayList<>();
+        for (CustomShape s : shapes) {
+            if (CustomShape.normalizeGroup(s.group).equals(target)) out.add(s);
+        }
+        return out;
+    }
+
+    int countInGroup(String group) {
+        String target = CustomShape.normalizeGroup(group);
+        int c = 0;
+        for (CustomShape s : shapes) {
+            if (CustomShape.normalizeGroup(s.group).equals(target)) c++;
+        }
+        return c;
+    }
+
+    /**
+     * Picks the target group for non-sticker additions (lasso, PNG/GIF, SVG): fills
+     * {@code "General"} up to {@link #AUTO_SPLIT_LIMIT} (50), then auto-splits into
+     * {@code "General 2"}, {@code "General 3"}, etc.
+     */
+    String targetGroupForAutoAdd() {
+        if (countInGroup(CustomShape.DEFAULT_GROUP) < AUTO_SPLIT_LIMIT) {
+            return CustomShape.DEFAULT_GROUP;
+        }
+        for (int n = 2; n < 1000; n++) {
+            String cand = CustomShape.DEFAULT_GROUP + " " + n;
+            if (countInGroup(cand) < AUTO_SPLIT_LIMIT) return cand;
+        }
+        return CustomShape.DEFAULT_GROUP;
+    }
+
+    static boolean isAutoGroup(String group) {
+        String g = CustomShape.normalizeGroup(group);
+        if (g.equals(CustomShape.DEFAULT_GROUP)) return true;
+        String prefix = CustomShape.DEFAULT_GROUP + " ";
+        if (!g.startsWith(prefix)) return false;
+        try {
+            return Integer.parseInt(g.substring(prefix.length())) >= 2;
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
     CustomShape byId(String id) {
         if (id == null) return null;
         for (CustomShape s : shapes) if (s.id.equals(id)) return s;
@@ -78,10 +136,10 @@ final class CustomShapeLibrary {
 
     String nextDefaultName() {
         Set<String> used = new HashSet<>();
-        for (CustomShape s : shapes) used.add(s.name.toLowerCase(java.util.Locale.ROOT));
+        for (CustomShape s : shapes) used.add(s.name.toLowerCase(Locale.ROOT));
         for (int i = 1; i < 10000; i++) {
             String cand = "Shape " + i;
-            if (!used.contains(cand.toLowerCase(java.util.Locale.ROOT))) return cand;
+            if (!used.contains(cand.toLowerCase(Locale.ROOT))) return cand;
         }
         return "Shape";
     }
@@ -90,21 +148,34 @@ final class CustomShapeLibrary {
         return "cs_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
     }
 
-    /** Persists and adds a new custom shape to the library. */
+    /**
+     * Persists and adds a new custom shape. If the shape targets an auto-split default group
+     * that is already at {@link #AUTO_SPLIT_LIMIT}, it is placed into the next available split group.
+     */
     void add(CustomShape shape) throws IOException {
         if (shape == null) return;
+        if (isAutoGroup(shape.group) && countInGroup(shape.group) >= AUTO_SPLIT_LIMIT) {
+            shape.group = targetGroupForAutoAdd();
+        }
         root.mkdirs();
         writeShapePayload(shape);
         shapes.add(shape);
         saveIndex();
     }
 
-    /** Adds multiple shapes in one batch (single index write). */
+    /**
+     * Adds multiple shapes in one batch (single index write).
+     * Shapes with a named non-auto group (such as an imported {@code .snstk} pack) stay together
+     * in that single group tab even when exceeding 50 items.
+     */
     void addAll(List<CustomShape> batch) throws IOException {
         if (batch == null || batch.isEmpty()) return;
         root.mkdirs();
         for (CustomShape shape : batch) {
             if (shape == null) continue;
+            if (isAutoGroup(shape.group) && countInGroup(shape.group) >= AUTO_SPLIT_LIMIT) {
+                shape.group = targetGroupForAutoAdd();
+            }
             writeShapePayload(shape);
             shapes.add(shape);
         }
@@ -119,20 +190,77 @@ final class CustomShapeLibrary {
     }
 
     boolean delete(String id) {
-        for (int i = 0; i < shapes.size(); i++) {
+        return deleteAll(Collections.singleton(id)) > 0;
+    }
+
+    /** Deletes all shapes whose IDs are in {@code ids} in a single atomic index update. */
+    int deleteAll(Set<String> ids) {
+        if (ids == null || ids.isEmpty()) return 0;
+        int removed = 0;
+        for (int i = shapes.size() - 1; i >= 0; i--) {
             CustomShape s = shapes.get(i);
-            if (s.id.equals(id)) {
+            if (ids.contains(s.id)) {
                 shapes.remove(i);
                 new File(root, s.id + ".vec").delete();
                 new File(root, s.id + ".png").delete();
-                try { saveIndex(); } catch (IOException ignored) { }
-                return true;
+                removed++;
             }
         }
-        return false;
+        if (removed > 0) {
+            try { saveIndex(); } catch (IOException ignored) { }
+        }
+        return removed;
     }
 
-    /** Exports selected shapes into a lossless Monopainter {@code .zip} pack. */
+    /** Moves all shapes whose IDs are in {@code ids} to {@code targetGroup}. */
+    int moveToGroup(Set<String> ids, String targetGroup) {
+        if (ids == null || ids.isEmpty()) return 0;
+        String norm = CustomShape.normalizeGroup(targetGroup);
+        int moved = 0;
+        for (CustomShape s : shapes) {
+            if (ids.contains(s.id) && !CustomShape.normalizeGroup(s.group).equals(norm)) {
+                s.group = norm;
+                moved++;
+            }
+        }
+        if (moved > 0) {
+            try { saveIndex(); } catch (IOException ignored) { }
+        }
+        return moved;
+    }
+
+    /** Renames an entire group across all its shapes. */
+    boolean renameGroup(String oldName, String newName) {
+        String from = CustomShape.normalizeGroup(oldName);
+        String to = CustomShape.normalizeGroup(newName);
+        if (from.equals(to)) return false;
+        boolean changed = false;
+        for (CustomShape s : shapes) {
+            if (CustomShape.normalizeGroup(s.group).equals(from)) {
+                s.group = to;
+                changed = true;
+            }
+        }
+        if (changed) {
+            try { saveIndex(); } catch (IOException ignored) { }
+        }
+        return changed;
+    }
+
+    /** Deletes every shape in {@code groupName}. */
+    int deleteGroup(String groupName) {
+        String target = CustomShape.normalizeGroup(groupName);
+        Set<String> ids = new HashSet<>();
+        for (CustomShape s : shapes) {
+            if (CustomShape.normalizeGroup(s.group).equals(target)) ids.add(s.id);
+        }
+        return deleteAll(ids);
+    }
+
+    /**
+     * Exports selected shapes into a lossless Monopainter {@code .zip} pack preserving groups
+     * and true Bézier paths for transfer between Supernote devices.
+     */
     void exportZip(List<CustomShape> list, OutputStream out) throws IOException {
         ZipOutputStream zos = new ZipOutputStream(out);
         JSONArray arr = new JSONArray();
@@ -144,6 +272,7 @@ final class CustomShapeLibrary {
                 JSONObject o = new JSONObject();
                 o.put("id", s.id);
                 o.put("name", s.name);
+                o.put("group", CustomShape.normalizeGroup(s.group));
                 o.put("kind", s.kind.name());
                 o.put("aspect", s.aspect);
                 o.put("file", entryPath);
@@ -153,7 +282,7 @@ final class CustomShapeLibrary {
             }
             zos.putNextEntry(new ZipEntry(entryPath));
             if (s.kind == CustomShape.Kind.VECTOR) {
-                zos.write(CustomShape.serializeContours(s.contours).getBytes(StandardCharsets.UTF_8));
+                zos.write(CustomShape.serializeVector(s).getBytes(StandardCharsets.UTF_8));
             } else {
                 writeStampPng(s, zos);
             }
@@ -161,7 +290,7 @@ final class CustomShapeLibrary {
         }
         try {
             JSONObject manifest = new JSONObject();
-            manifest.put("version", 1);
+            manifest.put("version", 2);
             manifest.put("shapes", arr);
             zos.putNextEntry(new ZipEntry(MANIFEST_FILE));
             zos.write(manifest.toString(2).getBytes(StandardCharsets.UTF_8));
@@ -173,8 +302,40 @@ final class CustomShapeLibrary {
     }
 
     /**
-     * Imports a Monopainter {@code .zip} shape pack, merging new shapes into the library without
-     * overwriting existing ones. Returns the number of shapes imported.
+     * Exports shapes into a portable {@code .zip} organized by group folders containing standard
+     * {@code .svg} files (for vectors) and {@code .png} files (for stamps) for use in external apps.
+     */
+    void exportPortableZip(List<CustomShape> list, OutputStream out) throws IOException {
+        ZipOutputStream zos = new ZipOutputStream(out);
+        Map<String, Integer> usedPaths = new HashMap<>();
+        for (CustomShape s : list) {
+            if (s == null) continue;
+            String folder = sanitizeZipName(CustomShape.normalizeGroup(s.group));
+            String base = sanitizeZipName(s.name);
+            String ext = s.kind == CustomShape.Kind.VECTOR ? ".svg" : ".png";
+            String key = (folder + "/" + base + ext).toLowerCase(Locale.ROOT);
+            int dup = usedPaths.getOrDefault(key, 0);
+            usedPaths.put(key, dup + 1);
+            String entryName = folder + "/" + (dup == 0 ? base : base + "_" + (dup + 1)) + ext;
+
+            if (s.kind == CustomShape.Kind.VECTOR) {
+                String svg = SvgCodec.toSvg(s);
+                if (svg == null) continue;
+                zos.putNextEntry(new ZipEntry(entryName));
+                zos.write(svg.getBytes(StandardCharsets.UTF_8));
+                zos.closeEntry();
+            } else {
+                zos.putNextEntry(new ZipEntry(entryName));
+                writeStampPng(s, zos);
+                zos.closeEntry();
+            }
+        }
+        zos.finish();
+    }
+
+    /**
+     * Imports a Monopainter {@code .zip} shape pack, merging new shapes and restoring their
+     * original groups without overwriting existing IDs. Returns the number of shapes imported.
      */
     int importZip(InputStream in) throws IOException {
         Map<String, byte[]> files = new HashMap<>();
@@ -202,24 +363,34 @@ final class CustomShapeLibrary {
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
                 String origId = o.optString("id", "");
-                if (!origId.isEmpty() && existingIds.contains(origId)) continue; // already present
+                if (!origId.isEmpty() && existingIds.contains(origId)) continue;
                 String id = origId.isEmpty() ? newId() : origId;
                 String name = o.optString("name", "Shape");
+                String group = o.optString("group", CustomShape.DEFAULT_GROUP);
                 String kindStr = o.optString("kind", "VECTOR");
                 float aspect = (float) o.optDouble("aspect", 1.0);
                 String path = o.optString("file", "");
                 byte[] payload = files.get(path);
                 if (payload == null) continue;
                 if ("VECTOR".equalsIgnoreCase(kindStr)) {
-                    float[][] contours = CustomShape.parseContours(new String(payload, StandardCharsets.UTF_8));
-                    if (contours.length > 0) {
-                        imported.add(CustomShape.vector(id, name, aspect, contours));
-                        existingIds.add(id);
+                    String text = new String(payload, StandardCharsets.UTF_8);
+                    if (CustomShape.isPathSerialized(text)) {
+                        String pd = CustomShape.parsePathSerialized(text);
+                        if (pd != null && !pd.isEmpty()) {
+                            imported.add(CustomShape.vectorPath(id, name, group, aspect, pd));
+                            existingIds.add(id);
+                        }
+                    } else {
+                        float[][] contours = CustomShape.parseContours(text);
+                        if (contours.length > 0) {
+                            imported.add(CustomShape.vector(id, name, group, aspect, contours));
+                            existingIds.add(id);
+                        }
                     }
                 } else {
                     CustomShape.Raster r = decodeBitmapBytes(payload);
                     if (r != null) {
-                        imported.add(CustomShape.stamp(id, name, r.width, r.height, r.tones, r.alpha));
+                        imported.add(CustomShape.stamp(id, name, group, r.width, r.height, r.tones, r.alpha));
                         existingIds.add(id);
                     }
                 }
@@ -259,7 +430,7 @@ final class CustomShapeLibrary {
         }
         Bitmap bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
-        Path path = buildNormalizedPath(s.contours, w, h);
+        Path path = buildNormalizedPath(s, w, h);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setStyle(Paint.Style.FILL);
         p.setColor(Color.BLACK);
@@ -267,6 +438,40 @@ final class CustomShapeLibrary {
         CustomShape.Raster r = bitmapToRaster(bmp);
         bmp.recycle();
         return r;
+    }
+
+    /** Builds an Android {@link Path} scaled to {@code (w, h)} from a vector CustomShape. */
+    static Path buildNormalizedPath(CustomShape s, float w, float h) {
+        if (s == null) return new Path();
+        if (s.pathData != null && !s.pathData.isEmpty()) {
+            return buildNormalizedPathData(s.pathData, w, h);
+        }
+        return buildNormalizedPath(s.contours, w, h);
+    }
+
+    /** Builds an Android {@link Path} with true cubic Bézier curves from normalized {@code M/L/C/Z} pathData. */
+    static Path buildNormalizedPathData(String pathData, float w, float h) {
+        Path path = new Path();
+        path.setFillType(Path.FillType.EVEN_ODD);
+        if (pathData == null || pathData.isEmpty()) return path;
+        SvgCodec.PathTokenizer tok = new SvgCodec.PathTokenizer(pathData);
+        while (tok.hasMore()) {
+            char cmd = tok.nextCommand();
+            if (cmd == 0) break;
+            if (cmd == 'M') {
+                path.moveTo((float) tok.nextNumber() * w, (float) tok.nextNumber() * h);
+            } else if (cmd == 'L') {
+                path.lineTo((float) tok.nextNumber() * w, (float) tok.nextNumber() * h);
+            } else if (cmd == 'C') {
+                float x1 = (float) tok.nextNumber() * w, y1 = (float) tok.nextNumber() * h;
+                float x2 = (float) tok.nextNumber() * w, y2 = (float) tok.nextNumber() * h;
+                float x = (float) tok.nextNumber() * w, y = (float) tok.nextNumber() * h;
+                path.cubicTo(x1, y1, x2, y2, x, y);
+            } else if (cmd == 'Z' || cmd == 'z') {
+                path.close();
+            }
+        }
+        return path;
     }
 
     static Path buildNormalizedPath(float[][] contours, float w, float h) {
@@ -282,6 +487,21 @@ final class CustomShapeLibrary {
             path.close();
         }
         return path;
+    }
+
+    /** Decodes an SVG file into a normalized {@link SvgCodec.ParsedSvg}. */
+    static SvgCodec.ParsedSvg decodeSvgFile(File file) throws IOException {
+        try (InputStream in = new FileInputStream(file)) {
+            return SvgCodec.parse(in);
+        }
+    }
+
+    /** Decodes an SVG content URI into a normalized {@link SvgCodec.ParsedSvg}. */
+    static SvgCodec.ParsedSvg decodeSvgUri(Context context, Uri uri) throws IOException {
+        try (InputStream in = context.getContentResolver().openInputStream(uri)) {
+            if (in == null) return null;
+            return SvgCodec.parse(in);
+        }
     }
 
     /** Decodes a PNG or GIF (first frame) from a content URI into a grayscale+alpha Raster. */
@@ -404,6 +624,7 @@ final class CustomShapeLibrary {
                 JSONObject o = arr.getJSONObject(i);
                 String id = o.optString("id", "");
                 String name = o.optString("name", "Shape");
+                String group = o.optString("group", CustomShape.DEFAULT_GROUP);
                 String kindStr = o.optString("kind", "VECTOR");
                 float aspect = (float) o.optDouble("aspect", 1.0);
                 if (id.isEmpty()) continue;
@@ -411,16 +632,23 @@ final class CustomShapeLibrary {
                     File f = new File(root, id + ".vec");
                     if (!f.exists()) continue;
                     String text = new String(readBytes(f), StandardCharsets.UTF_8);
-                    float[][] contours = CustomShape.parseContours(text);
-                    if (contours.length > 0) {
-                        shapes.add(CustomShape.vector(id, name, aspect, contours));
+                    if (CustomShape.isPathSerialized(text)) {
+                        String pd = CustomShape.parsePathSerialized(text);
+                        if (pd != null && !pd.isEmpty()) {
+                            shapes.add(CustomShape.vectorPath(id, name, group, aspect, pd));
+                        }
+                    } else {
+                        float[][] contours = CustomShape.parseContours(text);
+                        if (contours.length > 0) {
+                            shapes.add(CustomShape.vector(id, name, group, aspect, contours));
+                        }
                     }
                 } else {
                     File f = new File(root, id + ".png");
                     if (!f.exists()) continue;
                     CustomShape.Raster r = decodeImageFile(f);
                     if (r != null) {
-                        shapes.add(CustomShape.stamp(id, name, r.width, r.height, r.tones, r.alpha));
+                        shapes.add(CustomShape.stamp(id, name, group, r.width, r.height, r.tones, r.alpha));
                     }
                 }
             }
@@ -433,7 +661,7 @@ final class CustomShapeLibrary {
             AtomicFile af = new AtomicFile(f);
             FileOutputStream fos = af.startWrite();
             try {
-                fos.write(CustomShape.serializeContours(s.contours).getBytes(StandardCharsets.UTF_8));
+                fos.write(CustomShape.serializeVector(s).getBytes(StandardCharsets.UTF_8));
                 af.finishWrite(fos);
             } catch (IOException e) {
                 af.failWrite(fos);
@@ -479,6 +707,7 @@ final class CustomShapeLibrary {
                 JSONObject o = new JSONObject();
                 o.put("id", s.id);
                 o.put("name", s.name);
+                o.put("group", CustomShape.normalizeGroup(s.group));
                 o.put("kind", s.kind.name());
                 o.put("aspect", s.aspect);
                 arr.put(o);
@@ -489,7 +718,7 @@ final class CustomShapeLibrary {
         JSONObject obj = new JSONObject();
         String json;
         try {
-            obj.put("version", 1);
+            obj.put("version", 2);
             obj.put("shapes", arr);
             json = obj.toString(2);
         } catch (JSONException e) {
@@ -504,6 +733,12 @@ final class CustomShapeLibrary {
             af.failWrite(fos);
             throw e;
         }
+    }
+
+    private static String sanitizeZipName(String name) {
+        if (name == null) return "Shape";
+        String clean = name.replaceAll("[\\\\/:*?\"<>|]", "_").trim();
+        return clean.isEmpty() ? "Shape" : clean;
     }
 
     private static byte[] readBytes(File f) throws IOException {

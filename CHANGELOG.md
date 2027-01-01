@@ -12,14 +12,19 @@ with each change; when cutting a release, turn that section into
     edge whenever the side panel is hidden).
   - Strictly **pen-only**: fingers and resting palms pass right through to the
     canvas without moving the sliders.
+  - **Proximity hover**: reveals (in **On pen hover** mode) and darkens only
+    when the pen hovers within a few pixels of the sliders—staying completely
+    calm and flicker-free while drawing elsewhere on the canvas.
+  - **Relative non-linear fine-tuning**: dragging adjusts smoothly relative to
+    the last-set brush size (with fine `±5 px` Min / `±10 px` Max resolution
+    over the first third of travel and the full range over the remaining
+    two-thirds), and displays a live brush-size preview popup adjacent to the
+    active brush's toolbar button.
   - Active for all brushes, the eraser, and the blending stump (single-width
     brushes show one slider; Fill, Shapes, and Lasso hide the sliders).
-    Dragging down reduces size; dragging up increases size with a live size
-    readout beside the thumb.
   - Configurable in **Settings → Quick brush size sliders**: toggle active/off
     (on by default), choose **On pen hover** (default) or **Always on**, and
-    adjust resting opacity (faint 25% by default; darkens to crisp solid black
-    when the pen hovers over or drags a slider).
+    adjust resting opacity (faint 25% by default).
 
 - **Custom Shapes tab, Lasso capture, PNG/GIF, `.zip` & Supernote `.snstk` stickers**:
   - Added a **Built-in | Custom** tab bar to the **Shapes** panel.

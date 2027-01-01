@@ -7,7 +7,8 @@ public final class BrushSizeSlidersChecks {
         checkModes();
         checkVisibility();
         checkOpacityAndAlpha();
-        checkValueMapping();
+        checkNonLinearFraction();
+        checkRelativeDrag();
         checkApplyMinAndMax();
         System.out.println("BrushSizeSlidersChecks passed");
     }
@@ -57,27 +58,22 @@ public final class BrushSizeSlidersChecks {
     }
 
     private static void checkVisibility() {
-        // Disabled always hides
         check(!BrushSizeSliders.shouldShow(false, false, BrushSizeSliders.Mode.DUAL, true, false, false, false),
                 "Disabled sliders must never show");
-        // Hidden tool always hides
         check(!BrushSizeSliders.shouldShow(true, false, BrushSizeSliders.Mode.HIDDEN, true, false, false, false),
                 "HIDDEN mode must never show");
-        // Hover-only mode
         check(!BrushSizeSliders.shouldShow(true, true, BrushSizeSliders.Mode.DUAL, false, false, false, false),
-                "Hover-only hides when pen is away");
+                "Hover-only hides when pen is not near sliders");
         check(BrushSizeSliders.shouldShow(true, true, BrushSizeSliders.Mode.DUAL, true, false, false, false),
-                "Hover-only shows when pen is within hover range");
+                "Hover-only shows when pen is within slider proximity");
         check(!BrushSizeSliders.shouldShow(true, true, BrushSizeSliders.Mode.DUAL, true, false, false, true),
                 "Hover-only hides while actively drawing a canvas stroke");
         check(BrushSizeSliders.shouldShow(true, true, BrushSizeSliders.Mode.DUAL, false, true, false, false),
                 "Hover-only stays visible while dragging a slider");
-        // Always-on mode
         check(BrushSizeSliders.shouldShow(true, false, BrushSizeSliders.Mode.DUAL, false, false, false, false),
                 "Always-on stays visible when pen is away");
         check(BrushSizeSliders.shouldShow(true, false, BrushSizeSliders.Mode.DUAL, false, false, false, true),
                 "Always-on stays visible during canvas strokes");
-        // Covered canvas hides
         check(!BrushSizeSliders.shouldShow(true, false, BrushSizeSliders.Mode.DUAL, true, false, true, false),
                 "Covered canvas must hide sliders");
     }
@@ -87,20 +83,36 @@ public final class BrushSizeSlidersChecks {
         check(BrushSizeSliders.clampOpacity(150) == BrushSizeSliders.MAX_OPACITY, "Opacity clamps at max");
         int idle = BrushSizeSliders.effectiveAlpha(25, false, false);
         check(idle >= 60 && idle <= 68, "25% idle alpha should be ~64, got " + idle);
-        check(BrushSizeSliders.effectiveAlpha(25, true, false) == 255, "Hovering over slider darkens to 255");
+        check(BrushSizeSliders.effectiveAlpha(25, true, false) == 255, "Proximity hover darkens to 255");
         check(BrushSizeSliders.effectiveAlpha(25, false, true) == 255, "Dragging slider darkens to 255");
     }
 
-    private static void checkValueMapping() {
-        // Furthest down = smallest size (fraction 0); furthest up = largest size (fraction 1).
-        check(Math.abs(BrushSizeSliders.fractionForValue(1, 1, 128) - 0f) < 1e-5f, "Min value maps to bottom (0)");
-        check(Math.abs(BrushSizeSliders.fractionForValue(128, 1, 128) - 1f) < 1e-5f, "Max value maps to top (1)");
-        check(BrushSizeSliders.valueForY(500f, 100f, 500f, 1, 128) == 1, "Bottom of track maps to smallest size");
-        check(BrushSizeSliders.valueForY(100f, 100f, 500f, 1, 128) == 128, "Top of track maps to largest size");
-        check(BrushSizeSliders.valueForY(600f, 100f, 500f, 1, 128) == 1, "Below track clamps to smallest size");
-        check(BrushSizeSliders.valueForY(20f, 100f, 500f, 1, 128) == 128, "Above track clamps to largest size");
-        int mid = BrushSizeSliders.valueForY(300f, 100f, 500f, 1, 128);
-        check(mid >= 64 && mid <= 65, "Midpoint maps to midpoint value, got " + mid);
+    private static void checkNonLinearFraction() {
+        // Min slider: bottom 1/3rd covers 1..10, top 2/3rds covers 10..128.
+        check(Math.abs(BrushSizeSliders.fractionForValue(1, 1, 128, 10) - 0f) < 1e-5f, "Min value maps to bottom (0)");
+        check(Math.abs(BrushSizeSliders.fractionForValue(10, 1, 128, 10) - (1f / 3f)) < 1e-5f, "Value 10 maps to 1/3rd");
+        check(Math.abs(BrushSizeSliders.fractionForValue(128, 1, 128, 10) - 1f) < 1e-5f, "Max value maps to top (1)");
+        // Max slider: wider fine range in bottom 1/3rd (2..25), top 2/3rds covers 25..128.
+        check(Math.abs(BrushSizeSliders.fractionForValue(25, 2, 128, 25) - (1f / 3f)) < 1e-5f, "Max breakpoint 25 maps to 1/3rd");
+        // Discrete step ranges stay linear.
+        check(Math.abs(BrushSizeSliders.fractionForValue(4, 0, 8, 10) - 0.5f) < 1e-5f, "Discrete steps stay linear");
+    }
+
+    private static void checkRelativeDrag() {
+        float trackH = 300f;
+        // Zero movement keeps anchor unchanged.
+        check(BrushSizeSliders.relativeValue(20, 0f, trackH, 1, 128, 5) == 20, "Zero drag preserves anchor");
+        // 1/3rd of track height up/down adjusts finely by +/- 5 px for Min.
+        check(BrushSizeSliders.relativeValue(20, 100f, trackH, 1, 128, 5) == 25, "+1/3 track adds +5 px for Min");
+        check(BrushSizeSliders.relativeValue(20, -100f, trackH, 1, 128, 5) == 15, "-1/3 track subtracts -5 px for Min");
+        // Full track travel reaches the top and bottom bounds smoothly.
+        check(BrushSizeSliders.relativeValue(20, 300f, trackH, 1, 128, 5) == 128, "Full upward drag reaches max");
+        check(BrushSizeSliders.relativeValue(20, -300f, trackH, 1, 128, 5) == 1, "Full downward drag reaches min");
+        // Max slider uses wider fine span (+/- 10 px over 1/3rd track).
+        check(BrushSizeSliders.relativeValue(40, 100f, trackH, 2, 128, 10) == 50, "+1/3 track adds +10 px for Max");
+        check(BrushSizeSliders.relativeValue(40, -100f, trackH, 2, 128, 10) == 30, "-1/3 track subtracts -10 px for Max");
+        // Discrete step range (0..8) scales linearly.
+        check(BrushSizeSliders.relativeValue(4, 150f, trackH, 0, 8, 5) == 8, "Discrete step drag reaches upper bound");
     }
 
     private static void checkApplyMinAndMax() {

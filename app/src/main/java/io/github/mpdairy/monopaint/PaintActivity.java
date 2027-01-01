@@ -271,7 +271,7 @@ public final class PaintActivity extends Activity implements ControlHost {
         editParams.setMargins(dp(12), dp(12), dp(12), dp(12));
         canvasFrame.addView(guideEditBanner, editParams);
         brushSizeSliders = new BrushSizeSliderView(this);
-        canvasFrame.addView(brushSizeSliders, new android.widget.FrameLayout.LayoutParams(dp(110), dp(360), Gravity.TOP | Gravity.START));
+        canvasFrame.addView(brushSizeSliders, new android.widget.FrameLayout.LayoutParams(dp(170), -1, Gravity.TOP | Gravity.START));
         canvasSpacer = new View(this);
         canvasSpacer.setClickable(false);
         canvasSpacer.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -360,18 +360,28 @@ public final class PaintActivity extends Activity implements ControlHost {
         int leftInset = landscape ? (colors && !toolboxRight ? dp(48) : 0) : (tools && !toolboxRight ? dp(64) : 0);
         int rightInset = landscape ? (colors && toolboxRight ? dp(48) : 0) : (tools && toolboxRight ? dp(64) : 0);
         int frameH = canvasFrame.getHeight();
-        int availH = frameH > 0 ? Math.max(dp(240), frameH - topInset) : dp(640);
-        int sliderH = Math.max(dp(260), Math.min(dp(560), Math.round(availH * 0.50f)));
-        sliderH = Math.min(sliderH, Math.max(dp(180), availH - dp(16)));
-        int topMargin = topInset + Math.max(0, (availH - sliderH) / 2);
+        int availH = frameH > 0 ? Math.max(dp(240), frameH - topInset) : android.widget.FrameLayout.LayoutParams.MATCH_PARENT;
         android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) brushSizeSliders.getLayoutParams();
-        lp.width = dp(110);
-        lp.height = sliderH;
+        lp.width = dp(170);
+        lp.height = availH;
         lp.gravity = Gravity.TOP | (toolboxRight ? Gravity.END : Gravity.START);
-        lp.setMargins(leftInset, topMargin, rightInset, 0);
+        lp.setMargins(leftInset, topInset, rightInset, 0);
         brushSizeSliders.setAlignEnd(toolboxRight);
         brushSizeSliders.setLayoutParams(lp);
         brushSizeSliders.syncFromTool();
+    }
+    /** Returns the visible toolbar button for the active brush/eraser/stump, or null if hidden. */
+    View activeToolButton() {
+        if (toolbar == null || fullscreen != null && !fullscreen.toolsVisible()) return null;
+        int active = brushSlots == null ? -1 : brushSlots.activeSlot();
+        if (active >= 0) {
+            return toolbar.selectionButtons.get("slot:" + active);
+        }
+        ToolSettings current = library == null ? null : library.current();
+        if (current != null) {
+            return toolbar.selectionButtons.get("tool:" + current.tool);
+        }
+        return null;
     }
 
     /** Starts timelapse recording with the chosen mode and appearance. */

@@ -63,7 +63,7 @@
       ],
       [
         #text(size: 8.5pt, weight: "bold", fill: ink)[#ic("shapes", size: 11pt) Shapes, Custom Stamps & Text] \
-        #text(size: 7.8pt, fill: charcoal)[36 vector shapes, custom lasso/PNG/GIF/`.snstk` shapes, 6 guide grids, and rich curved/lasso-wrapped typography.]
+        #text(size: 7.8pt, fill: charcoal)[36 vector shapes, custom lasso/PNG/GIF/SVG/`.snstk` shapes, 6 guide grids, and rich curved/lasso-wrapped typography.]
       ],
       [
         #text(size: 8.5pt, weight: "bold", fill: ink)[#ic("layers", size: 11pt) 8 Layers, Masks & Timelapse] \
@@ -453,8 +453,8 @@ Tapping an active brush slot opens its attribute controls. Standard artist brush
 #idx("Numeric keypad") #idx("On-canvas brush size") #idx("Rotate Nib")
 
 You never need to open a menu mid-sketch to adjust brush size or chisel angle:
-- *2-Finger Hold (0.3 s) + Pen Drag Left/Right*: Adjusts *Maximum size* (or steps through Micron nibs / Technical Pencil lead sizes / Note pen widths).
-- *3-Finger Hold (0.3 s) + Pen Drag Left/Right*: Adjusts *Minimum size*.
+- *2-Finger Hold (0.3 s) + Pen Drag Left/Right*: Adjusts *Maximum size* (or steps through Micron nibs / Technical Pencil lead sizes / Note pen widths). Lowering *Maximum* stops at the current *Minimum* size (or `2 px` when Minimum is `1 px`) rather than pulling Minimum down with it.
+- *3-Finger Hold (0.3 s) + Pen Drag Left/Right*: Adjusts *Minimum size*. Raising *Minimum* past the current *Maximum* automatically raises *Maximum* to match across Brush Attributes, quick brush-size sliders, gestures, and the numeric keypad.
 - *Rotate Nib (Flat & Filbert brushes)*: While the 2-finger overlay is open on a shaped brush, drag the *Rotate Nib* handle to orbit smoothly through 360° (snapping cleanly every 90°).
 - *Exact Numeric Entry*: Tap the pixel-size or degree readout box in the upper-right corner of the overlay to open a clean numeric keypad and type an exact pixel diameter or nib angle (`0–180°`).
 
@@ -549,12 +549,14 @@ The *Shapes* tool features a complete *6×6 vector icon grid* covering 36 geomet
 - *Proportion Lock & Freestyle Toggle* #idx("Proportion lock"): Check *Lock default proportion* in the Shapes panel to create any box-based shape (rectangles, polygons, stars, cones, cylinders, prisms, etc.) at its natural aspect ratio. While *any* shape is floating before commit, a *padlock badge* beside the rotate knob lets you tap to toggle between *Locked (default proportion)* and *Freestyle* X/Y resizing at any time.
 - *Rotate & Commit*: Drag the round rotation knob (snaps cleanly to 90° quarter turns within ±4°). Tap outside the frame to commit the shape permanently as a single undoable step.
 
-*Custom Shapes Tab (`Built-in` | `Custom`)* #idx("Custom shapes") #idx("Supernote stickers (.snstk)"):
-Switch to the *Custom* tab at the top of the Shapes panel to build and reuse your own library of shapes and stamps:
+*Custom Shapes Tab (`Built-in` | `Custom`)* #idx("Custom shapes") #idx("SVG import") #idx("Supernote stickers (.snstk)"):
+Switch to the *Custom* tab at the top of the Shapes panel to build, organize, and reuse your own library of shapes and stamps:
 - *Add from Canvas (`+ Lasso`)*: Closes the panel so you can lasso any artwork across *all visible layers* without altering your drawing. White/near-white pixels are automatically converted to a clean transparent background.
-- *Dual Mode — Vector Shape vs. Picture Stamp*: When saving a lasso capture or imported image, Monopainter analyzes its tones and recommends either a *Vector shape* (auto-traced with outer contours and interior holes so it scales crisply to any size with Outline, Filled, Line Styles, and Color Bar shading) or a *Picture stamp* (stored at high resolution with full 8-bit grayscale shading and transparency, dragged to size and adjusted with floating move/resize/rotate handles). You can switch between both modes with a live preview before saving.
-- *Import PNG, GIF, `.zip` & Supernote `.snstk` Stickers (`+ Import`)*: Load standalone *PNG* or *GIF* images (honoring existing transparency, with an optional *Remove white background* toggle), lossless Monopainter *`.zip`* shape packs from `Document/MonoPaint/Shapes/`, or native *Supernote `.snstk`* sticker packs from `EXPORT/` (including a searchable multi-sticker picker for large packs).
-- *Export (`Export`)*: Export all or selected custom shapes either as a lossless *`.zip`* pack (ideal for transferring custom shapes between Manta and Nomad) or as a *Supernote `.snstk`* sticker pack saved directly to `EXPORT/` for importing into Supernote Notes. Long-press any custom shape tile to *Rename* or *Delete* it.
+- *Dual Mode — Smooth Bézier Vector vs. Picture Stamp*: When saving a lasso capture or imported image, Monopainter analyzes its tones and recommends either a *Vector shape* (auto-traced with sub-pixel contours, interior holes, and smooth cubic Bézier curves so it scales cleanly to any size with Outline, Filled, Line Styles, and Color Bar shading) or a *Picture stamp* (stored at high resolution with full 8-bit grayscale shading and transparency, dragged to size and adjusted with floating move/resize/rotate handles). You can switch between both modes with a live preview before saving.
+- *Import PNG, GIF, SVG, `.zip` & Supernote `.snstk` Stickers (`+ Import`)*: Load standalone *PNG* or *GIF* images (honoring existing transparency, with an optional *Remove white background* toggle), native *SVG vectors (`.svg`)* with full mathematical curve precision and zero rasterization loss, lossless Monopainter *`.zip`* shape packs from `Document/MonoPaint/Shapes/`, or native *Supernote `.snstk`* sticker packs from `EXPORT/` (decoding high-resolution vector `STICKERTRAILS` when present, with a searchable multi-sticker picker).
+- *Named Groups, Auto-Splitting & Search*: Imported `.snstk` packs are placed into their own named group tab (all stickers from the pack stay together in one tab, even when exceeding 50). Non-sticker additions (lasso, PNG/GIF, SVG) automatically split into a new group (`General`, `General 2`, …) once a group exceeds 50 shapes. Use the search bar to filter shapes within the active tab, or long-press any group tab to *Rename* or *Delete* the group.
+- *Bulk Manage (`Select` & `Select All`)*: Tap *Select* in the Custom tab to multi-select shapes—tap *Select All* to select every visible shape in the current tab (then uncheck any you want to keep), and *Move*, *Export*, or *Delete* them together in one step. Long-press any individual shape tile to *Rename*, *Move to group…*, or *Delete* it.
+- *Export (`Export`)*: Export *all* custom shapes regardless of source (or only selected shapes) as a lossless *Monopainter pack (`.zip`)* that preserves group tabs for Manta ↔ Nomad transfer, a *Portable SVG & PNG (`.zip`)* archive organized by group folders for Inkscape, Illustrator, and other apps, or a *Supernote `.snstk`* sticker pack saved directly to `EXPORT/`.
 
 === Text Tool: Typography, 3D Effects, Curves & Lasso Wrap <sec-text>
 #idx("Text tool") #idx("Fonts") #idx("3D text effects") #idx("Lasso wrap text")
@@ -573,10 +575,10 @@ Tap the *Text* button in the side toolbar (reorderable and toggleable in *Settin
 === Lasso Selection #ic("lasso", size: 11pt)
 Draw a freehand loop around any artwork on the active layer to lift it cleanly:
 - *Transform & Proportion Padlock*: Drag inside the frame to move, drag any corner dot to resize, or drag the round knob to rotate (with ±4° quarter-turn snapping). Floating Lasso selections (and imported or pasted images) always start *locked to uniform proportion*—tap the *padlock badge* beside the action icons to unlock *Freestyle* X/Y stretching, or tap it again to re-lock.
-- *Copy, Paste, Duplicate & Delete*: Tap the floating action buttons (or tap the *Lasso* tool again when a selection is on the clipboard to *Paste*).
+- *Copy, Clipboard Indicator & Cross-Page Paste* #idx("Lasso clipboard"): Tap the floating *Copy* button to place a selection on the clipboard. Whenever something is ready to paste, the *Lasso* toolbar button displays a small clipboard badge in its top-left corner and an edge arrow (`▸` / `▾`). Tap that arrow from *any* tool (or tap the selected Lasso button again) to open the *Clipboard* popup with a live dithered thumbnail preview, pixel dimensions, one-tap *Paste* (onto any layer, page, or painting), and *Clear*.
 - *Recolor with Fill*: Tap *Fill* #ic("fill", size: 10pt) while a selection is floating to tint its pixels to your current shade.
 - *Mask with Masking Fluid*: Tap *Masking Fluid* #ic("masking_fluid", size: 10pt) while a selection is floating to apply masking fluid over the entire selection (preserving soft edges and any move, scale, or rotation) as a single undoable step.
-- *Commit*: Tap outside the selection frame (or select another tool) to place it down as one undo step.
+- *Commit*: Tap outside the selection frame (or select another tool) to place it down cleanly as one undo step without leaving a stray mark.
 
 // ----------------------------------------------------------------------------
 // CHAPTER 4: LAYERS, PAPER TEXTURE & MASKING FLUID
@@ -709,6 +711,7 @@ Every `.mpaint` file is a complete multi-page sketchbook (up to 200 pages):
   - *Duplicate & Add Pages*: Duplicate any selected page or tap *+ Add pages…* directly from the overview.
 - *Add Pages (Before / After & Count)*: Tapping *Add page* in the top-right *Page Actions* menu #ic("page", size: 11pt) opens the *Add pages* dialog where you can insert blank pages *After current page* (default) or *Before current page*, and choose how many pages to add using the `−`/`+` stepper, quick-pick chips (`1`, `2`, `5`, `10`), or tapping the count to enter an exact number on the numeric keypad.
 - *Other Page Actions* #ic("page", size: 11pt): *Duplicate* the current page, *Delete* the current page (asks for confirmation), *Clear page* (all layers, undoable), or *Clear layer* (active layer only, undoable).
+- *Per-Page Remembered Tool State* #idx("Per-page tool state"): While a painting is open, each page remembers the last-used brush (or utility tool), brush settings (including Supernote Note pen presets), color, transparent/opaque mode, watercolor mode, canvas wetness, erase mode, and masking fluid mode, restoring them automatically when you return to that page. Reordering, duplicating, inserting, or deleting pages keeps remembered tool states aligned with their pages; opening or creating another painting starts fresh.
 
 // ----------------------------------------------------------------------------
 // CHAPTER 7: FILES, TIMELAPSE, EXPORT & APP SETTINGS
